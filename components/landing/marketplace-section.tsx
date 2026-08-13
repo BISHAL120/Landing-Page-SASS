@@ -233,7 +233,7 @@ function BackgroundArcs() {
   return (
     <svg
       aria-hidden
-      viewBox="0 0 1600 800"
+      viewBox="0 0 100 800"
       preserveAspectRatio="none"
       className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[56vw] w-screen -translate-x-1/2 -translate-y-1/2"
     >

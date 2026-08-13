@@ -1,5 +1,6 @@
 import { SiteHeader } from "@/components/site-header"
 import { HeroSection } from "@/components/hero-section"
+import { StatsSection } from "@/components/landing/stats-section"
 
 export default function Page() {
   return (
@@ -7,6 +8,7 @@ export default function Page() {
       <SiteHeader />
       <main>
         <HeroSection />
+        <StatsSection />
       </main>
     </div>
   )

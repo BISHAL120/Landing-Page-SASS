@@ -334,7 +334,7 @@ export function HeroSection() {
     <section className="relative overflow-hidden bg-black">
       {/* Ambient glow behind the whole hero */}
 
-      <div className="mx-auto flex min-h-[900px] w-full max-w-7xl flex-col justify-center px-4 py-16 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-[900px] w-full container flex-col justify-center px-4 py-16 sm:px-6 lg:px-8">
         <div className="relative isolate mx-auto max-w-3xl text-center">
           <BackgroundGlowArc />
           <h1 className="text-4xl font-semibold tracking-tight text-balance text-white sm:text-5xl lg:text-6xl">

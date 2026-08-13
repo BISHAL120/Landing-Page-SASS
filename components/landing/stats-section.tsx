@@ -78,7 +78,7 @@ export function StatsSection({
         {heading}
       </h2>
 
-      <div className="relative mx-auto grid max-w-[1250px] overflow-hidden rounded-3xl border border-[rgba(184,120,83,0.72)] bg-[linear-gradient(135deg,#151412_0%,#0B0B0B_48%,#11100F_100%)] shadow-[0_24px_80px_rgba(0,0,0,0.55),0_0_32px_rgba(255,92,0,0.08)] sm:grid-cols-2 lg:h-[100px] lg:grid-cols-[2fr_1fr_1fr_1fr] lg:rounded-[28px]">
+      <div className="relative mx-auto grid max-w-[1450px] overflow-hidden rounded-3xl border border-[rgba(184,120,83,0.72)] bg-[linear-gradient(135deg,#151412_0%,#0B0B0B_48%,#11100F_100%)] shadow-[0_24px_80px_rgba(0,0,0,0.55),0_0_32px_rgba(255,92,0,0.08)] sm:grid-cols-2 lg:h-[100px] lg:grid-cols-[2fr_1fr_1fr_1fr] lg:rounded-[28px]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-24 -right-20 h-44 w-96 rounded-full bg-[#FF5C00]/15 blur-[80px]"

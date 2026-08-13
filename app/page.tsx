@@ -1,6 +1,7 @@
 import { SiteHeader } from "@/components/site-header"
 import { HeroSection } from "@/components/hero-section"
 import { StatsSection } from "@/components/landing/stats-section"
+import { MarketplaceSection } from "@/components/landing/marketplace-section"
 
 export default function Page() {
   return (
@@ -9,6 +10,7 @@ export default function Page() {
       <main>
         <HeroSection />
         <StatsSection />
+        <MarketplaceSection />
       </main>
     </div>
   )

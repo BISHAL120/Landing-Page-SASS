@@ -42,7 +42,7 @@ const CHECKOUT_TRUST = [
 
 function FeatureCard({ label, icon }: { label: string; icon: typeof Image01Icon }) {
   return (
-    <div className="w-25 h-25 md:w-35 md:h-35 flex flex-col items-center justify-center gap-2.5 rounded-xl border border-[#FF5C00]/90 bg-[#141414] px-3.5 py-2.5 shadow-[0_0_30px_rgba(255,92,0,0.65)]">
+    <div className="w-25 h-25 md:w-35 md:h-35 flex flex-col items-center justify-center gap-2.5 rounded-xl border border-[#FF5C00]/90 bg-[#141414] px-3.5 py-2.5 shadow-[0_0_20px_rgba(255,92,0,0.35)] md:shadow-[0_0_30px_rgba(255,92,0,0.65)]">
       <div className="text-[#FF5C00]">
         <HugeiconsIcon icon={icon} className="size-7" strokeWidth={2} />
       </div>
@@ -334,8 +334,7 @@ export function HeroSection() {
     <section className="relative overflow-hidden bg-black">
       {/* Ambient glow behind the whole hero */}
 
-
-      <div className="mx-auto flex min-h-[calc(100svh-4rem)] w-full max-w-7xl flex-col justify-center px-4 py-16 sm:px-6 lg:px-8">
+      <div className="mx-auto flex min-h-[900px] w-full max-w-7xl flex-col justify-center px-4 py-16 sm:px-6 lg:px-8">
         <div className="relative isolate mx-auto max-w-3xl text-center">
           <BackgroundGlowArc />
           <h1 className="text-4xl font-semibold tracking-tight text-balance text-white sm:text-5xl lg:text-6xl">

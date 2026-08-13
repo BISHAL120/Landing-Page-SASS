@@ -20,6 +20,7 @@
 ## Architecture
 - Prefers a component-based approach when building the UI, with each distinct part of the page (e.g., header/navbar, hero section) as its own separate component. Confidence: 0.9
 - Requires every section to be fully responsive across all device types — PC, laptop, tablet, and mobile — not just desktop and mobile. Confidence: 0.9
+- Prefers responsive preview images to swap to distinct per-device assets at breakpoints (desktop vs tablet/mobile) and to preserve each asset's intrinsic aspect ratio rather than squishing all variants into one fixed box. Confidence: 0.7
 
 ## Workflow
 - After building a section from a design reference, expects the result to be visually verified against the reference (e.g., via screenshots) before delivery, not just assumed correct from code. Confidence: 0.8

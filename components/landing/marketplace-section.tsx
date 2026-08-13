@@ -4,8 +4,6 @@ import * as React from "react"
 import Image from "next/image"
 import Link from "next/link"
 import Autoplay from "embla-carousel-autoplay"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { Add01Icon, StarIcon } from "@hugeicons/core-free-icons"
 
 import { cn } from "@/lib/utils"
 import {
@@ -17,207 +15,108 @@ import {
   type CarouselApi,
 } from "@/components/ui/carousel"
 
-type Badge = "Free" | "Premium"
-
-const DEMO_IMG = (seed: string, w: number, h: number) =>
-  `https://picsum.photos/seed/${seed}/${w}/${h}`
-
-function Badge({ type }: { type: Badge }) {
-  return (
-    <span
-      className={cn(
-        "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-        type === "Free"
-          ? "border border-white/15 bg-white/5 text-white/70"
-          : "border border-[#FF5C00]/40 bg-[#FF5C00]/15 text-[#FF5C00]",
-      )}
-    >
-      {type}
-    </span>
-  )
-}
-
-function SectionCardShell({
-  name,
-  badge,
-  children,
-  className,
+function ResponsivePreviewImage({
+  desktop,
+  tablet,
+  alt,
+  desktopWidth,
+  desktopHeight,
+  tabletWidth,
+  tabletHeight,
 }: {
-  name: string
-  badge: Badge
-  children: React.ReactNode
-  className?: string
+  desktop: string
+  tablet?: string
+  alt: string
+  desktopWidth: number
+  desktopHeight: number
+  tabletWidth?: number
+  tabletHeight?: number
 }) {
   return (
-    <figure
-      className={cn(
-        "relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#FF5C00]/40 bg-[#111111] ",
-        className,
-      )}
-    >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-[#FF5C00]/10"
+    <figure className="relative w-full overflow-hidden rounded-2xl">
+      <Image
+        src={desktop}
+        alt={alt}
+        width={desktopWidth}
+        height={desktopHeight}
+        sizes="(min-width: 1024px) 240px, (min-width: 640px) 50vw, 100vw"
+        className={cn(
+          "h-auto w-full object-contain",
+          tablet ? "hidden lg:block" : "block",
+        )}
       />
-      <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
-      <figcaption className="relative flex items-center justify-between border-t border-[#FF5C00]/20 bg-[#0d0d0d] px-4 py-2.5">
-        <span className="text-xs font-semibold text-white">{name}</span>
-        <Badge type={badge} />
-      </figcaption>
+      {tablet && tabletWidth && tabletHeight ? (
+        <Image
+          src={tablet}
+          alt={alt}
+          width={tabletWidth}
+          height={tabletHeight}
+          sizes="(min-width: 1024px) 240px, (min-width: 640px) 50vw, 100vw"
+          className="block h-auto w-full object-contain lg:hidden"
+        />
+      ) : null}
     </figure>
   )
 }
 
 function HeroSplitCard() {
   return (
-    <SectionCardShell name="Hero Split" badge="Free" className="h-full">
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#FF5C00]">
-            Sonic One
-          </p>
-          <h3 className="mt-0.5 text-sm font-semibold text-white">
-            Noise Cancelling Headphones
-          </h3>
-          <p className="mt-1 text-xs text-white/60">Immersive sound. All-day comfort.</p>
-        </div>
-        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-lg">
-          <Image
-            src={DEMO_IMG("headphones", 640, 360)}
-            alt=""
-            fill
-            sizes="(min-width: 1024px) 320px, 100vw"
-            className="object-cover"
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="rounded-md bg-[#FF5C00] px-3 py-1 text-[10px] font-semibold text-white">
-            Shop Now
-          </span>
-          <span className="text-[10px] text-white/50">Free shipping • 30-day returns</span>
-        </div>
-      </div>
-    </SectionCardShell>
+    <ResponsivePreviewImage
+      desktop="/design/marketplace-section/desktop/01-hero-split.png"
+      tablet="/design/marketplace-section/tablet/01-hero-split.png"
+      alt="Hero Split section preview"
+      desktopWidth={1024}
+      desktopHeight={1536}
+      tabletWidth={1302}
+      tabletHeight={1208}
+    />
   )
 }
 
 function ProductShowcaseCard() {
   return (
-    <SectionCardShell name="Product Showcase" badge="Premium" className="h-full">
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div>
-          <h3 className="text-sm font-semibold text-white">Best Sellers</h3>
-          <p className="mt-0.5 text-xs text-white/60">Our most loved products.</p>
-        </div>
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg">
-          <Image
-            src={DEMO_IMG("bestseller", 480, 360)}
-            alt=""
-            fill
-            sizes="(min-width: 1024px) 320px, 100vw"
-            className="object-cover"
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-white">$199</span>
-          <span className="rounded-md border border-[#FF5C00]/50 bg-[#FF5C00]/10 px-3 py-1 text-[10px] font-semibold text-[#FF5C00]">
-            View Collection
-          </span>
-        </div>
-      </div>
-    </SectionCardShell>
+    <ResponsivePreviewImage
+      desktop="/design/marketplace-section/desktop/02-product-showcase.png"
+      tablet="/design/marketplace-section/tablet/02-product-showcase.png"
+      alt="Product Showcase section preview"
+      desktopWidth={1024}
+      desktopHeight={1536}
+      tabletWidth={1117}
+      tabletHeight={1408}
+    />
   )
 }
 
 function GalleryCard() {
   return (
-    <SectionCardShell name="Image Gallery" badge="Free" className="h-full">
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div>
-          <h3 className="text-sm font-semibold text-white">Crafted for every detail</h3>
-          <p className="mt-0.5 text-xs text-white/60">Premium materials. Timeless design.</p>
-        </div>
-        <div className="relative flex-1 overflow-hidden rounded-lg">
-          <Image
-            src={DEMO_IMG("gallery", 480, 480)}
-            alt=""
-            fill
-            sizes="(min-width: 1024px) 320px, 100vw"
-            className="object-cover"
-          />
-        </div>
-      </div>
-    </SectionCardShell>
+    <ResponsivePreviewImage
+      desktop="/design/marketplace-section/desktop/03-image-gallery.png"
+      alt="Image Gallery section preview"
+      desktopWidth={1024}
+      desktopHeight={1536}
+    />
   )
 }
 
-const FAQ_ITEMS = [
-  "What is the warranty period?",
-  "Do you offer international shipping?",
-  "Can I return or exchange a product?",
-  "How long does delivery take?",
-  "How can I track my order?",
-]
-
 function FaqCard() {
   return (
-    <SectionCardShell name="FAQ Accordion" badge="Free" className="h-full">
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div>
-          <h3 className="text-sm font-semibold text-white">Frequently Asked Questions</h3>
-          <p className="mt-0.5 text-xs text-white/60">Everything you need to know.</p>
-        </div>
-        <ul className="flex flex-1 flex-col justify-center gap-1.5">
-          {FAQ_ITEMS.map((question) => (
-            <li
-              key={question}
-              className="flex items-center justify-between rounded-md border border-white/10 bg-[#0d0d0d] px-2.5 py-1.5"
-            >
-              <span className="text-[11px] text-white/80">{question}</span>
-              <HugeiconsIcon icon={Add01Icon} className="size-3 shrink-0 text-white/40" strokeWidth={2} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </SectionCardShell>
+    <ResponsivePreviewImage
+      desktop="/design/marketplace-section/desktop/04-faq-accordion.png"
+      alt="FAQ Accordion section preview"
+      desktopWidth={1024}
+      desktopHeight={1536}
+    />
   )
 }
 
 function ReviewCard() {
   return (
-    <SectionCardShell name="Review Slider" badge="Premium" className="h-full">
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <div>
-          <h3 className="text-sm font-semibold text-white">What our customers say</h3>
-          <p className="mt-0.5 text-xs text-white/60">Real feedback from real people.</p>
-        </div>
-        <div className="flex flex-1 flex-col justify-center gap-2.5 rounded-lg border border-white/10 bg-[#0d0d0d] p-3">
-          <div className="flex gap-0.5 text-[#FF5C00]">
-            {Array.from({ length: 5 }, (_, index) => (
-              <HugeiconsIcon key={index} icon={StarIcon} className="size-3" strokeWidth={2} />
-            ))}
-          </div>
-          <p className="text-xs leading-5 text-white/80">
-            &ldquo;Exceptional quality and fantastic customer service. Highly recommended!&rdquo;
-          </p>
-          <div className="flex items-center gap-2">
-            <div className="relative size-6 overflow-hidden rounded-full">
-              <Image
-                src={DEMO_IMG("james", 96, 96)}
-                alt=""
-                fill
-                sizes="24px"
-                className="object-cover"
-              />
-            </div>
-            <div>
-              <p className="text-[11px] font-semibold text-white">James Carter</p>
-              <p className="text-[10px] text-white/50">Verified Buyer</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </SectionCardShell>
+    <ResponsivePreviewImage
+      desktop="/design/marketplace-section/desktop/05-review-slider.png"
+      alt="Review Slider section preview"
+      desktopWidth={1024}
+      desktopHeight={1536}
+    />
   )
 }
 

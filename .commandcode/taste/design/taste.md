@@ -5,6 +5,7 @@
 - Wants designs and generated images kept simple with only necessary content — no excessive text or clutter. Confidence: 0.8
 - Uses reference images as inspiration and wants high-quality, detailed, section-specific images for development (e.g., hero images with empty space for text on one side and the product on the other). Confidence: 0.7
 - When a design/reference image is provided for a section, expects the implementation to match it EXACTLY — same colors, layout, spacing, and details (pixel-perfect fidelity to the mockup), not an approximation. This includes catching and adding subtle decorative elements (e.g., background glow curves) that are in the reference but missing from the implementation. Confidence: 0.95
+- Prefers decorative glow effects to reuse the same brand accent color as neighboring elements (e.g., matching the card ring/border) rather than introducing a new hue. Confidence: 0.6
 
 ## Architecture
 - Prefers a component-based approach when building the UI, with each distinct part of the page (e.g., header/navbar, hero section) as its own separate component. Confidence: 0.9

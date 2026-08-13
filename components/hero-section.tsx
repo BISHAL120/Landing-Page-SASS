@@ -42,7 +42,7 @@ const CHECKOUT_TRUST = [
 
 function FeatureCard({ label, icon }: { label: string; icon: typeof Image01Icon }) {
   return (
-    <div className="w-25 h-25 md:w-35 md:h-35 flex flex-col items-center justify-center gap-2.5 rounded-xl border border-[#FF5C00]/40 bg-[#141414] px-3.5 py-2.5">
+    <div className="w-25 h-25 md:w-35 md:h-35 flex flex-col items-center justify-center gap-2.5 rounded-xl border border-[#FF5C00]/90 bg-[#141414] px-3.5 py-2.5 shadow-[0_0_30px_rgba(255,92,0,0.65)]">
       <div className="text-[#FF5C00]">
         <HugeiconsIcon icon={icon} className="size-7" strokeWidth={2} />
       </div>
@@ -208,7 +208,7 @@ function SideCardRow({
 }) {
   const curve = <ConnectionCurve flip={side === "right"} />
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-4">
       {side === "left" ? (
         <>
           <FeatureCard label={label} icon={icon} />
@@ -363,17 +363,15 @@ export function HeroSection() {
         {/* Mockup with side cards */}
         <div className="relative mx-auto mt-16 w-full max-w-3xl sm:mt-20">
 
-
-
           {/* Left cards */}
-          <div className="absolute top-1/2 right-full mr-4 hidden -translate-y-1/2 flex-col items-end gap-5 lg:flex">
+          <div className="absolute top-1/2 right-full mr-4 hidden -translate-y-1/2 flex-col items-end gap-10 lg:flex">
             {LEFT_CARDS.map((card) => (
               <SideCardRow key={card.label} {...card} side="left" />
             ))}
           </div>
 
           {/* Right cards */}
-          <div className="absolute top-1/2 left-full ml-4 hidden -translate-y-1/2 flex-col items-start gap-5 lg:flex">
+          <div className="absolute top-1/2 left-full ml-4 hidden -translate-y-1/2 flex-col items-start gap-10 lg:flex">
             {RIGHT_CARDS.map((card) => (
               <SideCardRow key={card.label} {...card} side="right" />
             ))}

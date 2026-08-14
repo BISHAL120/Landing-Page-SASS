@@ -1,3 +1,6 @@
+"use client"
+
+import * as React from "react"
 import Link from "next/link"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -14,6 +17,25 @@ import {
   ShoppingBag01Icon,
   UserIcon,
 } from "@hugeicons/core-free-icons"
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Funnel,
+  FunnelChart as RechartsFunnelChart,
+  XAxis,
+  YAxis,
+} from "recharts"
+
+import { cn } from "@/lib/utils"
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 
 const FEATURES = [
   { label: "Sales & revenue", icon: BarChartIcon },
@@ -22,19 +44,90 @@ const FEATURES = [
   { label: "Top products", icon: ShoppingBag01Icon },
 ]
 
-const STATS = [
-  { label: "Revenue", value: "$24,560", change: "8.4%" },
-  { label: "Orders", value: "432", change: "4.7%" },
-  { label: "Average Order", value: "$56.85", change: "6.1%" },
-  { label: "Conversion Rate", value: "3.24%", change: "0.8%" },
-] as const
+type MetricKey = "revenue" | "orders" | "averageOrder" | "conversion"
+
+interface MetricData {
+  key: MetricKey
+  label: string
+  value: string
+  change: string
+  changeColor: string
+  data: { date: string; thisPeriod: number; lastPeriod: number }[]
+  unit: string
+}
+
+const DATES = ["May 1", "May 8", "May 15", "May 22", "May 31"]
+
+function makeData(
+  thisPoints: number[],
+  lastPoints: number[],
+): { date: string; thisPeriod: number; lastPeriod: number }[] {
+  const perBucket = Math.floor(thisPoints.length / DATES.length)
+  return DATES.map((date, i) => {
+    const sliceThis = thisPoints.slice(i * perBucket, (i + 1) * perBucket)
+    const sliceLast = lastPoints.slice(i * perBucket, (i + 1) * perBucket)
+    const avg = (arr: number[]) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0)
+    return { date, thisPeriod: Math.round(avg(sliceThis)), lastPeriod: Math.round(avg(sliceLast)) }
+  })
+}
+
+const METRICS: MetricData[] = [
+  {
+    key: "revenue",
+    label: "Revenue",
+    value: "$24,560",
+    change: "8.4%",
+    changeColor: "text-emerald-400",
+    data: makeData(
+      [12, 15, 14, 22, 28, 26, 34, 33, 30, 38, 36, 44, 42, 40, 48, 46, 52, 50, 58, 56, 62, 60, 68, 66, 74, 80, 78, 84, 90, 88, 96],
+      [10, 12, 11, 18, 20, 19, 26, 24, 22, 30, 28, 36, 34, 32, 38, 36, 42, 40, 46, 44, 50, 48, 54, 52, 58, 62, 60, 66, 70, 68, 74],
+    ),
+    unit: "$",
+  },
+  {
+    key: "orders",
+    label: "Orders",
+    value: "432",
+    change: "4.7%",
+    changeColor: "text-emerald-400",
+    data: makeData(
+      [20, 24, 22, 30, 34, 32, 40, 38, 36, 44, 42, 50, 48, 46, 54, 52, 60, 58, 56, 64, 62, 70, 68, 74, 72, 80, 78, 84, 88, 86, 92],
+      [16, 20, 18, 24, 28, 26, 32, 30, 28, 36, 34, 40, 38, 36, 42, 40, 46, 44, 42, 50, 48, 54, 52, 58, 56, 62, 60, 66, 70, 68, 72],
+    ),
+    unit: "",
+  },
+  {
+    key: "averageOrder",
+    label: "Average Order",
+    value: "$56.85",
+    change: "6.1%",
+    changeColor: "text-emerald-400",
+    data: makeData(
+      [30, 28, 34, 32, 38, 36, 42, 40, 46, 44, 50, 48, 54, 52, 58, 56, 62, 60, 66, 64, 70, 68, 74, 72, 78, 76, 82, 80, 86, 84, 90],
+      [26, 24, 28, 26, 32, 30, 36, 34, 40, 38, 44, 42, 48, 46, 52, 50, 56, 54, 60, 58, 64, 62, 68, 66, 72, 70, 76, 74, 80, 78, 84],
+    ),
+    unit: "$",
+  },
+  {
+    key: "conversion",
+    label: "Conversion Rate",
+    value: "3.24%",
+    change: "0.8%",
+    changeColor: "text-emerald-400",
+    data: makeData(
+      [40, 42, 38, 44, 46, 43, 48, 50, 47, 52, 54, 51, 56, 58, 55, 60, 62, 59, 64, 66, 63, 68, 70, 67, 72, 74, 71, 76, 78, 75, 80],
+      [36, 38, 34, 40, 42, 39, 44, 46, 43, 48, 50, 47, 52, 54, 51, 56, 58, 55, 60, 62, 59, 64, 66, 63, 68, 70, 67, 72, 74, 71, 76],
+    ),
+    unit: "%",
+  },
+]
 
 const FUNNEL = [
-  { label: "Sessions", value: "12,842", percent: "100%" },
-  { label: "Product Views", value: "4,392", percent: "34.2%" },
-  { label: "Add to Cart", value: "1,421", percent: "11.1%" },
-  { label: "Checkout", value: "643", percent: "5.0%" },
-  { label: "Purchases", value: "432", percent: "3.4%" },
+  { label: "Sessions", value: 12842, percent: "100%", fill: "#FF5C00" },
+  { label: "Product Views", value: 4392, percent: "34.2%", fill: "#FF7A1A" },
+  { label: "Add to Cart", value: 1421, percent: "11.1%", fill: "#FF8F3F" },
+  { label: "Checkout", value: 643, percent: "5.0%", fill: "#FFA366" },
+  { label: "Purchases", value: 432, percent: "3.4%", fill: "#6B6B6B" },
 ]
 
 const TOP_SOURCES = [
@@ -53,108 +146,176 @@ const TOP_PRODUCTS = [
   { label: "Glow Light", revenue: "$1,960", thumb: "#F5A524" },
 ]
 
-const FUNNEL_COLORS = [
-  "#FF5C00",
-  "#FF7A1A",
-  "#FF8F3F",
-  "#FFA366",
-  "#6B6B6B",
-]
+const CHART_CONFIG = {
+  thisPeriod: { label: "This Period", color: "#FF5C00" },
+  lastPeriod: { label: "Last Period", color: "#8A8A8A" },
+} satisfies ChartConfig
 
-const REVENUE_LINE = "M0 150 C 60 140, 90 120, 140 122 C 190 124, 230 90, 280 92 C 330 94, 370 55, 420 52 C 470 49, 510 30, 560 20"
-const LAST_PERIOD_LINE = "M0 160 C 60 155, 100 135, 150 138 C 200 141, 240 115, 290 118 C 340 121, 390 90, 440 92 C 490 94, 530 70, 560 62"
+const FUNNEL_CONFIG = FUNNEL.reduce<ChartConfig>((acc, stage) => {
+  acc[stage.label] = { label: stage.label, color: stage.fill }
+  return acc
+}, {})
 
-function Sparkline({ className }: { className?: string }) {
+function MiniChart({
+  data,
+  id,
+}: {
+  data: { date: string; thisPeriod: number; lastPeriod: number }[]
+  id: string
+}) {
   return (
-    <svg viewBox="0 0 100 32" fill="none" aria-hidden="true" className={className} preserveAspectRatio="none">
-      <path
-        d="M2 26 C 14 24, 20 18, 32 19 C 44 20, 50 12, 62 12 C 74 12, 80 6, 98 4"
-        stroke="#FF5C00"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
-}
-
-function StatCards() {
-  return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {STATS.map((stat) => (
-        <div key={stat.label} className="rounded-xl border border-white/10 bg-[#121212] p-3.5 sm:p-4">
-          <p className="text-xs font-medium text-white/60">{stat.label}</p>
-          <div className="mt-2 flex items-end justify-between gap-2">
-            <div>
-              <p className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
-                {stat.value}
-              </p>
-              <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-400">
-                <HugeiconsIcon icon={ArrowUp01Icon} className="size-3" strokeWidth={2} />
-                {stat.change}
-              </p>
-            </div>
-            <Sparkline className="h-8 w-14 shrink-0 sm:w-16" />
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function RevenueChart() {
-  return (
-    <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-white">Revenue</p>
-        <div className="flex items-center gap-4 text-xs text-white/60">
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-[#FF5C00]" />
-            This Period
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-white/30" />
-            Last Period
-          </span>
-        </div>
-      </div>
-
-      <svg viewBox="0 0 560 190" fill="none" className="mt-4 h-40 w-full sm:h-44" aria-hidden="true" preserveAspectRatio="none">
+    <ChartContainer
+      config={CHART_CONFIG}
+      className="h-10 w-full"
+      initialDimension={{ width: 300, height: 40 }}
+    >
+      <AreaChart data={data} margin={{ top: 2, right: 2, bottom: 0, left: 2 }}>
         <defs>
-          <linearGradient id="revenue-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FF5C00" stopOpacity="0.35" />
+          <linearGradient id={`mini-fill-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FF5C00" stopOpacity="0.3" />
             <stop offset="100%" stopColor="#FF5C00" stopOpacity="0" />
           </linearGradient>
         </defs>
-        {/* grid lines */}
-        {[40, 80, 120, 160].map((y) => (
-          <line key={y} x1="0" y1={y} x2="560" y2={y} stroke="white" strokeOpacity="0.06" strokeWidth="1" />
-        ))}
-        {/* last period dashed line */}
-        <path d={LAST_PERIOD_LINE} stroke="#8A8A8A" strokeWidth="2" strokeDasharray="6 5" strokeLinecap="round" />
-        {/* this period area fill */}
-        <path
-          d={`${REVENUE_LINE} L 560 190 L 0 190 Z`}
-          fill="url(#revenue-fill)"
+        <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
+        <XAxis dataKey="date" hide />
+        <YAxis hide domain={[0, 100]} />
+        <ChartTooltip
+          cursor={{ stroke: "rgba(255,92,0,0.3)", strokeWidth: 1 }}
+          content={<ChartTooltipContent indicator="dot" />}
         />
-        {/* this period line */}
-        <path d={REVENUE_LINE} stroke="#FF5C00" strokeWidth="2.5" strokeLinecap="round" />
-      </svg>
+        <Area
+          dataKey="lastPeriod"
+          type="monotone"
+          stroke="#8A8A8A"
+          strokeDasharray="4 4"
+          strokeWidth={1.5}
+          fill="none"
+          isAnimationActive={false}
+        />
+        <Area
+          dataKey="thisPeriod"
+          type="monotone"
+          stroke="#FF5C00"
+          strokeWidth={2}
+          fill={`url(#mini-fill-${id})`}
+          isAnimationActive={false}
+        />
+      </AreaChart>
+    </ChartContainer>
+  )
+}
 
-      {/* axis labels */}
-      <div className="mt-2 flex items-center justify-between text-[10px] text-white/40">
-        <span>May 1</span>
-        <span>May 8</span>
-        <span>May 15</span>
-        <span>May 22</span>
-        <span>May 31</span>
+function StatCard({
+  metric,
+  selected,
+  onSelect,
+  index,
+}: {
+  metric: MetricData
+  selected: boolean
+  onSelect: () => void
+  index: number
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className={cn(
+        "group flex w-full flex-col rounded-xl border bg-[#121212] p-3.5 text-left transition-all sm:p-4",
+        selected
+          ? "border-[#FF5C00] shadow-[0_0_24px_rgba(255,92,0,0.25)]"
+          : "border-white/10 hover:border-white/25",
+      )}
+    >
+      <p className="text-xs font-medium text-white/60">{metric.label}</p>
+      <div className="mt-2 flex items-end justify-between gap-2">
+        <p className="text-xl font-semibold tracking-tight text-white sm:text-2xl">{metric.value}</p>
+        <p className={cn("flex items-center gap-1 text-[11px] font-medium", metric.changeColor)}>
+          <HugeiconsIcon icon={ArrowUp01Icon} className="size-3" strokeWidth={2} />
+          {metric.change}
+        </p>
       </div>
-      <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3 text-[11px] text-white/40">
-        <span>$0</span>
-        <span>$10K</span>
-        <span>$20K</span>
-        <span>$30K</span>
-        <span>$40K</span>
+
+      {/* Full-width mini chart */}
+      <div className="mt-3">
+        <MiniChart data={metric.data} id={`${metric.key}-${index}`} />
       </div>
+
+      {/* Mini chart legend */}
+      <div className="mt-2 flex items-center gap-4 text-[10px] text-white/50">
+        <span className="flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-[#FF5C00]" />
+          This Period
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-white/30" />
+          Last Period
+        </span>
+      </div>
+    </button>
+  )
+}
+
+function MainChart({ metric, id }: { metric: MetricData; id: string }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
+      <p className="text-sm font-semibold text-white">{metric.label}</p>
+
+      <ChartContainer
+        config={CHART_CONFIG}
+        className="mt-4 h-52 w-full"
+        initialDimension={{ width: 560, height: 208 }}
+      >
+        <AreaChart data={metric.data} margin={{ top: 5, right: 5, bottom: 0, left: 5 }}>
+          <defs>
+            <linearGradient id={`main-fill-${id}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FF5C00" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#FF5C00" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
+          <XAxis
+            dataKey="date"
+            tickLine={false}
+            axisLine={false}
+            tickMargin={8}
+            tick={{ fontSize: 10, fill: "rgba(255,255,255,0.4)" }}
+          />
+          <YAxis
+            tickLine={false}
+            axisLine={false}
+            tickMargin={8}
+            domain={[0, 100]}
+            tick={{ fontSize: 10, fill: "rgba(255,255,255,0.4)" }}
+          />
+          <ChartTooltip
+            cursor={{ stroke: "rgba(255,92,0,0.3)", strokeWidth: 1 }}
+            content={<ChartTooltipContent indicator="dot" />}
+          />
+          <Area
+            dataKey="lastPeriod"
+            type="monotone"
+            stroke="#8A8A8A"
+            strokeDasharray="6 5"
+            strokeWidth={2}
+            fill="none"
+            isAnimationActive={false}
+          />
+          <Area
+            dataKey="thisPeriod"
+            type="monotone"
+            stroke="#FF5C00"
+            strokeWidth={2.5}
+            fill={`url(#main-fill-${id})`}
+            isAnimationActive={false}
+          />
+          <ChartLegend
+            verticalAlign="top"
+            align="right"
+            content={<ChartLegendContent className="gap-4" />}
+          />
+        </AreaChart>
+      </ChartContainer>
     </div>
   )
 }
@@ -163,24 +324,45 @@ function FunnelChart() {
   return (
     <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
       <p className="text-sm font-semibold text-white">Conversion Funnel</p>
-      <div className="mt-4 space-y-2.5">
-        {FUNNEL.map((stage, index) => (
-          <div key={stage.label} className="flex items-center gap-3">
-            <div
-              className="flex h-9 items-center justify-center rounded-md text-xs font-medium text-white"
-              style={{
-                width: `${100 - index * 14}%`,
-                backgroundColor: FUNNEL_COLORS[index],
-              }}
-            >
-              {stage.value}
+
+      <div className="mt-4 flex items-stretch gap-3">
+        {/* Funnel shape - 5 layers, top wide → bottom narrow */}
+        <ChartContainer
+          config={FUNNEL_CONFIG}
+          className="h-44 w-32 shrink-0 sm:w-36"
+          initialDimension={{ width: 140, height: 176 }}
+        >
+          <RechartsFunnelChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
+            <ChartTooltip
+              cursor={false}
+              content={
+                <ChartTooltipContent
+                  nameKey="label"
+                  formatter={(value) => (typeof value === "number" ? value.toLocaleString() : String(value))}
+                />
+              }
+            />
+            <Funnel
+              dataKey="value"
+              data={FUNNEL}
+              isAnimationActive={false}
+              stroke="#121212"
+            />
+          </RechartsFunnelChart>
+        </ChartContainer>
+
+        {/* Stage details aligned with each funnel layer */}
+        <div className="flex min-w-0 flex-1 flex-col justify-between py-1">
+          {FUNNEL.map((stage) => (
+            <div key={stage.label} className="flex flex-col">
+              <p className="text-[11px] font-medium leading-tight text-white">{stage.label}</p>
+              <p className="text-[10px] leading-tight">
+                <span className="font-semibold text-white">{stage.value.toLocaleString()}</span>{" "}
+                <span className="text-[#FF5C00]">{stage.percent}</span>
+              </p>
             </div>
-            <div className="min-w-0">
-              <p className="truncate text-[11px] font-medium text-white">{stage.label}</p>
-              <p className="text-[10px] text-white/40">{stage.percent}</p>
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -230,10 +412,7 @@ function TopProducts() {
           {TOP_PRODUCTS.map((product) => (
             <li key={product.label} className="flex items-center justify-between gap-2 py-2.5">
               <span className="flex min-w-0 items-center gap-2">
-                <span
-                  className="size-6 shrink-0 rounded-md"
-                  style={{ backgroundColor: product.thumb }}
-                />
+                <span className="size-6 shrink-0 rounded-md" style={{ backgroundColor: product.thumb }} />
                 <span className="truncate text-xs text-white/80">{product.label}</span>
               </span>
               <span className="shrink-0 text-xs font-medium text-white">{product.revenue}</span>
@@ -246,6 +425,9 @@ function TopProducts() {
 }
 
 function AnalyticsWindow() {
+  const [activeMetric, setActiveMetric] = React.useState<MetricKey>("revenue")
+  const activeMetricData = METRICS.find((m) => m.key === activeMetric) ?? METRICS[0]
+
   return (
     <div className="overflow-hidden rounded-2xl border border-[#FF5C00]/25 bg-[#0a0a0a] shadow-[0_0_80px_rgba(0,0,0,0.8),0_0_40px_rgba(255,92,0,0.15)]">
       {/* Top bar */}
@@ -258,8 +440,20 @@ function AnalyticsWindow() {
       </div>
 
       <div className="space-y-4 p-4 sm:p-5">
-        <StatCards />
-        <RevenueChart />
+        {/* Stat cards */}
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {METRICS.map((metric, index) => (
+            <StatCard
+              key={metric.key}
+              metric={metric}
+              selected={metric.key === activeMetric}
+              onSelect={() => setActiveMetric(metric.key)}
+              index={index}
+            />
+          ))}
+        </div>
+
+        <MainChart metric={activeMetricData} id={activeMetric} />
 
         {/* Bottom 3-column */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -317,9 +511,10 @@ export function AnalyticsSection() {
       <BackgroundArcs />
 
       <div className="relative mx-auto max-w-[1440px]">
-        <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-          {/* Text column */}
-          <div className="max-w-xl">
+        {/* 1/3 text + 2/3 dashboard on large screens */}
+        <div className="grid items-center gap-12 lg:grid-cols-3 lg:gap-16">
+          {/* Text column - 1/3 */}
+          <div className="max-w-xl lg:max-w-none">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF5C00]">
               Know What Converts
             </p>
@@ -349,8 +544,8 @@ export function AnalyticsSection() {
             </Link>
           </div>
 
-          {/* Dashboard mockup */}
-          <div className="min-w-0">
+          {/* Dashboard mockup - 2/3 */}
+          <div className="min-w-0 lg:col-span-2">
             <AnalyticsWindow />
           </div>
         </div>

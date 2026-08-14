@@ -3,6 +3,7 @@ import { HeroSection } from "@/components/hero-section"
 import { StatsSection } from "@/components/landing/stats-section"
 import { MarketplaceSection } from "@/components/landing/marketplace-section"
 import { DashboardSection } from "@/components/landing/dashboard-section"
+import { AnalyticsSection } from "@/components/landing/analytics-section"
 
 export default function Page() {
   return (
@@ -13,6 +14,7 @@ export default function Page() {
         <StatsSection />
         <MarketplaceSection />
         <DashboardSection />
+        <AnalyticsSection />
       </main>
     </div>
   )

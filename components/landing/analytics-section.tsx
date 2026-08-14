@@ -21,8 +21,6 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
-  Funnel,
-  FunnelChart as RechartsFunnelChart,
   XAxis,
   YAxis,
 } from "recharts"
@@ -146,16 +144,6 @@ const TOP_PRODUCTS = [
   { label: "Glow Light", revenue: "$1,960", thumb: "#F5A524" },
 ]
 
-const CHART_CONFIG = {
-  thisPeriod: { label: "This Period", color: "#FF5C00" },
-  lastPeriod: { label: "Last Period", color: "#8A8A8A" },
-} satisfies ChartConfig
-
-const FUNNEL_CONFIG = FUNNEL.reduce<ChartConfig>((acc, stage) => {
-  acc[stage.label] = { label: stage.label, color: stage.fill }
-  return acc
-}, {})
-
 function MiniChart({
   data,
   id,
@@ -163,45 +151,43 @@ function MiniChart({
   data: { date: string; thisPeriod: number; lastPeriod: number }[]
   id: string
 }) {
+  // "Area Chart - Gradient" pattern: single orange gradient-filled area
+  const config = {
+    visitors: { label: "Visitors", color: "#FF5C00" },
+  } satisfies ChartConfig
+
   return (
-    <ChartContainer
-      config={CHART_CONFIG}
-      className="h-10 w-full"
-      initialDimension={{ width: 300, height: 40 }}
-    >
-      <AreaChart data={data} margin={{ top: 2, right: 2, bottom: 0, left: 2 }}>
-        <defs>
-          <linearGradient id={`mini-fill-${id}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#FF5C00" stopOpacity="0.3" />
-            <stop offset="100%" stopColor="#FF5C00" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
-        <XAxis dataKey="date" hide />
-        <YAxis hide domain={[0, 100]} />
-        <ChartTooltip
-          cursor={{ stroke: "rgba(255,92,0,0.3)", strokeWidth: 1 }}
-          content={<ChartTooltipContent indicator="dot" />}
-        />
-        <Area
-          dataKey="lastPeriod"
-          type="monotone"
-          stroke="#8A8A8A"
-          strokeDasharray="4 4"
-          strokeWidth={1.5}
-          fill="none"
-          isAnimationActive={false}
-        />
-        <Area
-          dataKey="thisPeriod"
-          type="monotone"
-          stroke="#FF5C00"
-          strokeWidth={2}
-          fill={`url(#mini-fill-${id})`}
-          isAnimationActive={false}
-        />
-      </AreaChart>
-    </ChartContainer>
+    <div className="relative">
+      <ChartContainer
+        config={config}
+        className="h-10 w-full"
+        initialDimension={{ width: 300, height: 40 }}
+      >
+        <AreaChart data={data} margin={{ top: 2, right: 2, bottom: 0, left: 2 }}>
+          <defs>
+            <linearGradient id={`mini-fill-${id}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="#FF5C00" stopOpacity={0.4} />
+              <stop offset="95%" stopColor="#FF5C00" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <XAxis dataKey="date" hide />
+          <YAxis hide domain={[0, 100]} />
+          <ChartTooltip
+            cursor={{ stroke: "rgba(255,92,0,0.3)", strokeWidth: 1 }}
+            content={<ChartTooltipContent indicator="dot" hideLabel />}
+          />
+          <Area
+            dataKey="thisPeriod"
+            type="natural"
+            stroke="#FF5C00"
+            strokeWidth={2}
+            fill={`url(#mini-fill-${id})`}
+            fillOpacity={1}
+            isAnimationActive={false}
+          />
+        </AreaChart>
+      </ChartContainer>
+    </div>
   )
 }
 
@@ -257,20 +243,57 @@ function StatCard({
 }
 
 function MainChart({ metric, id }: { metric: MetricData; id: string }) {
+  const [range, setRange] = React.useState("30d")
+  const ranges = [
+    { label: "30D", value: "30d" },
+    { label: "7D", value: "7d" },
+    { label: "24H", value: "24h" },
+  ] as const
+
+  // "Area Chart - Interactive" pattern: gradient area + period filter + live value
+  const config = {
+    visitors: { label: "Visitors", color: "#FF5C00" },
+    thisPeriod: { label: "This Period", color: "#FF5C00" },
+    lastPeriod: { label: "Last Period", color: "#8A8A8A" },
+  } satisfies ChartConfig
+
   return (
     <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
-      <p className="text-sm font-semibold text-white">{metric.label}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-white">{metric.label}</p>
+          <p className="mt-1 text-2xl font-semibold tracking-tight text-white">{metric.value}</p>
+          <p className="mt-0.5 text-xs text-white/50">
+            {metric.change} vs last period
+          </p>
+        </div>
+        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 p-1">
+          {ranges.map((r) => (
+            <button
+              key={r.value}
+              type="button"
+              onClick={() => setRange(r.value)}
+              className={cn(
+                "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors",
+                range === r.value ? "bg-[#FF5C00] text-white" : "text-white/60 hover:text-white",
+              )}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <ChartContainer
-        config={CHART_CONFIG}
-        className="mt-4 h-52 w-full"
-        initialDimension={{ width: 560, height: 208 }}
+        config={config}
+        className="mt-4 h-44 w-full"
+        initialDimension={{ width: 560, height: 176 }}
       >
         <AreaChart data={metric.data} margin={{ top: 5, right: 5, bottom: 0, left: 5 }}>
           <defs>
             <linearGradient id={`main-fill-${id}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FF5C00" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="#FF5C00" stopOpacity="0" />
+              <stop offset="5%" stopColor="#FF5C00" stopOpacity={0.35} />
+              <stop offset="95%" stopColor="#FF5C00" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
@@ -290,11 +313,22 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
           />
           <ChartTooltip
             cursor={{ stroke: "rgba(255,92,0,0.3)", strokeWidth: 1 }}
-            content={<ChartTooltipContent indicator="dot" />}
+            content={
+              <ChartTooltipContent
+                indicator="line"
+                className="w-40"
+                formatter={(value, name) => (
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-white/60">{name}</span>
+                    <span className="font-medium text-white">{value}</span>
+                  </div>
+                )}
+              />
+            }
           />
           <Area
             dataKey="lastPeriod"
-            type="monotone"
+            type="natural"
             stroke="#8A8A8A"
             strokeDasharray="6 5"
             strokeWidth={2}
@@ -303,7 +337,7 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
           />
           <Area
             dataKey="thisPeriod"
-            type="monotone"
+            type="natural"
             stroke="#FF5C00"
             strokeWidth={2.5}
             fill={`url(#main-fill-${id})`}
@@ -321,38 +355,44 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
 }
 
 function FunnelChart() {
+  // Each layer is exactly 20% narrower than the one above:
+  // Sessions 100% → Product Views 80% → Add to Cart 60% → Checkout 40% → Purchases 20%
+  const layerWidths = [100, 80, 60, 40, 20]
+  const W = 180
+  const H = 200
+  const bandH = H / FUNNEL.length
+
   return (
     <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
       <p className="text-sm font-semibold text-white">Conversion Funnel</p>
 
-      <div className="mt-4 flex items-stretch gap-3">
-        {/* Funnel shape - 5 layers, top wide → bottom narrow */}
-        <ChartContainer
-          config={FUNNEL_CONFIG}
-          className="h-44 w-32 shrink-0 sm:w-36"
-          initialDimension={{ width: 140, height: 176 }}
+      <div className="mt-4 flex items-stretch gap-4">
+        {/* Funnel shape - 5 trapezoid layers, each 20% narrower than the one above */}
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="h-44 w-28 shrink-0 sm:w-32"
+          aria-hidden="true"
         >
-          <RechartsFunnelChart margin={{ top: 0, right: 0, bottom: 0, left: 0 }}>
-            <ChartTooltip
-              cursor={false}
-              content={
-                <ChartTooltipContent
-                  nameKey="label"
-                  formatter={(value) => (typeof value === "number" ? value.toLocaleString() : String(value))}
-                />
-              }
-            />
-            <Funnel
-              dataKey="value"
-              data={FUNNEL}
-              isAnimationActive={false}
-              stroke="#121212"
-            />
-          </RechartsFunnelChart>
-        </ChartContainer>
+          {FUNNEL.map((stage, i) => {
+            const topW = (W * layerWidths[i]) / 100
+            const botW = i < FUNNEL.length - 1 ? (W * layerWidths[i + 1]) / 100 : 0
+            const y = i * bandH
+            const xTop = (W - topW) / 2
+            const xBot = (W - botW) / 2
+            return (
+              <path
+                key={stage.label}
+                d={`M ${xTop} ${y} L ${xTop + topW} ${y} L ${xBot + botW} ${y + bandH} L ${xBot} ${y + bandH} Z`}
+                fill={stage.fill}
+                stroke="#121212"
+                strokeWidth="1.5"
+              />
+            )
+          })}
+        </svg>
 
         {/* Stage details aligned with each funnel layer */}
-        <div className="flex min-w-0 flex-1 flex-col justify-between py-1">
+        <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
           {FUNNEL.map((stage) => (
             <div key={stage.label} className="flex flex-col">
               <p className="text-[11px] font-medium leading-tight text-white">{stage.label}</p>

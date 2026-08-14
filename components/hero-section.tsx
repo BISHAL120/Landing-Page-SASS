@@ -310,7 +310,7 @@ function BrowserMockup() {
               width={1672}
               height={941}
               priority
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain z-0 absolute bottom-10 px-1 right-0"
             />
           </div>
         </div>
@@ -332,10 +332,9 @@ function BrowserMockup() {
 export function HeroSection() {
   return (
     <section className="relative overflow-hidden bg-black">
-      {/* Ambient glow behind the whole hero */}
-
       <div className="mx-auto flex min-h-[900px] w-full container flex-col justify-center px-4 py-16 sm:px-6 lg:px-8">
         <div className="relative isolate mx-auto max-w-3xl text-center">
+          {/* Ambient glow behind the whole hero */}
           <BackgroundGlowArc />
           <h1 className="text-4xl font-semibold tracking-tight text-balance text-white sm:text-5xl lg:text-6xl">
             Build a Storefront That Sells
@@ -360,23 +359,23 @@ export function HeroSection() {
         </div>
 
         {/* Mockup with side cards */}
-        <div className="relative mx-auto mt-16 w-full max-w-3xl sm:mt-20">
+        <div className="relative mx-auto mt-16 w-full max-w-3xl sm:mt-20 lg:max-w-none">
+          <div className="relative lg:mx-auto lg:w-[calc(100%-31rem)] lg:max-w-4xl">
+            {/* Left cards */}
+            <div className="absolute top-1/2 right-full mr-4 hidden -translate-y-1/2 flex-col items-end gap-10 lg:flex">
+              {LEFT_CARDS.map((card) => (
+                <SideCardRow key={card.label} {...card} side="left" />
+              ))}
+            </div>
 
-          {/* Left cards */}
-          <div className="absolute top-1/2 right-full mr-4 hidden -translate-y-1/2 flex-col items-end gap-10 lg:flex">
-            {LEFT_CARDS.map((card) => (
-              <SideCardRow key={card.label} {...card} side="left" />
-            ))}
+            {/* Right cards */}
+            <div className="absolute top-1/2 left-full ml-4 hidden -translate-y-1/2 flex-col items-start gap-10 lg:flex">
+              {RIGHT_CARDS.map((card) => (
+                <SideCardRow key={card.label} {...card} side="right" />
+              ))}
+            </div>
+            <BrowserMockup />
           </div>
-
-          {/* Right cards */}
-          <div className="absolute top-1/2 left-full ml-4 hidden -translate-y-1/2 flex-col items-start gap-10 lg:flex">
-            {RIGHT_CARDS.map((card) => (
-              <SideCardRow key={card.label} {...card} side="right" />
-            ))}
-          </div>
-
-          <BrowserMockup />
 
           {/* Mobile/tablet fallback: cards below the mockup */}
           <div className="mt-10 grid grid-cols-3 gap-3 sm:grid-cols-3 place-items-center lg:hidden">

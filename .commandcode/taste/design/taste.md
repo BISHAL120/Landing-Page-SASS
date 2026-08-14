@@ -19,13 +19,17 @@
 
 ## Architecture
 - Prefers a component-based approach when building the UI, with each distinct part of the page (e.g., header/navbar, hero section) as its own separate component. Confidence: 0.9
-- Requires every section to be fully responsive across all device types — PC, laptop, tablet, and mobile — not just desktop and mobile. Confidence: 0.9
+- Requires every section to be fully responsive across all device types — PC, laptop, tablet, and mobile — not just desktop and mobile. Confidence: 0.95
 - Prefers responsive preview images to swap to distinct per-device assets at breakpoints (desktop vs tablet/mobile) and to preserve each asset's intrinsic aspect ratio rather than squishing all variants into one fixed box. Confidence: 0.7
 
 ## Workflow
 - After building a section from a design reference, expects the result to be visually verified against the reference (e.g., via screenshots) before delivery, not just assumed correct from code. Confidence: 0.8
 - Stores design reference images per section in a `design/landing-sections/` folder with separate device-variant subfolders (`mobile/`, `tablet/`) and numbered filenames (`01-hero.png`), and supplies these per-breakpoint references so each device layout matches its own image. Confidence: 0.7
 - When fixing a responsive layout issue, expects the fix to be scoped strictly to the requested breakpoint — other breakpoints' markup and CSS must remain untouched (e.g., "only for large screen, don't change the css for small screen"). Confidence: 0.8
+- When given a fix request, verifies the fix's root cause by measuring actual rendered geometry (e.g., `document.documentElement.scrollWidth` vs viewport, element bounding rects at each breakpoint) in a real browser before and after the change, rather than relying on code inspection alone — drove headless Chrome via CDP at multiple widths to confirm no overflow and that cards/curves connect properly. Confidence: 0.8
+- Prefers the diff to be minimal and scoped to the exact problem — e.g., a one-container change to a component's layout instead of a broad rewrite, and reverting exploratory changes (like an unnecessary SVG width tweak) that aren't part of the fix. Confidence: 0.8
+- Is comfortable with the assistant starting/using local dev servers and headless browser tooling to verify UI fixes, as long as pre-existing processes (e.g., a dev server already on port 3000) are left untouched and cleanup is done afterward. Confidence: 0.8
+- Values "no design change" instructions being honored literally: the assistant reverted its own earlier cosmetic modification (resizing a decorative glow arc) once it realized that wasn't needed for the fix, keeping the change purely functional. Confidence: 0.85
 - Supplies per-section markdown component design guides (e.g., `design/landing-sections/details/stats-section-component-guide.md`) as the authoritative spec for building a component — layout, colors, spacing, and copy values — alongside reference images, and expects the component to be built to match the guide. Confidence: 0.7
 - When given multiple device-specific reference images for a section, expects the assistant to first visualize/analyze all of them, then produce a plan, and only then implement — planning precedes coding. Confidence: 0.8
 - Is comfortable using online placeholder/demo images (e.g., seeded stock-photo URLs) during development that will be swapped for real assets later, prioritizing layout/design fidelity over final artwork. Confidence: 0.7

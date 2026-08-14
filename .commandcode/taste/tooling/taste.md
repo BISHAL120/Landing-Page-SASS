@@ -6,7 +6,7 @@
 - Prefers shadcn/ui components (e.g., the Embla-based `Carousel`) for standard UI patterns like sliders/carousels over hand-rolled custom implementations — asked to swap a custom motion carousel for the shadcn Carousel when it wasn't working. Confidence: 0.8
 
 ## Git
-- Wants meaningful, descriptive commit messages that summarize the actual changed files, not generic one-liners. Confidence: 0.9
+- Wants meaningful, descriptive commit messages that summarize the actual changed files, not generic one-liners. Confidence: 1.0
 
 ## Icons
 - Prefers the `@hugeicons` icon library (core-free icons rendered via `@hugeicons/react`) for UI icons such as arrows, plus/close, and stars. Confidence: 0.6

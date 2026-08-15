@@ -82,16 +82,17 @@ function TestimonialCard({ testimonial }: { testimonial: (typeof TESTIMONIALS)[n
         <p className="mt-0.5 text-xs text-white/50">{testimonial.role}</p>
       </div>
 
-      {/* Storefront preview */}
-      <div className="relative mt-auto border-t border-white/10">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={testimonial.preview}
-          alt={`${testimonial.name} storefront preview`}
-          loading="lazy"
-          className="h-40 w-full object-cover sm:h-44"
-        />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#121212]/60 to-transparent" />
+      {/* Storefront preview — inset with its own rounded corners */}
+      <div className="mt-auto px-5 pb-5 pt-4">
+        <div className="overflow-hidden rounded-xl border border-white/10">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={testimonial.preview}
+            alt={`${testimonial.name} storefront preview`}
+            loading="lazy"
+            className="aspect-[16/9] w-full object-cover"
+          />
+        </div>
       </div>
     </div>
   )

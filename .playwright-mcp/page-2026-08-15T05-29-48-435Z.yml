@@ -1,0 +1,478 @@
+- generic:
+  - generic:
+    - banner:
+      - generic:
+        - link:
+          - /url: /
+          - generic: LaunchLayer
+        - navigation:
+          - link:
+            - /url: "#product"
+            - text: Product
+          - link:
+            - /url: "#marketplace"
+            - text: Marketplace
+          - link:
+            - /url: "#pricing"
+            - text: Pricing
+          - link:
+            - /url: "#examples"
+            - text: Examples
+        - generic:
+          - link:
+            - /url: /login
+            - text: Log in
+          - link:
+            - /url: /register
+            - text: Create Your Store
+    - main:
+      - generic:
+        - generic:
+          - generic:
+            - heading [level=1]: Build a Storefront That Sells
+            - paragraph: Create, publish, and manage a high-converting single-product store without writing code.
+            - generic:
+              - link:
+                - /url: /register
+                - text: Create Your Store
+              - link:
+                - /url: /examples
+                - text: View Live Stores
+          - generic:
+            - generic:
+              - generic:
+                - generic:
+                  - generic:
+                    - paragraph: Hero
+                - generic:
+                  - generic:
+                    - paragraph: Product
+                - generic:
+                  - generic:
+                    - paragraph: Gallery
+              - generic:
+                - generic:
+                  - generic:
+                    - paragraph: FAQ
+                - generic:
+                  - generic:
+                    - paragraph: Reviews
+                - generic:
+                  - generic:
+                    - paragraph: Checkout
+              - generic:
+                - generic:
+                  - generic: yourbrand.launchlayer.store
+                  - generic:
+                    - generic: Sonic One
+                    - generic: Features
+                    - generic: Specs
+                    - generic: Reviews
+                    - generic: FAQ
+                  - generic:
+                    - generic:
+                      - paragraph: Sonic One
+                      - heading [level=3]: Noise Cancelling Headphones
+                      - paragraph: Immerse yourself in pure sound. Built for focus. Made for comfort.
+                      - paragraph: $199
+                      - generic: Add to Cart
+                      - list:
+                        - listitem: Free shipping
+                        - listitem: 30-day returns
+                        - listitem: 1-year warranty
+                  - generic:
+                    - generic: Secure Checkout
+                    - generic: Fast Delivery
+                    - generic: Satisfaction Guarantee
+      - region:
+        - heading [level=2]: Platform results
+        - generic:
+          - generic:
+            - generic:
+              - paragraph: 4.9/5 from 3,200+ merchants
+          - generic:
+            - definition: $48M+
+            - term: Revenue generated
+          - generic:
+            - definition: 150K+
+            - term: Stores launched
+          - generic:
+            - definition: 98%
+            - term: Customer satisfaction
+      - region:
+        - heading [level=2]: Design marketplace
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - paragraph: Built to Convert
+                - heading [level=2]: Design Marketplace
+                - paragraph: Choose polished sections and add them to your store in one click.
+                - link:
+                  - /url: "#"
+                  - text: Browse All Sections
+            - generic:
+              - region:
+                - generic:
+                  - button:
+                    - generic: Previous slide
+                  - generic:
+                    - generic:
+                      - group:
+                        - generic:
+                          - figure
+                      - group:
+                        - generic:
+                          - figure
+                      - group
+                      - group
+                      - group:
+                        - generic:
+                          - figure
+                  - button:
+                    - generic: Next slide
+      - region:
+        - heading [level=2]: Everything in one place
+        - generic:
+          - generic:
+            - heading [level=2]: Everything in One Place
+            - paragraph: Run Your Store with Confidence
+          - generic:
+            - generic:
+              - generic: app.launchlayer.store/dashboard
+              - generic:
+                - complementary:
+                  - generic: LaunchLayer
+                  - navigation:
+                    - generic: Overview
+                    - generic: Orders
+                    - generic: Customers
+                    - generic: Analytics
+                    - generic: Domains
+                    - generic: Products
+                    - generic: Store Settings
+                  - generic:
+                    - generic: Sonic One Store
+                    - paragraph: sonicone.store
+                - generic:
+                  - generic:
+                    - generic:
+                      - paragraph: Welcome back, LaunchLayer
+                      - paragraph: Here's what's happening with your store today.
+                    - generic: May 1 - May 31
+                  - generic:
+                    - generic:
+                      - generic:
+                        - generic:
+                          - paragraph: Total Revenue
+                        - generic:
+                          - generic:
+                            - paragraph: $48,560
+                            - paragraph: 12.4% vs Apr 1 - Apr 30
+                      - generic:
+                        - generic:
+                          - paragraph: Orders
+                        - generic:
+                          - generic:
+                            - paragraph: "432"
+                            - paragraph: 8.7% vs Apr 1 - Apr 30
+                      - generic:
+                        - generic:
+                          - paragraph: Conversion Rate
+                        - generic:
+                          - generic:
+                            - paragraph: 3.24%
+                            - paragraph: 0.6% vs Apr 1 - Apr 30
+                    - generic:
+                      - generic:
+                        - generic:
+                          - paragraph: Recent Orders
+                        - generic:
+                          - table:
+                            - rowgroup:
+                              - row:
+                                - columnheader: Order ID
+                                - columnheader: Customer
+                                - columnheader: Total
+                                - columnheader: Status
+                                - columnheader: Date
+                            - rowgroup:
+                              - row:
+                                - cell: "#1024"
+                                - cell: Alex Johnson
+                                - cell: $129.00
+                                - cell:
+                                  - generic: Paid
+                                - cell: May 31
+                              - row:
+                                - cell: "#1023"
+                                - cell: Sarah Williams
+                                - cell: $89.00
+                                - cell:
+                                  - generic: Paid
+                                - cell: May 31
+                              - row:
+                                - cell: "#1022"
+                                - cell: Michael Brown
+                                - cell: $199.00
+                                - cell:
+                                  - generic: Paid
+                                - cell: May 30
+                              - row:
+                                - cell: "#1021"
+                                - cell: Emily Davis
+                                - cell: $79.00
+                                - cell:
+                                  - generic: Paid
+                                - cell: May 30
+                              - row:
+                                - cell: "#1020"
+                                - cell: David Wilson
+                                - cell: $149.00
+                                - cell:
+                                  - generic: Paid
+                                - cell: May 29
+                        - generic:
+                          - button: View All Orders
+                      - generic:
+                        - generic:
+                          - paragraph: Sales by Source
+                        - generic:
+                          - list:
+                            - listitem:
+                              - generic: Direct
+                              - generic:
+                                - generic: 45%
+                                - generic: $21,852
+                            - listitem:
+                              - generic: Search
+                              - generic:
+                                - generic: 30%
+                                - generic: $14,568
+                            - listitem:
+                              - generic: Social
+                              - generic:
+                                - generic: 15%
+                                - generic: $7,284
+                            - listitem:
+                              - generic: Other
+                              - generic:
+                                - generic: 10%
+                                - generic: $4,856
+          - generic:
+            - generic:
+              - generic:
+                - paragraph: Overview
+                - paragraph: Get a snapshot of your business.
+            - generic:
+              - generic:
+                - paragraph: Products
+                - paragraph: Manage your product inventory.
+            - generic:
+              - generic:
+                - paragraph: Orders
+                - paragraph: View and fulfill orders.
+            - generic:
+              - generic:
+                - paragraph: Customers
+                - paragraph: Manage customer details.
+            - generic:
+              - generic:
+                - paragraph: Analytics
+                - paragraph: Track sales and conversion.
+            - generic:
+              - generic:
+                - paragraph: Domains
+                - paragraph: Connect your custom domain.
+      - region:
+        - heading [level=2]: Powerful analytics
+        - generic:
+          - generic:
+            - generic:
+              - paragraph: Know What Converts
+              - heading [level=3]: Powerful Analytics
+              - paragraph: Understand your storefront and improve performance with clear, actionable insights.
+              - list:
+                - listitem:
+                  - generic: Sales & revenue
+                - listitem:
+                  - generic: Traffic sources
+                - listitem:
+                  - generic: Conversion funnel
+                - listitem:
+                  - generic: Top products
+              - link:
+                - /url: "#"
+                - text: Explore Analytics
+            - generic:
+              - generic:
+                - generic: May 1 - May 31
+                - generic:
+                  - generic:
+                    - button:
+                      - paragraph: Revenue
+                      - generic:
+                        - paragraph: $24,560
+                        - paragraph: 8.4%
+                      - generic:
+                        - generic:
+                          - generic:
+                            - generic:
+                              - generic:
+                                - application
+                      - generic:
+                        - generic: This Period
+                        - generic: Last Period
+                    - button:
+                      - paragraph: Orders
+                      - generic:
+                        - paragraph: "432"
+                        - paragraph: 4.7%
+                      - generic:
+                        - generic:
+                          - generic:
+                            - generic:
+                              - generic:
+                                - application
+                      - generic:
+                        - generic: This Period
+                        - generic: Last Period
+                    - button:
+                      - paragraph: Average Order
+                      - generic:
+                        - paragraph: $56.85
+                        - paragraph: 6.1%
+                      - generic:
+                        - generic:
+                          - generic:
+                            - generic:
+                              - generic:
+                                - application
+                      - generic:
+                        - generic: This Period
+                        - generic: Last Period
+                    - button:
+                      - paragraph: Conversion Rate
+                      - generic:
+                        - paragraph: 3.24%
+                        - paragraph: 0.8%
+                      - generic:
+                        - generic:
+                          - generic:
+                            - generic:
+                              - generic:
+                                - application
+                      - generic:
+                        - generic: This Period
+                        - generic: Last Period
+                  - generic:
+                    - generic:
+                      - generic:
+                        - paragraph: Revenue
+                        - paragraph: $24,560
+                        - paragraph: 8.4% vs last period
+                      - combobox [expanded]:
+                        - generic: All time
+                    - generic:
+                      - generic:
+                        - generic:
+                          - generic:
+                            - generic:
+                              - generic: Last Period
+                              - generic: This Period
+                          - application:
+                            - generic:
+                              - generic:
+                                - generic: May 1
+                                - generic: May 1
+                                - generic: May 8
+                                - generic: May 8
+                                - generic: May 15
+                                - generic: May 15
+                                - generic: May 22
+                                - generic: May 22
+                                - generic: May 31
+                                - generic: May 31
+                  - generic:
+                    - generic:
+                      - paragraph: Conversion Funnel
+                      - generic:
+                        - generic:
+                          - generic:
+                            - paragraph: Sessions
+                            - paragraph: 12,842 100%
+                          - generic:
+                            - paragraph: Product Views
+                            - paragraph: 4,392 34.2%
+                          - generic:
+                            - paragraph: Add to Cart
+                            - paragraph: 1,421 11.1%
+                          - generic:
+                            - paragraph: Checkout
+                            - paragraph: 643 5.0%
+                          - generic:
+                            - paragraph: Purchases
+                            - paragraph: 432 3.4%
+                    - generic:
+                      - paragraph: Top Sources
+                      - generic:
+                        - generic:
+                          - generic: Source
+                          - generic:
+                            - generic: Revenue
+                            - generic: Change
+                        - list:
+                          - listitem:
+                            - generic: Direct
+                            - generic:
+                              - generic: $8,542
+                              - generic: +9.6%
+                          - listitem:
+                            - generic: Organic Search
+                            - generic:
+                              - generic: $6,230
+                              - generic: +8.1%
+                          - listitem:
+                            - generic: Paid Search
+                            - generic:
+                              - generic: $4,210
+                              - generic: +6.3%
+                          - listitem:
+                            - generic: Social Media
+                            - generic:
+                              - generic: $2,310
+                              - generic: +3.7%
+                          - listitem:
+                            - generic: Email
+                            - generic:
+                              - generic: $1,268
+                              - generic: +5.4%
+                    - generic:
+                      - paragraph: Top Products
+                      - generic:
+                        - generic:
+                          - generic: Product
+                          - generic: Revenue
+                        - list:
+                          - listitem:
+                            - generic: Sonic One Headphones
+                            - generic: $12,460
+                          - listitem:
+                            - generic: Travel Backpack
+                            - generic: $4,230
+                          - listitem:
+                            - generic: Wireless Charger
+                            - generic: $3,120
+                          - listitem:
+                            - generic: Audio Cable
+                            - generic: $2,790
+                          - listitem:
+                            - generic: Glow Light
+                            - generic: $1,960
+  - button "Open Next.js Dev Tools" [ref=e703] [cursor=pointer]
+  - alert
+  - generic: May 1
+  - listbox [ref=e847]:
+    - option "Last 7 days" [ref=e848]
+    - option "Last 30 days" [ref=e850]
+    - option "All time" [active] [selected] [ref=e852]

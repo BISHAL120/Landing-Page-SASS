@@ -53,6 +53,8 @@ const SALES_SOURCES = [
 ]
 
 const FEATURE_CARDS = [
+  { title: "Overview", description: "Get a snapshot of your business.", icon: ChartLineIcon },
+  { title: "Products", description: "Manage your product inventory.", icon: Package01Icon },
   { title: "Orders", description: "View and fulfill orders.", icon: BoxIcon },
   { title: "Customers", description: "Manage customer details.", icon: UserIcon },
   { title: "Analytics", description: "Track sales and conversion.", icon: Analytics01Icon },
@@ -366,7 +368,7 @@ export function DashboardSection() {
         </div>
 
         {/* Feature cards */}
-        <div className="mx-auto mt-12 grid max-w-6xl grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5">
+        <div className="mx-auto mt-12 grid max-w-6xl grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
           {FEATURE_CARDS.map((card) => (
             <div
               key={card.title}

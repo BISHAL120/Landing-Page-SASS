@@ -22,7 +22,6 @@ import {
   AreaChart,
   CartesianGrid,
   XAxis,
-  YAxis,
 } from "recharts"
 
 import { cn } from "@/lib/utils"
@@ -34,6 +33,13 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 const FEATURES = [
   { label: "Sales & revenue", icon: BarChartIcon },
@@ -51,6 +57,8 @@ interface MetricData {
   change: string
   changeColor: string
   data: { date: string; thisPeriod: number; lastPeriod: number }[]
+  rawThis: number[]
+  rawLast: number[]
   unit: string
 }
 
@@ -77,9 +85,11 @@ const METRICS: MetricData[] = [
     change: "8.4%",
     changeColor: "text-emerald-400",
     data: makeData(
-      [12, 15, 14, 22, 28, 26, 34, 33, 30, 38, 36, 44, 42, 40, 48, 46, 52, 50, 58, 56, 62, 60, 68, 66, 74, 80, 78, 84, 90, 88, 96],
-      [10, 12, 11, 18, 20, 19, 26, 24, 22, 30, 28, 36, 34, 32, 38, 36, 42, 40, 46, 44, 50, 48, 54, 52, 58, 62, 60, 66, 70, 68, 74],
+      [14, 24, 32, 37, 37, 33, 28, 22, 18, 18, 23, 31, 41, 51, 60, 64, 64, 61, 55, 49, 45, 46, 50, 58, 68, 79, 87, 91, 91, 88, 82],
+      [24, 27, 26, 23, 18, 14, 11, 13, 17, 25, 33, 41, 47, 50, 49, 46, 41, 37, 35, 36, 41, 48, 57, 65, 71, 73, 72, 69, 64, 60, 58],
     ),
+    rawThis: [14, 24, 32, 37, 37, 33, 28, 22, 18, 18, 23, 31, 41, 51, 60, 64, 64, 61, 55, 49, 45, 46, 50, 58, 68, 79, 87, 91, 91, 88, 82],
+    rawLast: [24, 27, 26, 23, 18, 14, 11, 13, 17, 25, 33, 41, 47, 50, 49, 46, 41, 37, 35, 36, 41, 48, 57, 65, 71, 73, 72, 69, 64, 60, 58],
     unit: "$",
   },
   {
@@ -89,9 +99,11 @@ const METRICS: MetricData[] = [
     change: "4.7%",
     changeColor: "text-emerald-400",
     data: makeData(
-      [20, 24, 22, 30, 34, 32, 40, 38, 36, 44, 42, 50, 48, 46, 54, 52, 60, 58, 56, 64, 62, 70, 68, 74, 72, 80, 78, 84, 88, 86, 92],
-      [16, 20, 18, 24, 28, 26, 32, 30, 28, 36, 34, 40, 38, 36, 42, 40, 46, 44, 42, 50, 48, 54, 52, 58, 56, 62, 60, 66, 70, 68, 72],
+      [26, 35, 42, 45, 45, 42, 37, 32, 28, 28, 32, 39, 48, 56, 63, 67, 67, 64, 58, 53, 50, 50, 53, 60, 69, 78, 85, 89, 89, 85, 80],
+      [32, 34, 34, 30, 26, 22, 21, 21, 25, 31, 38, 45, 50, 52, 51, 48, 44, 40, 38, 39, 43, 49, 56, 63, 67, 70, 69, 66, 61, 58, 56],
     ),
+    rawThis: [26, 35, 42, 45, 45, 42, 37, 32, 28, 28, 32, 39, 48, 56, 63, 67, 67, 64, 58, 53, 50, 50, 53, 60, 69, 78, 85, 89, 89, 85, 80],
+    rawLast: [32, 34, 34, 30, 26, 22, 21, 21, 25, 31, 38, 45, 50, 52, 51, 48, 44, 40, 38, 39, 43, 49, 56, 63, 67, 70, 69, 66, 61, 58, 56],
     unit: "",
   },
   {
@@ -101,9 +113,11 @@ const METRICS: MetricData[] = [
     change: "6.1%",
     changeColor: "text-emerald-400",
     data: makeData(
-      [30, 28, 34, 32, 38, 36, 42, 40, 46, 44, 50, 48, 54, 52, 58, 56, 62, 60, 66, 64, 70, 68, 74, 72, 78, 76, 82, 80, 86, 84, 90],
-      [26, 24, 28, 26, 32, 30, 36, 34, 40, 38, 44, 42, 48, 46, 52, 50, 56, 54, 60, 58, 64, 62, 68, 66, 72, 70, 76, 74, 80, 78, 84],
+      [30, 37, 42, 45, 45, 43, 40, 36, 34, 34, 37, 43, 49, 56, 61, 64, 64, 62, 59, 55, 53, 54, 57, 62, 68, 75, 80, 83, 83, 81, 78],
+      [33, 35, 35, 33, 30, 28, 27, 28, 31, 36, 41, 46, 50, 52, 52, 50, 47, 45, 44, 45, 48, 53, 58, 63, 67, 69, 69, 67, 64, 62, 61],
     ),
+    rawThis: [30, 37, 42, 45, 45, 43, 40, 36, 34, 34, 37, 43, 49, 56, 61, 64, 64, 62, 59, 55, 53, 54, 57, 62, 68, 75, 80, 83, 83, 81, 78],
+    rawLast: [33, 35, 35, 33, 30, 28, 27, 28, 31, 36, 41, 46, 50, 52, 52, 50, 47, 45, 44, 45, 48, 53, 58, 63, 67, 69, 69, 67, 64, 62, 61],
     unit: "$",
   },
   {
@@ -113,9 +127,11 @@ const METRICS: MetricData[] = [
     change: "0.8%",
     changeColor: "text-emerald-400",
     data: makeData(
-      [40, 42, 38, 44, 46, 43, 48, 50, 47, 52, 54, 51, 56, 58, 55, 60, 62, 59, 64, 66, 63, 68, 70, 67, 72, 74, 71, 76, 78, 75, 80],
-      [36, 38, 34, 40, 42, 39, 44, 46, 43, 48, 50, 47, 52, 54, 51, 56, 58, 55, 60, 62, 59, 64, 66, 63, 68, 70, 67, 72, 74, 71, 76],
+      [40, 45, 48, 50, 51, 49, 47, 44, 43, 43, 45, 49, 54, 58, 62, 64, 64, 63, 60, 58, 57, 57, 59, 63, 67, 72, 76, 78, 78, 76, 74],
+      [42, 43, 43, 41, 39, 37, 36, 37, 39, 42, 46, 50, 53, 54, 54, 52, 50, 48, 47, 48, 50, 53, 57, 61, 64, 65, 65, 63, 61, 59, 58],
     ),
+    rawThis: [40, 45, 48, 50, 51, 49, 47, 44, 43, 43, 45, 49, 54, 58, 62, 64, 64, 63, 60, 58, 57, 57, 59, 63, 67, 72, 76, 78, 78, 76, 74],
+    rawLast: [42, 43, 43, 41, 39, 37, 36, 37, 39, 42, 46, 50, 53, 54, 54, 52, 50, 48, 47, 48, 50, 53, 57, 61, 64, 65, 65, 63, 61, 59, 58],
     unit: "%",
   },
 ]
@@ -151,9 +167,9 @@ function MiniChart({
   data: { date: string; thisPeriod: number; lastPeriod: number }[]
   id: string
 }) {
-  // "Area Chart - Gradient" pattern: single orange gradient-filled area
+  // "Area Chart - Gradient" pattern: single gradient-filled area
   const config = {
-    visitors: { label: "Visitors", color: "#FF5C00" },
+    thisPeriod: { label: "This Period", color: "#FF5C00" },
   } satisfies ChartConfig
 
   return (
@@ -163,27 +179,25 @@ function MiniChart({
         className="h-10 w-full"
         initialDimension={{ width: 300, height: 40 }}
       >
-        <AreaChart data={data} margin={{ top: 2, right: 2, bottom: 0, left: 2 }}>
+        <AreaChart accessibilityLayer data={data} margin={{ top: 2, right: 2, bottom: 0, left: 2 }}>
           <defs>
             <linearGradient id={`mini-fill-${id}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#FF5C00" stopOpacity={0.4} />
-              <stop offset="95%" stopColor="#FF5C00" stopOpacity={0} />
+              <stop offset="5%" stopColor="var(--color-thisPeriod)" stopOpacity={0.4} />
+              <stop offset="95%" stopColor="var(--color-thisPeriod)" stopOpacity={0} />
             </linearGradient>
           </defs>
           <XAxis dataKey="date" hide />
-          <YAxis hide domain={[0, 100]} />
           <ChartTooltip
-            cursor={{ stroke: "rgba(255,92,0,0.3)", strokeWidth: 1 }}
+            cursor={false}
             content={<ChartTooltipContent indicator="dot" hideLabel />}
           />
           <Area
             dataKey="thisPeriod"
             type="natural"
-            stroke="#FF5C00"
+            stroke="var(--color-thisPeriod)"
             strokeWidth={2}
             fill={`url(#mini-fill-${id})`}
             fillOpacity={1}
-            isAnimationActive={false}
           />
         </AreaChart>
       </ChartContainer>
@@ -243,19 +257,26 @@ function StatCard({
 }
 
 function MainChart({ metric, id }: { metric: MetricData; id: string }) {
-  const [range, setRange] = React.useState("30d")
-  const ranges = [
-    { label: "30D", value: "30d" },
-    { label: "7D", value: "7d" },
-    { label: "24H", value: "24h" },
-  ] as const
+  const [timeRange, setTimeRange] = React.useState("30d")
 
-  // "Area Chart - Interactive" pattern: gradient area + period filter + live value
+  // "Area Chart - Interactive" pattern: gradient area + time-range filter
   const config = {
-    visitors: { label: "Visitors", color: "#FF5C00" },
     thisPeriod: { label: "This Period", color: "#FF5C00" },
     lastPeriod: { label: "Last Period", color: "#8A8A8A" },
   } satisfies ChartConfig
+
+  const filteredData = React.useMemo(() => {
+    const daysToKeep = timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : 31
+    return metric.rawThis
+      .slice(-daysToKeep)
+      .map((thisValue, i) => ({
+        date: DATES[
+          Math.min(Math.floor(((metric.rawThis.length - daysToKeep + i) / 31) * DATES.length), DATES.length - 1)
+        ],
+        thisPeriod: thisValue,
+        lastPeriod: metric.rawLast[metric.rawLast.length - daysToKeep + i],
+      }))
+  }, [metric, timeRange])
 
   return (
     <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
@@ -267,21 +288,25 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
             {metric.change} vs last period
           </p>
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 p-1">
-          {ranges.map((r) => (
-            <button
-              key={r.value}
-              type="button"
-              onClick={() => setRange(r.value)}
-              className={cn(
-                "rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors",
-                range === r.value ? "bg-[#FF5C00] text-white" : "text-white/60 hover:text-white",
-              )}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
+        <Select value={timeRange} onValueChange={setTimeRange}>
+          <SelectTrigger
+            className="hidden w-[160px] rounded-lg sm:flex text-white"
+            aria-label="Select a time range"
+          >
+            <SelectValue placeholder="Last 30 days" />
+          </SelectTrigger>
+          <SelectContent className="rounded-xl">
+            <SelectItem value="7d" className="rounded-lg">
+              Last 7 days
+            </SelectItem>
+            <SelectItem value="30d" className="rounded-lg">
+              Last 30 days
+            </SelectItem>
+            <SelectItem value="all" className="rounded-lg">
+              All time
+            </SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <ChartContainer
@@ -289,11 +314,11 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
         className="mt-4 h-44 w-full"
         initialDimension={{ width: 560, height: 176 }}
       >
-        <AreaChart data={metric.data} margin={{ top: 5, right: 5, bottom: 0, left: 5 }}>
+        <AreaChart accessibilityLayer data={filteredData} margin={{ top: 5, right: 5, bottom: 0, left: 5 }}>
           <defs>
             <linearGradient id={`main-fill-${id}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#FF5C00" stopOpacity={0.35} />
-              <stop offset="95%" stopColor="#FF5C00" stopOpacity={0} />
+              <stop offset="5%" stopColor="var(--color-thisPeriod)" stopOpacity={0.35} />
+              <stop offset="95%" stopColor="var(--color-thisPeriod)" stopOpacity={0} />
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke="rgba(255,255,255,0.06)" />
@@ -303,45 +328,26 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
             axisLine={false}
             tickMargin={8}
             tick={{ fontSize: 10, fill: "rgba(255,255,255,0.4)" }}
-          />
-          <YAxis
-            tickLine={false}
-            axisLine={false}
-            tickMargin={8}
-            domain={[0, 100]}
-            tick={{ fontSize: 10, fill: "rgba(255,255,255,0.4)" }}
+            minTickGap={24}
           />
           <ChartTooltip
-            cursor={{ stroke: "rgba(255,92,0,0.3)", strokeWidth: 1 }}
-            content={
-              <ChartTooltipContent
-                indicator="line"
-                className="w-40"
-                formatter={(value, name) => (
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-white/60">{name}</span>
-                    <span className="font-medium text-white">{value}</span>
-                  </div>
-                )}
-              />
-            }
+            cursor={false}
+            content={<ChartTooltipContent indicator="dot" hideLabel />}
           />
           <Area
             dataKey="lastPeriod"
             type="natural"
-            stroke="#8A8A8A"
+            stroke="var(--color-lastPeriod)"
             strokeDasharray="6 5"
             strokeWidth={2}
             fill="none"
-            isAnimationActive={false}
           />
           <Area
             dataKey="thisPeriod"
             type="natural"
-            stroke="#FF5C00"
+            stroke="var(--color-thisPeriod)"
             strokeWidth={2.5}
             fill={`url(#main-fill-${id})`}
-            isAnimationActive={false}
           />
           <ChartLegend
             verticalAlign="top"
@@ -512,27 +518,95 @@ function BackgroundArcs() {
       aria-hidden
       viewBox="0 0 1600 600"
       preserveAspectRatio="none"
-      className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[340px] w-screen -translate-x-1/2 -translate-y-1/2 sm:h-[400px] lg:h-[600px]"
+      className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-85 w-screen -translate-x-1/2 -translate-y-1/2 sm:h-100 lg:h-150"
     >
       <defs>
+        <linearGradient id="arc-glow" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#ffae00" stopOpacity="0" />
+          <stop offset="30%" stopColor="#ffae00" stopOpacity="0.45" />
+          <stop offset="50%" stopColor="#ffc24d" stopOpacity="1" />
+          <stop offset="70%" stopColor="#ffae00" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="#ffae00" stopOpacity="0" />
+        </linearGradient>
         <filter id="analytics-arc-glow" x="-20%" y="-200%" width="140%" height="500%">
           <feGaussianBlur stdDeviation="16" result="blur" />
         </filter>
+        <filter id="analytics-arc-glow-soft" x="-20%" y="-200%" width="140%" height="500%">
+          <feGaussianBlur stdDeviation="5" result="blur" />
+        </filter>
       </defs>
-      <path
-        d="M-50 500 C 300 300, 550 260, 850 260 C 1150 260, 1400 350, 1700 500"
+      {/* <path
+        d="M-50 500 C 300 300, 550 260, 850 260"
         stroke="#FF5C00"
-        strokeWidth="36"
+        strokeWidth="10"
         fill="none"
         filter="url(#analytics-arc-glow)"
         opacity="0.95"
+      /> */}
+      <path
+        d="M-50 540 C 320 150, 1280 150, 1650 540"
+        stroke="url(#arc-glow)"
+        strokeWidth="4"
+        fill="none"
+        strokeLinecap="round"
+        filter="url(#analytics-arc-glow-soft)"
+        opacity="0.4"
       />
       <path
-        d="M-50 500 C 300 300, 550 260, 850 260 C 1150 260, 1400 350, 1700 500"
-        stroke="#FF5C00"
+        d="M-50 540 C 320 150, 1280 150, 1650 540"
+        stroke="url(#arc-glow)"
         strokeWidth=".5"
         fill="none"
+        opacity="0.45"
+      />
+      <path
+        d="M-50 550 C 320 240, 1280 240, 1650 550"
+        stroke="url(#arc-glow)"
+        strokeWidth="5"
+        fill="none"
+        strokeLinecap="round"
+        filter="url(#analytics-arc-glow-soft)"
         opacity="0.5"
+      />
+      <path
+        d="M-50 550 C 320 240, 1280 240, 1650 550"
+        stroke="url(#arc-glow)"
+        strokeWidth="1"
+        fill="none"
+        strokeLinecap="round"
+        opacity="0.65"
+      />
+      <path
+        d="M-50 560 C 320 330, 1280 330, 1650 560"
+        stroke="url(#arc-glow)"
+        strokeWidth="14"
+        fill="none"
+        strokeLinecap="round"
+        filter="url(#analytics-arc-glow)"
+        opacity="0.8"
+      />
+      <path
+        d="M-50 560 C 320 330, 1280 330, 1650 560"
+        stroke="url(#arc-glow)"
+        strokeWidth="1.5"
+        fill="none"
+        strokeLinecap="round"
+      />
+      <path
+        d="M-50 580 C 320 420, 1280 420, 1650 580"
+        stroke="url(#arc-glow)"
+        strokeWidth="5"
+        fill="none"
+        strokeLinecap="round"
+        filter="url(#analytics-arc-glow-soft)"
+        opacity="0.5"
+      />
+      <path
+        d="M-50 580 C 320 420, 1280 420, 1650 580"
+        stroke="url(#arc-glow)"
+        strokeWidth=".5"
+        fill="none"
+        opacity="0.45"
       />
     </svg>
   )
@@ -550,9 +624,9 @@ export function AnalyticsSection() {
       </h2>
       <BackgroundArcs />
 
-      <div className="relative mx-auto max-w-[1440px]">
+      <div className="relative mx-auto max-w-360">
         {/* 1/3 text + 2/3 dashboard on large screens */}
-        <div className="grid items-center gap-12 lg:grid-cols-3 lg:gap-16">
+        <div className="grid items-start gap-12 lg:grid-cols-3 lg:gap-16">
           {/* Text column - 1/3 */}
           <div className="max-w-xl lg:max-w-none">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF5C00]">

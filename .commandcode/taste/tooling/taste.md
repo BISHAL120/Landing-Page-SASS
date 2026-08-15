@@ -13,7 +13,7 @@
 
 ## Git
 - Wants meaningful, descriptive commit messages that summarize the actual changed files, not generic one-liners — explicitly asked to "write a meaningful commit message" and commit the change. Confidence: 1.0
-- Prefers commits scoped to just the file(s) the current task changed ("the changed file") — unrelated pre-existing uncommitted work (other sections, design assets, tooling files) is left out of the commit. Confidence: 0.5
+- Prefers commits scoped to just the file(s) the current task changed ("the changed file") — unrelated pre-existing uncommitted work (other sections, design assets, tooling files) is left out of the commit. Confidence: 0.7
 
 ## Icons
 - Prefers the `@hugeicons` icon library (core-free icons rendered via `@hugeicons/react`) for UI icons such as arrows, plus/close, and stars — consistently used for sidebar, metric, feature-card, and decorative icons in newly built sections. Confidence: 0.7

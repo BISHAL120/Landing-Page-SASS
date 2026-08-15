@@ -1,6 +1,3 @@
-"use client"
-
-import * as React from "react"
 import Link from "next/link"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -65,53 +62,11 @@ function Logo() {
   )
 }
 
-function NewsletterForm() {
-  const [email, setEmail] = React.useState("")
-  const [subscribed, setSubscribed] = React.useState(false)
-
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!email.trim()) return
-    setSubscribed(true)
-  }
-
-  return (
-    <div>
-      <h3 className="text-sm font-semibold text-white">Stay in the loop</h3>
-      <p className="mt-1 text-sm text-white/50">Get tips and updates to grow your store.</p>
-      {subscribed ? (
-        <p className="mt-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-400">
-          Thanks for subscribing!
-        </p>
-      ) : (
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <label htmlFor="newsletter-email" className="sr-only">
-            Email address
-          </label>
-          <input
-            id="newsletter-email"
-            type="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="Enter your email"
-            className="w-full flex-1 rounded-lg border border-white/10 bg-[#1a1a1a] px-4 py-3 text-sm text-white placeholder:text-white/40 focus:border-[#FF5C00]/60 focus:outline-none sm:max-w-xs"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A]"
-          >
-            Subscribe
-          </button>
-        </form>
-      )}
-    </div>
-  )
-}
-
 export function FooterSection() {
   return (
     <footer className="relative isolate bg-black px-5 pb-8 pt-4 sm:px-8 lg:px-12">
+      {/* Divider at the top of the footer */}
+      <div className="absolute inset-x-0 top-0 h-px bg-white/10" />
       <div className="mx-auto max-w-[1440px]">
         {/* Main footer */}
         <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 lg:grid-cols-[1.5fr_repeat(4,1fr)] lg:gap-8">
@@ -141,11 +96,6 @@ export function FooterSection() {
               </ul>
             </nav>
           ))}
-        </div>
-
-        {/* Newsletter */}
-        <div className="mt-12 border-t border-white/10 pt-10">
-          <NewsletterForm />
         </div>
 
         {/* Bottom bar */}

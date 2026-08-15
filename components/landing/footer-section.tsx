@@ -54,7 +54,10 @@ const SOCIAL_LINKS = [
 function Logo() {
   return (
     <Link href="/" className="flex items-center gap-2.5" aria-label="LaunchLayer home">
-      <span className="size-8 rounded-lg bg-[#FF5C00] shadow-[0_0_20px_rgba(255,92,0,0.4)]" />
+      <span
+        aria-hidden="true"
+        className="size-8 rounded-lg bg-[#FF5C00] shadow-[0_0_20px_rgba(255,92,0,0.4)]"
+      />
       <span className="text-lg font-semibold tracking-tight text-white">
         Launch<span className="text-[#FF5C00]">Layer</span>
       </span>
@@ -119,7 +122,7 @@ export function FooterSection() {
                   key={social.label}
                   href={social.href}
                   aria-label={social.label}
-                  className="flex size-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60 transition-colors hover:border-[#FF5C00]/40 hover:text-[#FF5C00]"
+                  className="flex size-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/60 transition-colors hover:border-[#FF5C00]/40 hover:text-[#FF5C00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
                 >
                   <HugeiconsIcon icon={social.icon} className="size-4" strokeWidth={2} />
                 </a>

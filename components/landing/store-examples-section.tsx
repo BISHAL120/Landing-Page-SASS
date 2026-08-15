@@ -55,7 +55,7 @@ function BackgroundArcs() {
         "M-50 305 C 300 280, 500 424, 800 419 C 1100 414, 1300 518, 1650 499",
         "M-50 395 C 300 370, 500 514, 800 509 C 1100 504, 1300 608, 1650 589",
       ].map((d, index) => (
-        <g key={index}>
+        <g key={d}>
           {/* soft glow halo */}
           <path
             d={d}

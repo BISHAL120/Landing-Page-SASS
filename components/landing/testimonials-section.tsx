@@ -80,6 +80,7 @@ function TestimonialCard({
         <img
           src={testimonial.avatar}
           alt={testimonial.name}
+          loading="lazy"
           className="size-12 rounded-full object-cover ring-2 ring-[#FF5C00]/40"
         />
         <div className="flex gap-0.5">
@@ -123,28 +124,15 @@ export function TestimonialsSection() {
 
   const updateCurrent = React.useCallback((carouselApi: CarouselApi | undefined) => {
     if (!carouselApi) return
-    // In loop mode Embla's selectedScrollSnap can point at clone slides or
-    // free-drag positions between snaps; find the slide actually centered
-    // in the viewport instead.
-    const slides = carouselApi.slideNodes()
-    const container = carouselApi.rootNode()
-    if (!slides.length || !container) {
-      setCurrent(0)
-      return
-    }
-    const containerRect = container.getBoundingClientRect()
-    const center = containerRect.left + containerRect.width / 2
-    let closest = 0
-    let closestDist = Infinity
-    slides.forEach((slide, i) => {
-      const rect = slide.getBoundingClientRect()
-      const dist = Math.abs(rect.left + rect.width / 2 - center)
-      if (dist < closestDist) {
-        closestDist = dist
-        closest = i
-      }
-    })
-    setCurrent(closest % TESTIMONIALS.length)
+    // In loop mode Embla's selectedScrollSnap can lag or point between snaps
+    // under dragFree; slidesInView() returns the real slide indexes currently
+    // visible (no clones in Embla v8). Prefer the slide whose snap is selected,
+    // falling back to the first slide in view.
+    const inView = carouselApi.slidesInView()
+    if (!inView.length) return
+    const snap = carouselApi.selectedScrollSnap()
+    const index = inView[Math.min(snap, inView.length - 1)]
+    setCurrent(index % TESTIMONIALS.length)
   }, [])
 
   const handleApi = React.useCallback(
@@ -192,6 +180,7 @@ export function TestimonialsSection() {
         <div className="mt-12 sm:mt-16">
           <Carousel
             setApi={handleApi}
+            aria-label="Testimonials carousel"
             opts={{
               align: "center",
               loop: true,
@@ -219,15 +208,19 @@ export function TestimonialsSection() {
         </div>
 
         {/* Pagination dots */}
-        <div className="mt-8 flex items-center justify-center gap-2">
+        <div
+          className="mt-8 flex items-center justify-center gap-2"
+          aria-live="polite"
+        >
           {TESTIMONIALS.map((testimonial, index) => (
             <button
               key={testimonial.name}
               type="button"
               aria-label={`Go to testimonial ${index + 1}`}
+              aria-current={current === index ? "true" : undefined}
               onClick={() => api?.scrollTo(index)}
               className={cn(
-                "size-2 rounded-full transition-all",
+                "size-2 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
                 current === index
                   ? "w-6 bg-[#FF5C00]"
                   : "bg-white/20 hover:bg-white/40",

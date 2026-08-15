@@ -139,7 +139,7 @@ function BillingToggle({
           type="button"
           onClick={() => onChange(option)}
           className={cn(
-            "rounded-full px-5 py-2 text-sm font-semibold transition-all",
+            "rounded-full px-5 py-2 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
             period === option
               ? "bg-[#FF5C00] text-white shadow-[0_0_16px_rgba(255,92,0,0.35)]"
               : "text-white/60 hover:text-white",
@@ -254,10 +254,10 @@ export function PricingSection() {
         <div className="mt-12 grid grid-cols-1 gap-4 sm:mt-14 lg:grid-cols-3 lg:gap-5">
           {/* Standard: first on mobile/tablet (one card at a time), center on desktop */}
           <div className="order-first lg:order-none">
-            <PricingCard plan={PLANS[1]} period={period} />
+            <PricingCard key={PLANS[1].name} plan={PLANS[1]} period={period} />
           </div>
-          <PricingCard plan={PLANS[0]} period={period} />
-          <PricingCard plan={PLANS[2]} period={period} />
+          <PricingCard key={PLANS[0].name} plan={PLANS[0]} period={period} />
+          <PricingCard key={PLANS[2].name} plan={PLANS[2]} period={period} />
         </div>
 
         {/* Footnote */}

@@ -6,6 +6,7 @@ import { DashboardSection } from "@/components/landing/dashboard-section"
 import { AnalyticsSection } from "@/components/landing/analytics-section"
 import { StoreExamplesSection } from "@/components/landing/store-examples-section"
 import { PricingSection } from "@/components/landing/pricing-section"
+import { TestimonialsSection } from "@/components/landing/testimonials-section"
 
 export default function Page() {
   return (
@@ -19,6 +20,7 @@ export default function Page() {
         <AnalyticsSection />
         <StoreExamplesSection />
         <PricingSection />
+        <TestimonialsSection />
       </main>
     </div>
   )

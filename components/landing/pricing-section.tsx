@@ -148,9 +148,6 @@ function BillingToggle({
           {option === "monthly" ? "Monthly" : "Yearly"}
         </button>
       ))}
-      <span className="mr-2 hidden rounded-full bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-400 sm:inline-block">
-        Save 20%
-      </span>
     </div>
   )
 }
@@ -162,40 +159,34 @@ function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
   return (
     <div
       className={cn(
-        "group relative h-full rounded-2xl transition-transform duration-300",
+        "group relative h-full rounded-2xl transition-colors duration-300",
         highlighted
-          ? "bg-gradient-to-b from-[#FF5C00] via-[#FF5C00]/40 to-transparent p-px shadow-[0_0_40px_rgba(255,92,0,0.25)] lg:-mt-5 lg:mb-5"
-          : "border border-white/10 hover:-translate-y-1 hover:border-[#FF5C00]/40",
+          ? "border-2 border-[#FF5C00] bg-gradient-to-b from-[#FF5C00]/15 via-[#121212] to-[#121212] shadow-[0_0_40px_rgba(255,92,0,0.2)]"
+          : "border border-white/10 bg-[#121212] hover:border-[#FF5C00]/40",
       )}
     >
-      <div
-        className={cn(
-          "flex h-full flex-col rounded-2xl p-6 sm:p-7",
-          highlighted ? "bg-[#121212]" : "bg-[#121212]",
-        )}
-      >
-        {/* Icon + name + badge */}
-        <div className="flex items-center justify-between">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-[#FF5C00]/15 text-[#FF5C00]">
+      <div className="flex h-full flex-col p-6 sm:p-7">
+        {/* Icon + name + badge on the same row */}
+        <div className="flex items-center gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#FF5C00]/15 text-[#FF5C00]">
             <HugeiconsIcon icon={Icon} className="size-5" strokeWidth={2} />
           </span>
+          <h3 className="text-lg font-semibold tracking-tight text-white">{plan.name}</h3>
           {highlighted ? (
-            <span className="rounded-full bg-[#FF5C00] px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-white">
+            <span className="ml-auto rounded-full bg-[#FF5C00] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
               Most Popular
             </span>
           ) : null}
         </div>
 
-        <h3 className="mt-5 text-lg font-semibold tracking-tight text-white">{plan.name}</h3>
-
         {/* Price */}
-        <div className="mt-2 flex items-baseline gap-1.5">
+        <div className="mt-5 flex items-baseline gap-1.5">
           <span className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
             ${price}
           </span>
           <span className="text-sm text-white/50">/ month</span>
         </div>
-        <p className="mt-1 text-xs text-white/60">{plan.description}</p>
+        <p className="mt-1 text-sm text-white/60">{plan.description}</p>
 
         {/* Features */}
         <ul className="mt-6 space-y-3">
@@ -260,9 +251,9 @@ export function PricingSection() {
         </div>
 
         {/* Cards */}
-        <div className="mt-12 grid grid-cols-2 gap-4 sm:mt-14 lg:grid-cols-3 lg:gap-5">
-          {/* Standard: full-width on mobile/tablet, center + elevated on desktop */}
-          <div className="col-span-2 order-first lg:order-none lg:col-span-1">
+        <div className="mt-12 grid grid-cols-1 gap-4 sm:mt-14 lg:grid-cols-3 lg:gap-5">
+          {/* Standard: first on mobile/tablet (one card at a time), center on desktop */}
+          <div className="order-first lg:order-none">
             <PricingCard plan={PLANS[1]} period={period} />
           </div>
           <PricingCard plan={PLANS[0]} period={period} />

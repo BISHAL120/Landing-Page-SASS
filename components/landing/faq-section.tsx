@@ -8,6 +8,7 @@ import {
   PlusSignIcon,
 } from "@hugeicons/core-free-icons"
 
+import { cn } from "@/lib/utils"
 import {
   Accordion,
   AccordionContent,
@@ -75,6 +76,31 @@ function BackgroundArc() {
   )
 }
 
+/**
+ * A thin glowing border that is brightest in the middle and fades out
+ * to both edges. Used on the Contact Support button and the open FAQ
+ * item's top edge.
+ */
+function GlowLine({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 200 2"
+      preserveAspectRatio="none"
+      className={cn("pointer-events-none absolute left-0 top-0 h-0.5 w-full", className)}
+    >
+      <defs>
+        <linearGradient id="faq-glow-line" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#ffc24d" stopOpacity="0" />
+          <stop offset="50%" stopColor="#ffc24d" stopOpacity="1" />
+          <stop offset="100%" stopColor="#ffc24d" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="200" height="2" fill="url(#faq-glow-line)" />
+    </svg>
+  )
+}
+
 function FaqHeader() {
   return (
     <div>
@@ -94,13 +120,21 @@ function FaqHeader() {
       <p className="mt-4 max-w-md text-base text-pretty text-white/60 sm:text-lg">
         Quick answers to the most common questions about LaunchLayer.
       </p>
-      <a
-        href="#"
-        className="mt-8 inline-flex items-center gap-2 rounded-lg border border-[#FF5C00]/50 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF5C00]/10"
-      >
-        <HugeiconsIcon icon={HeadsetIcon} className="size-4 text-[#FF5C00]" strokeWidth={2} />
-        Contact Support
-      </a>
+
+      {/* Contact Support — thin orange border + middle-origin glow */}
+      <div className="relative mt-8 inline-block">
+        <div
+          aria-hidden="true"
+          className="absolute -inset-1 rounded-xl bg-gradient-to-r from-transparent via-[#FF5C00]/60 to-transparent blur-md"
+        />
+        <a
+          href="#"
+          className="relative inline-flex items-center gap-2 rounded-xl border border-[#FF5C00] bg-black/60 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF5C00]/10"
+        >
+          <HugeiconsIcon icon={HeadsetIcon} className="size-4 text-[#FF5C00]" strokeWidth={2} />
+          Contact Support
+        </a>
+      </div>
     </div>
   )
 }
@@ -112,8 +146,10 @@ function FaqAccordion() {
         <AccordionItem
           key={item.question}
           value={String(index)}
-          className="overflow-hidden rounded-2xl border border-white/10 bg-[#121212] transition-colors data-[state=open]:border-[#FF5C00] data-[state=open]:shadow-[0_0_30px_rgba(255,92,0,0.12)]"
+          className="group overflow-hidden rounded-2xl border-0 border-t border-x border-white/10 not-last:border-b-0 bg-[#121212] transition-colors data-[state=open]:border-t-[#FF5C00]"
         >
+          {/* Open-state glow line on the top border — bright center fading to both sides */}
+          <GlowLine className="opacity-0 transition-opacity duration-300 group-data-[state=open]:opacity-100" />
           <AccordionTrigger className="gap-4 px-5 py-5 text-left text-base font-semibold text-white hover:no-underline sm:text-lg">
             <span>{item.question}</span>
             <span className="flex shrink-0 items-center justify-center">

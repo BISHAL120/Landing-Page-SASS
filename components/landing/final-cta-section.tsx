@@ -2,21 +2,21 @@ import Link from "next/link"
 
 // Small white "star" dots scattered above the planet horizon
 const STARS = [
-  { cx: 120, cy: 60, r: 1.5 },
-  { cx: 210, cy: 30, r: 1 },
-  { cx: 330, cy: 80, r: 1.2 },
-  { cx: 450, cy: 40, r: 1 },
-  { cx: 560, cy: 70, r: 1.5 },
-  { cx: 690, cy: 35, r: 1 },
-  { cx: 800, cy: 65, r: 1.3 },
-  { cx: 920, cy: 25, r: 1 },
-  { cx: 1010, cy: 55, r: 1.4 },
-  { cx: 1100, cy: 40, r: 1 },
-  { cx: 150, cy: 110, r: 1 },
-  { cx: 380, cy: 125, r: 1.2 },
-  { cx: 640, cy: 115, r: 1 },
-  { cx: 870, cy: 100, r: 1 },
-  { cx: 1050, cy: 95, r: 1.3 },
+  { cx: 120, cy: 200, r: 1.5 },
+  { cx: 210, cy: 170, r: 1 },
+  { cx: 330, cy: 185, r: 1.2 },
+  { cx: 450, cy: 165, r: 1 },
+  { cx: 560, cy: 190, r: 1.5 },
+  { cx: 690, cy: 160, r: 1 },
+  { cx: 800, cy: 180, r: 1.3 },
+  { cx: 920, cy: 155, r: 1 },
+  { cx: 1010, cy: 175, r: 1.4 },
+  { cx: 1100, cy: 160, r: 1 },
+  { cx: 150, cy: 140, r: 1 },
+  { cx: 380, cy: 130, r: 1.2 },
+  { cx: 640, cy: 145, r: 1 },
+  { cx: 870, cy: 135, r: 1 },
+  { cx: 1050, cy: 125, r: 1.3 },
 ]
 
 function PlanetGlow() {
@@ -30,55 +30,74 @@ function PlanetGlow() {
       <defs>
         <linearGradient id="planet-arc-glow" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="#ffae00" stopOpacity="0" />
-          <stop offset="35%" stopColor="#ffae00" stopOpacity="0.35" />
-          <stop offset="62%" stopColor="#ffc24d" stopOpacity="0.9" />
-          <stop offset="70%" stopColor="#ffd27a" stopOpacity="1" />
-          <stop offset="78%" stopColor="#ffc24d" stopOpacity="0.9" />
+          <stop offset="30%" stopColor="#ffae00" stopOpacity="0.4" />
+          <stop offset="58%" stopColor="#ffc24d" stopOpacity="0.95" />
+          <stop offset="66%" stopColor="#ffd27a" stopOpacity="1" />
+          <stop offset="74%" stopColor="#ffc24d" stopOpacity="0.95" />
           <stop offset="100%" stopColor="#ffae00" stopOpacity="0" />
         </linearGradient>
         <radialGradient id="sun-glow" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#ffffff" stopOpacity="1" />
-          <stop offset="20%" stopColor="#ffd27a" stopOpacity="0.9" />
-          <stop offset="55%" stopColor="#ffae00" stopOpacity="0.4" />
+          <stop offset="18%" stopColor="#ffd27a" stopOpacity="0.95" />
+          <stop offset="45%" stopColor="#ffae00" stopOpacity="0.5" />
           <stop offset="100%" stopColor="#ffae00" stopOpacity="0" />
         </radialGradient>
+        <filter id="planet-arc-blur" x="-20%" y="-300%" width="140%" height="700%">
+          <feGaussianBlur stdDeviation="6" result="blur" />
+        </filter>
+        <filter id="planet-halo-blur" x="-30%" y="-200%" width="160%" height="500%">
+          <feGaussianBlur stdDeviation="18" result="blur" />
+        </filter>
       </defs>
 
-      {/* Planet surface glow — a broad soft band rising from the bottom */}
+      {/* Soft planet glow rising from the bottom */}
       <ellipse
         cx="600"
-        cy="330"
-        rx="700"
-        ry="260"
+        cy="360"
+        rx="720"
+        ry="220"
         fill="url(#sun-glow)"
-        opacity="0.08"
+        opacity="0.14"
       />
 
-      {/* Diffuse glow above the horizon */}
+      {/* Wide blurred halo under the horizon arc */}
       <path
-        d="M-50 250 C 250 170, 500 140, 700 150 C 900 160, 1080 190, 1250 250"
+        d="M-50 268 C 250 235, 500 216, 720 220 C 950 225, 1100 245, 1250 272"
         stroke="#ffae00"
-        strokeWidth="40"
+        strokeWidth="26"
         fill="none"
         strokeLinecap="round"
-        opacity="0.12"
+        filter="url(#planet-halo-blur)"
+        opacity="0.5"
       />
 
-      {/* Thin crisp planet horizon arc — brightest at the sun */}
+      {/* Medium glow band */}
       <path
-        d="M-50 250 C 250 170, 500 140, 700 150 C 900 160, 1080 190, 1250 250"
+        d="M-50 268 C 250 235, 500 216, 720 220 C 950 225, 1100 245, 1250 272"
         stroke="url(#planet-arc-glow)"
-        strokeWidth="1.5"
+        strokeWidth="6"
         fill="none"
         strokeLinecap="round"
-        opacity="0.95"
+        filter="url(#planet-arc-blur)"
+        opacity="0.8"
+      />
+
+      {/* Thin crisp horizon arc — brightest at the sun */}
+      <path
+        d="M-50 268 C 250 235, 500 216, 720 220 C 950 225, 1100 245, 1250 272"
+        stroke="url(#planet-arc-glow)"
+        strokeWidth="1.6"
+        fill="none"
+        strokeLinecap="round"
+        opacity="1"
       />
 
       {/* Bright glowing sun dot at middle-right */}
-      <circle cx="840" cy="165" r="3" fill="#ffffff" />
-      <circle cx="840" cy="165" r="9" fill="url(#sun-glow)" />
-      <circle cx="840" cy="165" r="22" fill="url(#sun-glow)" opacity="0.5" />
-      <circle cx="840" cy="165" r="45" fill="url(#sun-glow)" opacity="0.25" />
+      <circle cx="840" cy="230" r="2.5" fill="#ffffff" />
+      <circle cx="840" cy="230" r="7" fill="url(#sun-glow)" />
+      <circle cx="840" cy="230" r="16" fill="url(#sun-glow)" opacity="0.6" />
+      <circle cx="840" cy="230" r="34" fill="url(#sun-glow)" opacity="0.3" />
+      <circle cx="840" cy="230" r="60" fill="url(#sun-glow)" opacity="0.15" />
 
       {/* Stars scattered above the horizon */}
       {STARS.map((star) => (
@@ -88,7 +107,7 @@ function PlanetGlow() {
           cy={star.cy}
           r={star.r}
           fill="#ffffff"
-          opacity="0.7"
+          opacity="0.8"
         />
       ))}
     </svg>

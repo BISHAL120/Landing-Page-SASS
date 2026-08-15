@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { StarIcon } from "@hugeicons/core-free-icons"
 
 import { cn } from "@/lib/utils"
 import {
@@ -47,9 +45,35 @@ function BackgroundGlow() {
   )
 }
 
-function TestimonialCard({ testimonial }: { testimonial: (typeof TESTIMONIALS)[number] }) {
+function Star({ className }: { className?: string }) {
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#121212]">
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12 2.5l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.9l-5.8 3.05 1.11-6.47-4.7-4.58 6.49-.94L12 2.5z" />
+    </svg>
+  )
+}
+
+function TestimonialCard({
+  testimonial,
+  active = false,
+}: {
+  testimonial: (typeof TESTIMONIALS)[number]
+  active?: boolean
+}) {
+  return (
+    <div
+      className={cn(
+        "flex h-full flex-col overflow-hidden rounded-2xl border bg-[#121212] transition-all duration-300",
+        active
+          ? "border-[#FF5C00] shadow-[0_0_40px_rgba(255,92,0,0.35)]"
+          : "border-white/10",
+      )}
+    >
       {/* Avatar + rating */}
       <div className="flex items-center justify-between px-5 pt-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -60,12 +84,7 @@ function TestimonialCard({ testimonial }: { testimonial: (typeof TESTIMONIALS)[n
         />
         <div className="flex gap-0.5">
           {Array.from({ length: 5 }).map((_, i) => (
-            <HugeiconsIcon
-              key={i}
-              icon={StarIcon}
-              className="size-4 text-[#FF5C00]"
-              strokeWidth={2}
-            />
+            <Star key={i} className="size-4 text-[#FF5C00]" />
           ))}
         </div>
       </div>
@@ -161,12 +180,15 @@ export function TestimonialsSection() {
             className="w-full"
           >
             <CarouselContent className="-ml-4 sm:-ml-5">
-              {TESTIMONIALS.map((testimonial) => (
+              {TESTIMONIALS.map((testimonial, index) => (
                 <CarouselItem
                   key={testimonial.name}
                   className="basis-[85%] pl-4 sm:basis-[55%] sm:pl-5 lg:basis-[42%]"
                 >
-                  <TestimonialCard testimonial={testimonial} />
+                  <TestimonialCard
+                    testimonial={testimonial}
+                    active={current === index}
+                  />
                 </CarouselItem>
               ))}
             </CarouselContent>

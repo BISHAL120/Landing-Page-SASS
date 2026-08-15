@@ -8,7 +8,6 @@ import {
   PlusSignIcon,
 } from "@hugeicons/core-free-icons"
 
-import { cn } from "@/lib/utils"
 import {
   Accordion,
   AccordionContent,
@@ -76,31 +75,6 @@ function BackgroundArc() {
   )
 }
 
-/**
- * A thin glowing border that is brightest in the middle and fades out
- * to both edges. Used on the Contact Support button and the open FAQ
- * item's top edge.
- */
-function GlowLine({ className }: { className?: string }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 200 2"
-      preserveAspectRatio="none"
-      className={cn("pointer-events-none absolute left-0 top-0 h-0.5 w-full", className)}
-    >
-      <defs>
-        <linearGradient id="faq-glow-line" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#ffc24d" stopOpacity="0" />
-          <stop offset="50%" stopColor="#ffc24d" stopOpacity="1" />
-          <stop offset="100%" stopColor="#ffc24d" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <rect x="0" y="0" width="200" height="2" fill="url(#faq-glow-line)" />
-    </svg>
-  )
-}
-
 function FaqHeader() {
   return (
     <div>
@@ -146,28 +120,29 @@ function FaqAccordion() {
         <AccordionItem
           key={item.question}
           value={String(index)}
-          className="group overflow-hidden rounded-2xl border-0 border-t border-x border-white/10 not-last:border-b-0 bg-[#121212] transition-colors data-[state=open]:border-t-[#FF5C00]"
+          className="group overflow-hidden rounded-2xl border border-white/10 bg-[#121212] transition-colors data-[state=open]:border-transparent data-[state=open]:bg-gradient-to-b data-[state=open]:from-[#FF5C00] data-[state=open]:via-[#FF5C00]/25 data-[state=open]:to-[#FF5C00] data-[state=open]:p-px"
         >
-          {/* Open-state glow line on the top border — bright center fading to both sides */}
-          <GlowLine className="opacity-0 transition-opacity duration-300 group-data-[state=open]:opacity-100" />
-          <AccordionTrigger className="gap-4 px-5 py-5 text-left text-base font-semibold text-white hover:no-underline sm:text-lg">
-            <span>{item.question}</span>
-            <span className="flex shrink-0 items-center justify-center">
-              <HugeiconsIcon
-                icon={PlusSignIcon}
-                strokeWidth={2}
-                className="size-5 text-[#FF5C00] group-aria-expanded/accordion-trigger:hidden"
-              />
-              <HugeiconsIcon
-                icon={MinusSignIcon}
-                strokeWidth={2}
-                className="hidden size-5 text-[#FF5C00] group-aria-expanded/accordion-trigger:inline"
-              />
-            </span>
-          </AccordionTrigger>
-          <AccordionContent className="px-5 pb-5 text-sm leading-relaxed text-white/60 sm:text-base">
-            {item.answer}
-          </AccordionContent>
+          {/* Inner card sits on top of the 1px gradient ring */}
+          <div className="flex h-full flex-col overflow-hidden rounded-[15px] bg-[#121212] data-[state=open]:bg-[#121212]">
+            <AccordionTrigger className="gap-4 px-5 py-5 text-left text-base font-semibold text-white hover:no-underline sm:text-lg">
+              <span>{item.question}</span>
+              <span className="flex shrink-0 items-center justify-center">
+                <HugeiconsIcon
+                  icon={PlusSignIcon}
+                  strokeWidth={2}
+                  className="size-5 text-[#FF5C00] group-aria-expanded/accordion-trigger:hidden"
+                />
+                <HugeiconsIcon
+                  icon={MinusSignIcon}
+                  strokeWidth={2}
+                  className="hidden size-5 text-[#FF5C00] group-aria-expanded/accordion-trigger:inline"
+                />
+              </span>
+            </AccordionTrigger>
+            <AccordionContent className="px-5 pb-5 text-sm leading-relaxed text-white/60 sm:text-base">
+              {item.answer}
+            </AccordionContent>
+          </div>
         </AccordionItem>
       ))}
     </Accordion>

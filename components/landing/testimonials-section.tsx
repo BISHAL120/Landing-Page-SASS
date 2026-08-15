@@ -123,7 +123,28 @@ export function TestimonialsSection() {
 
   const updateCurrent = React.useCallback((carouselApi: CarouselApi | undefined) => {
     if (!carouselApi) return
-    setCurrent(carouselApi.selectedScrollSnap())
+    // In loop mode Embla's selectedScrollSnap can point at clone slides or
+    // free-drag positions between snaps; find the slide actually centered
+    // in the viewport instead.
+    const slides = carouselApi.slideNodes()
+    const container = carouselApi.rootNode()
+    if (!slides.length || !container) {
+      setCurrent(0)
+      return
+    }
+    const containerRect = container.getBoundingClientRect()
+    const center = containerRect.left + containerRect.width / 2
+    let closest = 0
+    let closestDist = Infinity
+    slides.forEach((slide, i) => {
+      const rect = slide.getBoundingClientRect()
+      const dist = Math.abs(rect.left + rect.width / 2 - center)
+      if (dist < closestDist) {
+        closestDist = dist
+        closest = i
+      }
+    })
+    setCurrent(closest % TESTIMONIALS.length)
   }, [])
 
   const handleApi = React.useCallback(

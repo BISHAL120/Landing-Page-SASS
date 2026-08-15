@@ -8,6 +8,8 @@ import { StoreExamplesSection } from "@/components/landing/store-examples-sectio
 import { PricingSection } from "@/components/landing/pricing-section"
 import { TestimonialsSection } from "@/components/landing/testimonials-section"
 import { FaqSection } from "@/components/landing/faq-section"
+import { FinalCtaSection } from "@/components/landing/final-cta-section"
+import { FooterSection } from "@/components/landing/footer-section"
 
 export default function Page() {
   return (
@@ -23,7 +25,9 @@ export default function Page() {
         <PricingSection />
         <TestimonialsSection />
         <FaqSection />
+        <FinalCtaSection />
       </main>
+      <FooterSection />
     </div>
   )
 }

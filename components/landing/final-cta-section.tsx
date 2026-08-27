@@ -121,7 +121,12 @@ export function FinalCtaSection() {
       className="relative isolate bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-20"
     >
       <div className="relative mx-auto max-w-[1200px]">
-        <div className="relative overflow-hidden rounded-3xl border border-[#FF5C00]/25 bg-[#0f0f0f]">
+        {/* Orange ambient glow behind the CTA card */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 -bottom-16 top-10 -z-10 mx-auto max-w-[900px] rounded-[50%] bg-[#FF5C00]/20 blur-[120px]"
+        />
+        <div className="relative overflow-hidden rounded-3xl border border-[#FF5C00]/25 bg-[#0f0f0f] shadow-[0_0_80px_rgba(0,0,0,0.8),0_0_50px_rgba(255,92,0,0.22)]">
           <PlanetGlow />
 
           {/* Two-column layout: text left, buttons right */}

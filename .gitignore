@@ -39,3 +39,7 @@ next-env.d.ts
 # Planing and documentation
 project-requirement-docs.md
 plan
+
+.commandcode
+.commandcode/taste
+.playwright-mcp

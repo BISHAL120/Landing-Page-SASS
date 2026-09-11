@@ -1,0 +1,91 @@
+import Link from "next/link"
+import { notFound } from "next/navigation"
+
+import { PageEditor } from "@/components/pages/page-editor"
+import { storefrontUrl } from "@/lib/storefront/host"
+import { getStoreDetail } from "@/lib/stores/queries"
+import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
+import { getPageEditorState, toStorefrontData } from "@/lib/pages/queries"
+import { PAGE_SCHEMA_VERSION, type PageDocument } from "@/lib/sections/types"
+
+/**
+ * The page editor.
+ *
+ * Gated on page.edit, which ADMIN and OWNER hold. The storefront and the
+ * publishing functions enforce the same boundary server-side; this only decides
+ * what the dashboard offers to render.
+ */
+const Page = async ({
+  params,
+}: {
+  params: Promise<{ workspaceSlug: string; storeId: string }>
+}) => {
+  const { workspaceSlug, storeId } = await params
+
+  const { workspace } = await requireWorkspaceBySlug(workspaceSlug, "page.edit")
+
+  const [detail, pageState] = await Promise.all([
+    getStoreDetail(workspace.id, storeId),
+    getPageEditorState(workspace.id, storeId),
+  ])
+
+  if (!detail) {
+    notFound()
+  }
+
+  const { store } = detail
+
+  // The platform subdomain is always present and ACTIVE; a custom domain would
+  // take precedence once the domains phase lands. storefrontUrl() translates
+  // the stored hostname into the address this environment actually serves.
+  const storefrontUrlValue = storefrontUrl(`${store.subdomain}.launchlayer.store`)
+
+  const document = (pageState.draft.document as PageDocument | undefined) ?? {
+    schemaVersion: PAGE_SCHEMA_VERSION,
+    sections: [],
+  }
+
+  return (
+    // Deliberately not a fixed height. The page scrolls normally until the
+    // publish bar reaches the header; from there the bar pins and the panes
+    // take over the scrolling. Constraining this to the viewport would remove
+    // that first phase entirely.
+    <div className="flex flex-col gap-6">
+      <div className="lg:shrink-0">
+        <Link
+          href={`/dashboard/${workspaceSlug}/stores/${store.id}`}
+          className="text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+        >
+          &larr; Back to {store.name}
+        </Link>
+
+        <h1 className="mt-4 font-heading text-2xl font-semibold tracking-tight text-white">
+          Design your page
+        </h1>
+        <p className="mt-1 text-sm text-white/50">
+          Build the landing page from ready-made sections. Changes save
+          automatically; publishing makes them public.
+        </p>
+      </div>
+
+      {/* Keyed on the stored revision so a refresh after a conflict remounts
+          the editor with the server's document instead of leaving the local one
+          in place. Autosaves do not change this, because they do not re-render
+          the server component. */}
+      <PageEditor
+        key={`${pageState.pageId}-${pageState.draft.revision}`}
+        workspaceId={workspace.id}
+        workspaceSlug={workspaceSlug}
+        storeId={store.id}
+        storefrontUrl={storefrontUrlValue}
+        initialDocument={document}
+        initialRevision={pageState.draft.revision}
+        initialPublications={pageState.publications}
+        isPublished={store.status === "PUBLISHED"}
+        data={toStorefrontData(detail, storefrontUrlValue)}
+      />
+    </div>
+  )
+}
+
+export default Page

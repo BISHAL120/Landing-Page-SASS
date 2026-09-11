@@ -1,9 +1,10 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Shield01Icon, TwoFactorAccessIcon } from "@hugeicons/core-free-icons"
 
@@ -13,16 +14,18 @@ import {
   InputOTPGroup,
   InputOTPSlot,
 } from "@/components/ui/input-otp"
+import { verifyMfa } from "@/lib/auth/actions"
+import { verifyCodeSchema, type VerifyCodeValues } from "@/lib/auth/schema"
 
-const verifyCodeSchema = z.object({
-  code: z.string().length(6, "Enter the 6-digit code"),
-})
+const TwoFactorAuthentication = ({
+  redirectTo = "/onboarding",
+}: {
+  redirectTo?: string
+}) => {
+  const router = useRouter()
+  const [serverError, setServerError] = useState<string | null>(null)
 
-type VerifyCodeValues = z.infer<typeof verifyCodeSchema>
-
-const TwoFactorAuthentication = () => {
   const {
-    register,
     handleSubmit,
     setValue,
     watch,
@@ -36,9 +39,18 @@ const TwoFactorAuthentication = () => {
 
   const code = watch("code")
 
-  const onSubmit = (values: VerifyCodeValues) => {
-    // TODO: wire up to real 2FA verification
-    console.log("2fa code:", values.code)
+  const onSubmit = async (values: VerifyCodeValues) => {
+    setServerError(null)
+
+    const result = await verifyMfa(values)
+
+    if (!result.ok) {
+      setServerError(result.error)
+      setValue("code", "")
+      return
+    }
+
+    router.push(redirectTo)
   }
 
   return (
@@ -46,13 +58,16 @@ const TwoFactorAuthentication = () => {
       {/* Soft warm glow rising from behind the bottom of the card */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-[62%] h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
+        className="pointer-events-none absolute top-[62%] left-1/2 h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-6 flex size-14 items-center justify-center rounded-full border border-[#FF5C00]/40 bg-[#FF5C00]/10">
-            <HugeiconsIcon icon={TwoFactorAccessIcon} className="size-6 text-[#FF5C00]" />
+            <HugeiconsIcon
+              icon={TwoFactorAccessIcon}
+              className="size-6 text-[#FF5C00]"
+            />
           </div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight text-white">
             Two-factor authentication
@@ -62,12 +77,18 @@ const TwoFactorAuthentication = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="flex flex-col gap-5"
+        >
           <div className="flex flex-col items-center gap-2">
             <InputOTP
               maxLength={6}
               value={code}
-              onChange={(value) => setValue("code", value, { shouldValidate: true })}
+              onChange={(value) =>
+                setValue("code", value, { shouldValidate: true })
+              }
               aria-invalid={Boolean(errors.code)}
               containerClassName="justify-center"
             >
@@ -86,6 +107,11 @@ const TwoFactorAuthentication = () => {
                 {errors.code.message}
               </p>
             )}
+            {serverError && (
+              <p role="alert" className="text-sm text-red-400">
+                {serverError}
+              </p>
+            )}
           </div>
 
           <Button
@@ -96,15 +122,6 @@ const TwoFactorAuthentication = () => {
             {isSubmitting ? "Verifying…" : "Verify Code"}
           </Button>
         </form>
-
-        <div className="mt-4 text-center text-sm">
-          <Link
-            href="/login"
-            className="font-medium text-[#FF5C00] underline-offset-4 transition-opacity hover:opacity-80 hover:underline"
-          >
-            Use a recovery code
-          </Link>
-        </div>
 
         <div className="mt-8 flex items-center gap-4">
           <div className="h-px flex-1 bg-white/10" />
@@ -129,4 +146,4 @@ const TwoFactorAuthentication = () => {
   )
 }
 
-export default TwoFactorAuthentication;
+export default TwoFactorAuthentication

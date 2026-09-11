@@ -145,13 +145,13 @@ export function FinalCtaSection() {
 
             <div className="flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row">
               <Link
-                href="/register"
+                href="/signup"
                 className="inline-flex items-center justify-center rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)]"
               >
                 Create Your Store
               </Link>
               <Link
-                href="/examples"
+                href="/#store-examples"
                 className="inline-flex items-center justify-center rounded-lg border border-white/15 bg-[#1A1A1A] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#242424]"
               >
                 View Live Stores

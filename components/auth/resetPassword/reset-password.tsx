@@ -2,27 +2,24 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { CheckmarkCircle01Icon, EyeIcon, EyeOffIcon } from "@hugeicons/core-free-icons"
+import {
+  CheckmarkCircle01Icon,
+  EyeIcon,
+  EyeOffIcon,
+} from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-
-const resetPasswordSchema = z
-  .object({
-    password: z.string().min(8, "Password must be at least 8 characters"),
-    confirmPassword: z.string().min(1, "Please confirm your password"),
-  })
-  .refine((data) => data.password === data.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
-  })
-
-type ResetPasswordValues = z.infer<typeof resetPasswordSchema>
+import { updatePassword } from "@/lib/auth/actions"
+import {
+  resetPasswordSchema,
+  type ResetPasswordValues,
+} from "@/lib/auth/schema"
 
 const passwordStrength = (password: string) => {
   let score = 0
@@ -33,17 +30,26 @@ const passwordStrength = (password: string) => {
   return score
 }
 
-const STRENGTH_LABELS = ["Weak", "Fair", "Good", "Strong"]
+// passwordStrength() scores 0-4 (one point per condition above), so the label
+// list needs five entries - a four-entry list renders `undefined` for the
+// strongest possible password.
+const STRENGTH_LABELS = ["Weak", "Fair", "Good", "Strong", "Very strong"]
 
-const PASSWORD_REQUIREMENTS = [
+// Only "at least 8 characters" is enforced by the schema. The other two are
+// strength suggestions, so they are phrased as suggestions — a checklist that
+// showed them as unmet "requirements" implied the password was invalid when the
+// form would happily accept it.
+const PASSWORD_TIPS = [
   { label: "At least 8 characters", test: (p: string) => p.length >= 8 },
-  { label: "One uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
-  { label: "One number", test: (p: string) => /\d/.test(p) },
+  { label: "Use an uppercase letter", test: (p: string) => /[A-Z]/.test(p) },
+  { label: "Use a number", test: (p: string) => /\d/.test(p) },
 ]
 
 const ResetPassword = () => {
+  const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [serverError, setServerError] = useState<string | null>(null)
 
   const {
     register,
@@ -61,9 +67,20 @@ const ResetPassword = () => {
   const password = watch("password")
   const strength = useMemo(() => passwordStrength(password), [password])
 
-  const onSubmit = (values: ResetPasswordValues) => {
-    // TODO: wire up to real password reset
-    console.log("reset-password values:", values)
+  const onSubmit = async (values: ResetPasswordValues) => {
+    setServerError(null)
+
+    const result = await updatePassword(values)
+
+    if (!result.ok) {
+      setServerError(result.error)
+      return
+    }
+
+    // The recovery link established a session, and updatePassword keeps it
+    // valid. Sending the user back to /login while signed in was a dead end;
+    // /dashboard re-resolves to onboarding or the workspace.
+    router.push("/dashboard")
   }
 
   return (
@@ -71,7 +88,7 @@ const ResetPassword = () => {
       {/* Soft warm glow rising from behind the bottom of the card */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-[62%] h-130 w-190 -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
+        className="pointer-events-none absolute top-[62%] left-1/2 h-130 w-190 -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
@@ -84,7 +101,11 @@ const ResetPassword = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="flex flex-col gap-5"
+        >
           <div className="flex flex-col gap-2">
             <Label htmlFor="new-password" className="text-white">
               New password
@@ -96,7 +117,7 @@ const ResetPassword = () => {
                 placeholder="••••••••"
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.password)}
-                className="h-11 rounded-lg border-white/15 bg-white/3 pr-11 text-white md:text-base tracking-[0.2em] placeholder:text-base md:placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+                className="h-11 rounded-lg border-white/15 bg-white/3 pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
                 {...register("password")}
               />
               <button
@@ -105,7 +126,10 @@ const ResetPassword = () => {
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-white/40 transition-colors hover:text-white/70"
               >
-                <HugeiconsIcon icon={showPassword ? EyeOffIcon : EyeIcon} className="size-4" />
+                <HugeiconsIcon
+                  icon={showPassword ? EyeOffIcon : EyeIcon}
+                  className="size-4"
+                />
               </button>
             </div>
 
@@ -149,13 +173,15 @@ const ResetPassword = () => {
                 placeholder="••••••••"
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.confirmPassword)}
-                className="h-11 rounded-lg border-white/15 bg-white/3 pr-11 text-white md:text-base tracking-[0.2em] placeholder:text-base md:placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+                className="h-11 rounded-lg border-white/15 bg-white/3 pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
                 {...register("confirmPassword")}
               />
               <button
                 type="button"
                 onClick={() => setShowConfirmPassword((v) => !v)}
-                aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                aria-label={
+                  showConfirmPassword ? "Hide password" : "Show password"
+                }
                 className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-white/40 transition-colors hover:text-white/70"
               >
                 <HugeiconsIcon
@@ -171,24 +197,35 @@ const ResetPassword = () => {
             )}
           </div>
 
-          {/* Password requirements checklist */}
+          {/* Password strength suggestions */}
           {password.length > 0 && (
             <ul className="flex flex-col gap-1.5">
-              {PASSWORD_REQUIREMENTS.map((req) => {
+              {PASSWORD_TIPS.map((req) => {
                 const met = req.test(password)
                 return (
-                  <li key={req.label} className="flex items-center gap-2 text-sm">
+                  <li
+                    key={req.label}
+                    className="flex items-center gap-2 text-sm"
+                  >
                     <HugeiconsIcon
                       icon={CheckmarkCircle01Icon}
                       className={`size-4 ${
                         met ? "text-[#FF5C00]" : "text-white/25"
                       }`}
                     />
-                    <span className={met ? "text-white/80" : "text-white/40"}>{req.label}</span>
+                    <span className={met ? "text-white/80" : "text-white/40"}>
+                      {req.label}
+                    </span>
                   </li>
                 )
               })}
             </ul>
+          )}
+
+          {serverError && (
+            <p role="alert" className="text-sm text-red-400">
+              {serverError}
+            </p>
           )}
 
           <Button
@@ -213,4 +250,4 @@ const ResetPassword = () => {
   )
 }
 
-export default ResetPassword;
+export default ResetPassword

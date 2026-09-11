@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { useForm } from "react-hook-form"
+import { useRouter } from "next/navigation"
+import { Controller, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { EyeIcon, EyeOffIcon, LockIcon } from "@hugeicons/core-free-icons"
 
@@ -12,15 +12,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-
-const signUpSchema = z.object({
-  fullName: z.string().min(2, "Full name must be at least 2 characters"),
-  email: z.string().min(1, "Email is required").email("Enter a valid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-  agreeToTerms: z.boolean().refine((v) => v, "You must agree to the terms"),
-})
-
-type SignUpValues = z.infer<typeof signUpSchema>
+import { signUp } from "@/lib/auth/actions"
+import { signUpSchema, type SignUpValues } from "@/lib/auth/schema"
 
 const passwordStrength = (password: string) => {
   let score = 0
@@ -32,13 +25,24 @@ const passwordStrength = (password: string) => {
   return score
 }
 
-const STRENGTH_LABELS = ["Weak", "Fair", "Good", "Strong", "Strong", "Very strong"]
+const STRENGTH_LABELS = [
+  "Weak",
+  "Fair",
+  "Good",
+  "Strong",
+  "Strong",
+  "Very strong",
+]
 
-const SignUp = () => {
+const SignUp = ({ redirectTo }: { redirectTo?: string }) => {
+  const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+  const [serverError, setServerError] = useState<string | null>(null)
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     formState: { errors, isSubmitting },
@@ -48,6 +52,7 @@ const SignUp = () => {
       fullName: "",
       email: "",
       password: "",
+      confirmPassword: "",
       agreeToTerms: false,
     },
   })
@@ -55,9 +60,20 @@ const SignUp = () => {
   const password = watch("password")
   const strength = useMemo(() => passwordStrength(password), [password])
 
-  const onSubmit = (values: SignUpValues) => {
-    // TODO: wire up to real authentication
-    console.log("sign-up values:", values)
+  const onSubmit = async (values: SignUpValues) => {
+    setServerError(null)
+
+    const result = await signUp(values, redirectTo)
+
+    if (!result.ok) {
+      setServerError(result.error)
+      return
+    }
+
+    // No email in the URL: the address is stored in a short-lived, httpOnly
+    // cookie by the action and read back server-side by /verify-email. Putting
+    // it here would leave PII in history, logs and Referer headers.
+    router.push("/verify-email")
   }
 
   return (
@@ -65,7 +81,7 @@ const SignUp = () => {
       {/* Soft warm glow rising from behind the bottom of the card */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-[62%] h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
+        className="pointer-events-none absolute top-[62%] left-1/2 h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
@@ -78,7 +94,11 @@ const SignUp = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="flex flex-col gap-5"
+        >
           <div className="flex flex-col gap-2">
             <Label htmlFor="full-name" className="text-white">
               Full name
@@ -130,7 +150,7 @@ const SignUp = () => {
                 placeholder="••••••••"
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.password)}
-                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 text-white md:text-base tracking-[0.2em] placeholder:text-base md:placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
                 {...register("password")}
               />
               <button
@@ -139,7 +159,10 @@ const SignUp = () => {
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-white/40 transition-colors hover:text-white/70"
               >
-                <HugeiconsIcon icon={showPassword ? EyeOffIcon : EyeIcon} className="size-4" />
+                <HugeiconsIcon
+                  icon={showPassword ? EyeOffIcon : EyeIcon}
+                  className="size-4"
+                />
               </button>
             </div>
 
@@ -177,13 +200,67 @@ const SignUp = () => {
           </div>
 
           <div className="flex flex-col gap-2">
-            <label className="flex cursor-pointer items-start gap-2.5">
-              <Checkbox
-                id="agree-to-terms"
-                className="mt-0.5 data-checked:border-[#FF5C00] data-checked:bg-[#FF5C00]"
-                {...register("agreeToTerms")}
+            <Label htmlFor="confirm-password" className="text-white">
+              Confirm password
+            </Label>
+            <div className="relative">
+              <Input
+                id="confirm-password"
+                type={showConfirmPassword ? "text" : "password"}
+                placeholder="••••••••"
+                autoComplete="new-password"
+                aria-invalid={Boolean(errors.confirmPassword)}
+                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
+                {...register("confirmPassword")}
               />
-              <span className="text-sm text-white/80">
+              <button
+                type="button"
+                onClick={() => setShowConfirmPassword((v) => !v)}
+                aria-label={
+                  showConfirmPassword
+                    ? "Hide confirm password"
+                    : "Show confirm password"
+                }
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-white/40 transition-colors hover:text-white/70"
+              >
+                <HugeiconsIcon
+                  icon={showConfirmPassword ? EyeOffIcon : EyeIcon}
+                  className="size-4"
+                />
+              </button>
+            </div>
+            {errors.confirmPassword && (
+              <p role="alert" className="text-sm text-red-400">
+                {errors.confirmPassword.message}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            {/* The checkbox is the only thing inside the label, so clicking the
+                Terms/Privacy links no longer toggles it through the label's
+                implicit control activation. The visible text lives in a <p>
+                beside the control. */}
+            <div className="flex items-start gap-2.5">
+              <label
+                htmlFor="agree-to-terms"
+                className="mt-0.5 flex cursor-pointer items-center"
+              >
+                <Controller
+                  control={control}
+                  name="agreeToTerms"
+                  render={({ field }) => (
+                    <Checkbox
+                      id="agree-to-terms"
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      aria-label="I agree to the Terms of Service and Privacy Policy"
+                      className="data-checked:border-[#FF5C00] data-checked:bg-[#FF5C00]"
+                    />
+                  )}
+                />
+              </label>
+              <p className="text-sm text-white/80">
                 I agree to the{" "}
                 <Link
                   href="/terms"
@@ -198,14 +275,20 @@ const SignUp = () => {
                 >
                   Privacy Policy
                 </Link>
-              </span>
-            </label>
+              </p>
+            </div>
             {errors.agreeToTerms && (
               <p role="alert" className="text-sm text-red-400">
                 {errors.agreeToTerms.message}
               </p>
             )}
           </div>
+
+          {serverError && (
+            <p role="alert" className="text-sm text-red-400">
+              {serverError}
+            </p>
+          )}
 
           <Button
             type="submit"
@@ -235,4 +318,4 @@ const SignUp = () => {
   )
 }
 
-export default SignUp;
+export default SignUp

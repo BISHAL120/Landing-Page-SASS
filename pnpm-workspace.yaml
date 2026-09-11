@@ -1,6 +1,8 @@
 packages: []
 
-allowBuilds:
-  sharp: true
-  unrs-resolver: true
-  msw: false
+# pnpm 10 blocks lifecycle scripts unless a package is listed here. The key is
+# `onlyBuiltDependencies`; the previous `allowBuilds` was not a pnpm option at
+# all, so it silently did nothing and both postinstalls stayed blocked.
+onlyBuiltDependencies:
+  - sharp
+  - unrs-resolver

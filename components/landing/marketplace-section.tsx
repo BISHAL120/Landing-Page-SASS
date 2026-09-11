@@ -174,8 +174,10 @@ function Intro() {
       <p className="mt-4 max-w-md text-base text-white/60">
         Choose polished sections and add them to your store in one click.
       </p>
+      {/* The public catalogue is a later phase, so this stays on the landing
+          page's marketplace section for now. */}
       <Link
-        href="#"
+        href="/#marketplace"
         className="mt-8 inline-flex items-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A]"
       >
         Browse All Sections
@@ -192,15 +194,35 @@ const CARD_TILTS = [
   "lg:rotate-[4deg] lg:translate-y-1",
 ] as const
 
+/** Whether the visitor has asked their system to avoid motion. */
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined") {
+    return false
+  }
+
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+}
+
 function CarouselShowcase() {
   const [api, setApi] = React.useState<CarouselApi>()
-  const [inView, setInView] = React.useState<Set<number>>(new Set())
+  // Starts with every card considered in view, so the server-rendered markup
+  // shows the catalogue instead of hiding it behind a transform that only
+  // exists once JavaScript runs. The carousel's own state takes over as soon as
+  // it reports which slides are actually visible, and off-screen cards shrink
+  // then — where nobody can see them.
+  const [inView, setInView] = React.useState<Set<number>>(
+    () => new Set(SECTION_CARDS.map((_, index) => index)),
+  )
+
   const plugin = React.useMemo(
     () =>
       Autoplay({
         delay: (scrollSnaps) => scrollSnaps.map((_, index) => (index === 0 ? 0 : 3000)),
         stopOnInteraction: false,
         stopOnMouseEnter: true,
+        // An autoplaying carousel is the exact motion this setting exists to
+        // stop, so it never starts for a visitor who has asked for less.
+        playOnInit: !prefersReducedMotion(),
       }),
     [],
   )
@@ -255,9 +277,12 @@ function CarouselShowcase() {
             <CarouselItem key={item.key} className="flex basis-1/2 xl:basis-1/3 2xl:basis-1/4 justify-center">
               <div
                 className={cn(
-                  "w-full max-w-[240px] transition-transform duration-500 ease-out",
+                  "w-full max-w-[240px] transition-transform duration-500 ease-out motion-reduce:transition-none",
                   CARD_TILTS[index],
                   inView.has(index) ? "scale-100" : "scale-0",
+                  // Someone who asked for reduced motion still gets the tilt and
+                  // the row, just no growing and shrinking.
+                  "motion-reduce:scale-100",
                 )}
               >
                 <item.Card />

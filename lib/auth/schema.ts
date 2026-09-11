@@ -1,0 +1,71 @@
+import { z } from "zod"
+
+/**
+ * Validation contracts shared by the auth forms and the server actions.
+ *
+ * Keeping them here means a rule cannot drift between the browser and the
+ * server - both sides import the same schema.
+ */
+
+export const emailSchema = z
+  .string()
+  .min(1, "Email is required")
+  .email("Enter a valid email address")
+
+export const passwordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters")
+
+export const signInSchema = z.object({
+  email: emailSchema,
+  // Sign-in must not enforce the current password policy: an old password that
+  // predates a policy change still has to be able to log in.
+  password: z.string().min(1, "Password is required"),
+  rememberMe: z.boolean(),
+})
+
+export const signUpSchema = z
+  .object({
+    fullName: z.string().min(2, "Full name must be at least 2 characters"),
+    email: emailSchema,
+    password: passwordSchema,
+    // Typed twice so a slip cannot become an account the person cannot sign in
+    // to. The rule lives in the shared schema rather than only in the form, so
+    // a request that omits this field is rejected server-side too - otherwise
+    // the confirmation would be decorative.
+    confirmPassword: z.string().min(1, "Please confirm your password"),
+    agreeToTerms: z
+      .boolean()
+      .refine((value) => value, "You must agree to the terms"),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  })
+
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+})
+
+export const resetPasswordSchema = z
+  .object({
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, "Please confirm your password"),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match",
+    path: ["confirmPassword"],
+  })
+
+export const verifyCodeSchema = z.object({
+  code: z
+    .string()
+    .length(6, "Enter the 6-digit code")
+    .regex(/^\d+$/, "Enter the 6-digit code"),
+})
+
+export type SignInValues = z.infer<typeof signInSchema>
+export type SignUpValues = z.infer<typeof signUpSchema>
+export type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
+export type ResetPasswordValues = z.infer<typeof resetPasswordSchema>
+export type VerifyCodeValues = z.infer<typeof verifyCodeSchema>

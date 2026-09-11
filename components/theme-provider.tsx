@@ -35,9 +35,16 @@ function isTypingTarget(target: EventTarget | null) {
 }
 
 function ThemeHotkey() {
-  const { resolvedTheme, setTheme } = useTheme()
+  const { setTheme } = useTheme()
 
   React.useEffect(() => {
+    // Development only. In production this let any visitor flip the appearance
+    // of a merchant's published page with a stray keypress, which is not a
+    // behaviour a storefront should have.
+    if (process.env.NODE_ENV === "production") {
+      return
+    }
+
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat) {
         return
@@ -47,7 +54,11 @@ function ThemeHotkey() {
         return
       }
 
-      if (event.key.toLowerCase() !== "d") {
+      // `event.key` is undefined for keydown events that did not originate from
+      // a real key press - password managers and extensions dispatch those, and
+      // a password field is exactly where they fire. Calling .toLowerCase() on
+      // it throws and kills the consumer.
+      if (typeof event.key !== "string" || event.key.toLowerCase() !== "d") {
         return
       }
 
@@ -55,7 +66,9 @@ function ThemeHotkey() {
         return
       }
 
-      setTheme(resolvedTheme === "dark" ? "light" : "dark")
+      // Functional update, so the listener does not have to be torn down and
+      // re-added every time the theme changes.
+      setTheme((current) => (current === "dark" ? "light" : "dark"))
     }
 
     window.addEventListener("keydown", onKeyDown)
@@ -63,7 +76,7 @@ function ThemeHotkey() {
     return () => {
       window.removeEventListener("keydown", onKeyDown)
     }
-  }, [resolvedTheme, setTheme])
+  }, [setTheme])
 
   return null
 }

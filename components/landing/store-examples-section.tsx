@@ -1,3 +1,4 @@
+import Image from "next/image"
 import Link from "next/link"
 
 const STORES = [
@@ -84,12 +85,12 @@ function BackgroundArcs() {
 function StoreCard({ store }: { store: (typeof STORES)[number] }) {
   return (
     <article className="group relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-[#121212] transition-colors hover:border-[#FF5C00]/40">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src={store.image}
         alt={`${store.name} storefront`}
-        loading="lazy"
-        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        fill
+        sizes="(min-width: 1024px) 20vw, (min-width: 640px) 50vw, 100vw"
+        className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
       />
     </article>
   )
@@ -164,7 +165,7 @@ export function StoreExamplesSection() {
         {/* CTA */}
         <div className="mt-12 text-center sm:mt-14">
           <Link
-            href="/examples"
+            href="/#marketplace"
             className="inline-flex items-center gap-2 rounded-full border-2 border-[#FF5C00] px-8 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF5C00] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)]"
           >
             View More Examples

@@ -344,13 +344,13 @@ export function HeroSection() {
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
-              href="/register"
+              href="/signup"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)] sm:w-auto"
             >
               Create Your Store
             </Link>
             <Link
-              href="/examples"
+              href="/#store-examples"
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#1A1A1A] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#242424] sm:w-auto"
             >
               View Live Stores

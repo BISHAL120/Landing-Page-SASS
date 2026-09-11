@@ -1,6 +1,10 @@
 {
-  "name": "next-app",
-  "version": "0.0.1",
+  "name": "launchlayer",
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=22.9"
+  },
   "type": "module",
   "private": true,
   "scripts": {
@@ -9,7 +13,25 @@
     "start": "next start",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "db:link": "supabase link",
+    "db:push": "supabase db push",
+    "db:types": "supabase gen types typescript --local > lib/supabase/types.ts.tmp && mv lib/supabase/types.ts.tmp lib/supabase/types.ts",
+    "db:types:linked": "supabase gen types typescript --linked > lib/supabase/types.ts.tmp && mv lib/supabase/types.ts.tmp lib/supabase/types.ts",
+    "configure:email": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types scripts/configure-auth-email.ts",
+    "test:isolation": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types tests/isolation/rls-isolation.ts",
+    "test:privileges": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types tests/isolation/privilege-escalation.ts",
+    "test:entitlements": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types tests/isolation/entitlements.ts",
+    "test:stores": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types tests/isolation/stores.ts",
+    "test:products": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types tests/isolation/products.ts",
+    "test:pages": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types tests/isolation/pages.ts",
+    "test": "pnpm test:units && pnpm test:sections && pnpm test:isolation && pnpm test:privileges && pnpm test:entitlements && pnpm test:stores && pnpm test:products && pnpm test:pages",
+    "test:local": "SUPABASE_TARGET=local pnpm test",
+    "test:sections": "node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/sections/registry.ts",
+    "test:units": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/validation.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -17,6 +39,8 @@
     "@hugeicons/core-free-icons": "^4.2.3",
     "@hugeicons/react": "^1.1.9",
     "@shadcn/react": "^0.3.0",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.116.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -34,7 +58,6 @@
     "react-hook-form": "^7.86.0",
     "react-resizable-panels": "^4.12.2",
     "recharts": "3.8.0",
-    "shadcn": "^4.17.0",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.6.0",
     "tw-animate-css": "^1.4.0",
@@ -43,13 +66,15 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.6",
     "prettier": "^3.8.3",
     "prettier-plugin-tailwindcss": "^0.8.0",
+    "shadcn": "^4.17.0",
+    "supabase": "^2.117.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

@@ -202,9 +202,10 @@ function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
           ))}
         </ul>
 
-        {/* CTA */}
+        {/* CTA — every plan starts with creating an account. Plan selection and
+            payment belong to the billing phase, so none deep-link to a plan yet. */}
         <Link
-          href="#"
+          href="/signup"
           className={cn(
             "mt-8 inline-flex w-full items-center justify-center rounded-lg px-5 py-3 text-sm font-semibold transition-all",
             highlighted

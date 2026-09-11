@@ -2,9 +2,9 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { useForm } from "react-hook-form"
+import { useRouter } from "next/navigation"
+import { Controller, useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { EyeIcon, EyeOffIcon, LockIcon } from "@hugeicons/core-free-icons"
 
@@ -12,20 +12,23 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
+import { signIn } from "@/lib/auth/actions"
+import { signInSchema, type SignInValues } from "@/lib/auth/schema"
 
-const signInSchema = z.object({
-  email: z.string().min(1, "Email is required").email("Enter a valid email address"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
-  rememberMe: z.boolean(),
-})
-
-type SignInValues = z.infer<typeof signInSchema>
-
-const Login = () => {
+const Login = ({
+  initialError = null,
+  redirectTo = "/onboarding",
+}: {
+  initialError?: string | null
+  redirectTo?: string
+}) => {
+  const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
+  const [serverError, setServerError] = useState<string | null>(initialError)
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<SignInValues>({
@@ -37,9 +40,21 @@ const Login = () => {
     },
   })
 
-  const onSubmit = (values: SignInValues) => {
-    // TODO: wire up to real authentication
-    console.log("sign-in values:", values)
+  const onSubmit = async (values: SignInValues) => {
+    setServerError(null)
+
+    const result = await signIn(values)
+
+    if (!result.ok) {
+      setServerError(result.error)
+      return
+    }
+
+    router.push(
+      result.requiresMfa
+        ? `/two-factor-authentication?next=${encodeURIComponent(redirectTo)}`
+        : redirectTo
+    )
   }
 
   return (
@@ -47,7 +62,7 @@ const Login = () => {
       {/* Soft warm glow rising from behind the bottom of the card */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-[62%] h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
+        className="pointer-events-none absolute top-[62%] left-1/2 h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
@@ -60,7 +75,11 @@ const Login = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="flex flex-col gap-5"
+        >
           <div className="flex flex-col gap-2">
             <Label htmlFor="email" className="text-white">
               Email address
@@ -92,7 +111,7 @@ const Login = () => {
                 placeholder="••••••••"
                 autoComplete="current-password"
                 aria-invalid={Boolean(errors.password)}
-                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 text-white md:text-base tracking-[0.2em] placeholder:text-base md:placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
                 {...register("password")}
               />
               <button
@@ -101,7 +120,10 @@ const Login = () => {
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-white/40 transition-colors hover:text-white/70"
               >
-                <HugeiconsIcon icon={showPassword ? EyeOffIcon : EyeIcon} className="size-4" />
+                <HugeiconsIcon
+                  icon={showPassword ? EyeOffIcon : EyeIcon}
+                  className="size-4"
+                />
               </button>
             </div>
             {errors.password && (
@@ -113,10 +135,17 @@ const Login = () => {
 
           <div className="flex items-center justify-between">
             <label className="flex cursor-pointer items-center gap-2.5">
-              <Checkbox
-                id="remember-me"
-                className="data-checked:border-[#FF5C00] data-checked:bg-[#FF5C00]"
-                {...register("rememberMe")}
+              <Controller
+                control={control}
+                name="rememberMe"
+                render={({ field }) => (
+                  <Checkbox
+                    id="remember-me"
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    className="data-checked:border-[#FF5C00] data-checked:bg-[#FF5C00]"
+                  />
+                )}
               />
               <span className="text-sm text-white/80">Remember me</span>
             </label>
@@ -127,6 +156,12 @@ const Login = () => {
               Forgot password?
             </Link>
           </div>
+
+          {serverError && (
+            <p role="alert" className="text-sm text-red-400">
+              {serverError}
+            </p>
+          )}
 
           <Button
             type="submit"
@@ -140,7 +175,11 @@ const Login = () => {
         <div className="mt-8 text-center text-sm">
           <span className="text-white/50">New to LaunchLayer? </span>
           <Link
-            href="/signup"
+            href={`/signup${
+              redirectTo !== "/onboarding"
+                ? `?next=${encodeURIComponent(redirectTo)}`
+                : ""
+            }`}
             className="font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
           >
             Create an account
@@ -156,4 +195,4 @@ const Login = () => {
   )
 }
 
-export default Login;
+export default Login

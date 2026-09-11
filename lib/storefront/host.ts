@@ -1,0 +1,137 @@
+import { PLATFORM_DOMAIN } from "@/lib/stores/schema"
+
+/**
+ * Which hostnames belong to the application, and which to a merchant's store.
+ *
+ * The rule is deliberately "anything that is not ours is a storefront", rather
+ * than "anything ending in the platform domain". Custom domains are coming, and
+ * a merchant pointing their own domain at the platform must resolve without
+ * this file being changed.
+ */
+
+/**
+ * Header the storefront route reads to learn which hostname it is serving.
+ *
+ * Shared so proxy.ts (which sets it), the route (which reads it) and the app
+ * branch (which clears any client-supplied value) cannot drift apart.
+ */
+export const STOREFRONT_HOST_HEADER = "x-storefront-host"
+
+/** Hostnames that serve the dashboard, marketing site and API. */
+function appHostnames(): string[] {
+  const hosts = new Set([
+    "localhost",
+    "127.0.0.1",
+    "::1",
+    PLATFORM_DOMAIN,
+    `www.${PLATFORM_DOMAIN}`,
+    `app.${PLATFORM_DOMAIN}`,
+  ])
+
+  // The origin the app is configured to live at, which is what local
+  // development and preview deployments use.
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
+
+  if (siteUrl) {
+    try {
+      hosts.add(new URL(siteUrl).hostname.toLowerCase())
+    } catch {
+      // A malformed value is not worth failing a request over; the defaults
+      // above still cover the common cases.
+    }
+  }
+
+  return [...hosts]
+}
+
+/** Lowercases a host and drops the port. */
+export function normalizeHost(host: string): string {
+  const trimmed = host.trim().toLowerCase()
+
+  // A bracketed IPv6 literal keeps its brackets around the address and puts the
+  // port after them, so splitting on ":" first turned "[::1]:3000" into "[".
+  // That is not an app hostname, which made every request to the loopback
+  // address get rewritten as a storefront.
+  if (trimmed.startsWith("[")) {
+    const end = trimmed.indexOf("]")
+
+    return end === -1 ? trimmed : trimmed.slice(1, end)
+  }
+
+  return trimmed.split(":")[0] ?? ""
+}
+
+export function isAppHost(host: string): boolean {
+  return appHostnames().includes(normalizeHost(host))
+}
+
+/** True when the request should be served by the storefront rather than the app. */
+export function isStorefrontHost(host: string): boolean {
+  const normalized = normalizeHost(host)
+
+  // An empty host means something upstream did not send one. Treating that as a
+  // storefront would rewrite every request, so it is treated as the app.
+  if (!normalized) {
+    return false
+  }
+
+  return !isAppHost(normalized)
+}
+
+/**
+ * Maps a local development host onto the platform hostname the database stores.
+ *
+ * `alpha-mart.localhost` is how a store is visited during development, but the
+ * domain registry holds `alpha-mart.launchlayer.store` — the subdomain a real
+ * visitor uses. Without this translation a local storefront would resolve to
+ * nothing, and seeding `.localhost` rows into the registry to work around that
+ * would put development data in the production schema.
+ */
+export function devHostToRegistryHost(host: string): string {
+  const normalized = normalizeHost(host)
+
+  // Only in development. Honouring ".localhost" in production would let a
+  // request for `acme.localhost` resolve the `acme.launchlayer.store` store — an
+  // alternate hostname nobody configured, and one that would quietly defeat any
+  // host allowlist added later.
+  if (process.env.NODE_ENV === "production") {
+    return normalized
+  }
+
+  if (normalized === "localhost" || !normalized.endsWith(".localhost")) {
+    return normalized
+  }
+
+  const label = normalized.slice(0, -".localhost".length)
+
+  return `${label}.${PLATFORM_DOMAIN}`
+}
+
+/** The hostname to look up in the domain registry. */
+export function registryHostnameFor(host: string): string {
+  return devHostToRegistryHost(host)
+}
+
+/**
+ * The URL a shopper visits for a storefront hostname, for this environment.
+ *
+ * The database stores the production hostname (`acme.launchlayer.store`), but a
+ * local development server serves the same store at `acme.localhost`, and the
+ * production address is HTTPS rather than the HTTP the dashboard links were
+ * hardcoding. This is the outbound counterpart to `devHostToRegistryHost`,
+ * which only translates inbound requests.
+ */
+export function storefrontUrl(hostname: string): string {
+  const normalized = normalizeHost(hostname)
+
+  const host =
+    process.env.NODE_ENV !== "production" &&
+    normalized.endsWith(`.${PLATFORM_DOMAIN}`)
+      ? `${normalized.slice(0, -(PLATFORM_DOMAIN.length + 1))}.localhost`
+      : normalized
+
+  const isLocal =
+    host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1"
+
+  return `${isLocal ? "http" : "https"}://${host}`
+}

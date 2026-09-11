@@ -1,23 +1,25 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Key02Icon, Shield01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-
-const forgotPasswordSchema = z.object({
-  email: z.string().min(1, "Email is required").email("Enter a valid email address"),
-})
-
-type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
+import { requestPasswordReset } from "@/lib/auth/actions"
+import {
+  forgotPasswordSchema,
+  type ForgotPasswordValues,
+} from "@/lib/auth/schema"
 
 const ForgotPassword = () => {
+  const [serverError, setServerError] = useState<string | null>(null)
+  const [isSent, setIsSent] = useState(false)
+
   const {
     register,
     handleSubmit,
@@ -29,9 +31,17 @@ const ForgotPassword = () => {
     },
   })
 
-  const onSubmit = (values: ForgotPasswordValues) => {
-    // TODO: wire up to real password reset
-    console.log("forgot-password values:", values)
+  const onSubmit = async (values: ForgotPasswordValues) => {
+    setServerError(null)
+
+    const result = await requestPasswordReset(values)
+
+    if (!result.ok) {
+      setServerError(result.error)
+      return
+    }
+
+    setIsSent(true)
   }
 
   return (
@@ -39,7 +49,7 @@ const ForgotPassword = () => {
       {/* Soft warm glow rising from behind the bottom of the card */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-[62%] h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
+        className="pointer-events-none absolute top-[62%] left-1/2 h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
@@ -55,7 +65,11 @@ const ForgotPassword = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="flex flex-col gap-5">
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="flex flex-col gap-5"
+        >
           <div className="flex flex-col gap-2">
             <Label htmlFor="email" className="text-white">
               Email address
@@ -75,6 +89,18 @@ const ForgotPassword = () => {
               </p>
             )}
           </div>
+
+          {serverError && (
+            <p role="alert" className="text-sm text-red-400">
+              {serverError}
+            </p>
+          )}
+
+          {isSent && (
+            <p role="status" className="text-sm text-emerald-400">
+              If an account exists for that address, a reset link is on its way.
+            </p>
+          )}
 
           <Button
             type="submit"
@@ -109,4 +135,4 @@ const ForgotPassword = () => {
   )
 }
 
-export default ForgotPassword;
+export default ForgotPassword

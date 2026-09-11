@@ -7,11 +7,13 @@ import { CrossIcon, Menu01Icon } from "@hugeicons/core-free-icons"
 
 import { cn } from "@/lib/utils"
 
+// Rooted (`/#dashboard`) rather than bare (`#dashboard`) so these still resolve
+// from the legal and support pages, which render the same header.
 const NAV_LINKS = [
-  { label: "Product", href: "#product" },
-  { label: "Marketplace", href: "#marketplace" },
-  { label: "Pricing", href: "#pricing" },
-  { label: "Examples", href: "#examples" },
+  { label: "Product", href: "/#dashboard" },
+  { label: "Marketplace", href: "/#marketplace" },
+  { label: "Pricing", href: "/#pricing" },
+  { label: "Examples", href: "/#store-examples" },
 ]
 
 function Logo() {
@@ -29,7 +31,7 @@ export function SiteHeader() {
   const [menuOpen, setMenuOpen] = React.useState(false)
 
   return (
-    <header className="sticky top-0 z-50 bg-black/10 pt-6 mx-auto px-3">
+    <header className="sticky top-0 z-50 bg-black/10 pt-6 px-3">
       <div className="mx-auto flex h-16 w-full container items-center justify-between gap-4 px-4 sm:px-6 lg:px-4 border border-white/40 rounded-xl backdrop-blur-md ">
         <Logo />
 
@@ -53,7 +55,7 @@ export function SiteHeader() {
             Log in
           </Link>
           <Link
-            href="/register"
+            href="/signup"
             className="rounded-lg bg-[#FF5C00] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)]"
           >
             Create Your Store
@@ -83,6 +85,10 @@ export function SiteHeader() {
           menuOpen ? "max-h-96 opacity-100" : "max-h-0 opacity-0"
         )}
         aria-hidden={!menuOpen}
+        // Removes the collapsed menu from the tab order and the accessibility
+        // tree. `max-h-0 opacity-0` hides it visually, but its links stayed
+        // focusable, so keyboard users tabbed through invisible items.
+        inert={!menuOpen}
       >
         <nav className="flex flex-col gap-1 border-t border-white/5 px-4 py-4">
           {NAV_LINKS.map((link) => (
@@ -104,7 +110,7 @@ export function SiteHeader() {
               Log in
             </Link>
             <Link
-              href="/register"
+              href="/signup"
               onClick={() => setMenuOpen(false)}
               className="rounded-lg bg-[#FF5C00] px-5 py-2.5 text-center text-sm font-semibold text-white"
             >

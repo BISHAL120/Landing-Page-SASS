@@ -1,0 +1,8 @@
+-- Seed data for local development.
+--
+-- Intentionally empty. Auth users cannot be created reliably with raw SQL
+-- (password hashing and identity rows are owned by Supabase Auth), and every
+-- application table is derived from an auth user.
+--
+-- Create test accounts through the app, or run `pnpm test:isolation` which
+-- provisions isolated users and workspaces through the Admin API.

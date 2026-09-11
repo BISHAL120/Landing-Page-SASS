@@ -1,0 +1,166 @@
+import { unstable_cache } from "next/cache"
+
+import { createPublicClient } from "@/lib/supabase/public"
+import {
+  type StorefrontData,
+  type StorefrontImage,
+  type StorefrontProduct,
+} from "@/lib/sections/context"
+import { toStorefrontSettings } from "@/lib/sections/settings"
+import { registryHostnameFor } from "@/lib/storefront/host"
+
+/**
+ * The public read path.
+ *
+ * Everything here goes through `resolve_storefront`, a SECURITY DEFINER function
+ * granted to `anon`. It returns a store's published page, or nothing. It cannot
+ * return a draft: it reads revisions through a live publication, so unpublished
+ * work is not reachable from this module even by asking for the right hostname.
+ */
+
+/**
+ * Cache tag for every storefront resolution.
+ *
+ * Publish, rollback and unpublish invalidate it, so a merchant sees their change
+ * as soon as the request that follows it. One tag for all stores is deliberate:
+ * the cached value is one indexed lookup, and a publish on one store causing a
+ * re-lookup on another costs nothing worth a per-store tag scheme.
+ *
+ * A miss costs a single query, and the TTL bounds staleness for anything that
+ * changes outside those actions.
+ */
+export const STOREFRONT_CACHE_TAG = "storefront"
+
+export type StorefrontResolution = {
+  storeId: string
+  workspaceId: string
+  publicationId: string
+  canonicalHostname: string
+  document: unknown
+  /** Everything a section needs that is not in the document. */
+  data: StorefrontData
+}
+
+function toProduct(raw: unknown, fallbackCurrency: string): StorefrontProduct {
+  if (typeof raw !== "object" || raw === null) {
+    return null
+  }
+
+  const source = raw as Record<string, unknown>
+
+  const text = (key: string) =>
+    typeof source[key] === "string" ? (source[key] as string) : ""
+
+  const number = (key: string) =>
+    typeof source[key] === "number" ? (source[key] as number) : 0
+
+  const optionalNumber = (key: string) =>
+    typeof source[key] === "number" ? (source[key] as number) : null
+
+  return {
+    title: text("title"),
+    summary: text("summary"),
+    description: text("description"),
+    priceMinor: number("priceMinor"),
+    compareAtPriceMinor: optionalNumber("compareAtPriceMinor"),
+    currency: text("currency") || fallbackCurrency,
+    availability: text("availability"),
+  }
+}
+
+function toImages(raw: unknown): StorefrontImage[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+
+  return raw.flatMap((entry) => {
+    if (typeof entry !== "object" || entry === null) {
+      return []
+    }
+
+    const source = entry as Record<string, unknown>
+    const storagePath = source.storagePath
+
+    if (typeof storagePath !== "string" || storagePath.length === 0) {
+      return []
+    }
+
+    return [
+      {
+        storagePath,
+        altText: typeof source.altText === "string" ? source.altText : "",
+        isPrimary: source.isPrimary === true,
+      },
+    ]
+  })
+}
+
+/**
+ * Looks up a published storefront.
+ *
+ * Returns null for anything that is not a live, published store — an unknown
+ * hostname, a store whose page has never been published, a domain that is not
+ * active, or a store an operator has suspended.
+ */
+async function resolveUncached(
+  registryHostname: string
+): Promise<StorefrontResolution | null> {
+  const supabase = createPublicClient()
+
+  const { data, error } = await supabase.rpc("resolve_storefront", {
+    request_hostname: registryHostname,
+  })
+
+  if (error || !data || data.length === 0) {
+    return null
+  }
+
+  const row = data[0]
+
+  if (!row.publication_id || !row.store_id) {
+    return null
+  }
+
+  const currency = row.store_currency ?? "USD"
+
+  return {
+    storeId: row.store_id,
+    workspaceId: row.workspace_id,
+    publicationId: row.publication_id,
+    canonicalHostname: row.canonical_hostname ?? "",
+    document: row.document,
+    data: {
+      storeName: row.store_name ?? "",
+      storeSubdomain: row.store_subdomain ?? "",
+      storeCurrency: currency,
+      hostname: row.canonical_hostname ?? "",
+      settings: toStorefrontSettings(row.settings),
+      product: toProduct(row.product, currency),
+      images: toImages(row.images),
+    },
+  }
+}
+
+/**
+ * Cached resolver.
+ *
+ * The request host is translated to the platform hostname the registry stores
+ * before the lookup, so a local `alpha-mart.localhost` and a production
+ * `alpha-mart.launchpage.store` share one cache entry. That translation is done
+ * outside the cached function so the cache key is the value actually queried.
+ */
+const resolveCached = unstable_cache(
+  resolveUncached,
+  ["storefront-resolution"],
+  // `unstable_cache` rather than `use cache`: this project has not enabled
+  // Cache Components, so the directive is unavailable. When it does, this
+  // becomes a `'use cache'` function with `cacheTag(STOREFRONT_CACHE_TAG)`.
+  // Note that unstable_cache supersedes `cacheTag` for now, hence the fixed tag.
+  { revalidate: 60, tags: [STOREFRONT_CACHE_TAG] }
+)
+
+export async function resolveStorefront(
+  requestHost: string
+): Promise<StorefrontResolution | null> {
+  return resolveCached(registryHostnameFor(requestHost))
+}

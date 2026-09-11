@@ -650,8 +650,10 @@ export function AnalyticsSection() {
               ))}
             </ul>
 
+            {/* Analytics is plan-gated, so pricing is the useful destination
+                until the in-app analytics views exist. */}
             <Link
-              href="#"
+              href="/#pricing"
               className="mt-8 inline-flex items-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A]"
             >
               Explore Analytics

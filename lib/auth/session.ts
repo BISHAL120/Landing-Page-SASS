@@ -1,0 +1,78 @@
+import { cache } from "react"
+import { redirect } from "next/navigation"
+
+import { createClient } from "@/lib/supabase/server"
+
+export type SessionUser = {
+  id: string
+  email: string | null
+}
+
+/**
+ * The authenticated user for this request, or null.
+ *
+ * `cache` dedupes the lookup so a layout, a page and several components can all
+ * ask for the user without repeating the JWT verification.
+ */
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  const supabase = await createClient()
+
+  // getClaims() verifies the JWT signature against the project's public keys.
+  // getSession() would only decode the cookie, which the client controls.
+  const { data, error } = await supabase.auth.getClaims()
+
+  if (error || !data?.claims) {
+    return null
+  }
+
+  const { sub, email } = data.claims
+
+  if (!sub) {
+    return null
+  }
+
+  return {
+    id: sub,
+    email: typeof email === "string" ? email : null,
+  }
+})
+
+/**
+ * True when the session has not completed a required second factor.
+ *
+ * A password sign-in for an account with a verified authenticator produces an
+ * aal1 session that is otherwise fully valid, so every protected entry point
+ * has to check this - the 2FA screen is not a gate on its own.
+ */
+export const isMfaStepUpRequired = cache(async (): Promise<boolean> => {
+  const supabase = await createClient()
+
+  const { data, error } =
+    await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+
+  if (error || !data) {
+    return false
+  }
+
+  return data.nextLevel === "aal2" && data.currentLevel !== data.nextLevel
+})
+
+/**
+ * Requires a fully authenticated user, redirecting otherwise.
+ *
+ * Called from Server Components and Server Actions. Never rely on the proxy for
+ * this - a matcher change can silently remove its coverage.
+ */
+export async function requireUser(): Promise<SessionUser> {
+  const user = await getCurrentUser()
+
+  if (!user) {
+    redirect("/login")
+  }
+
+  if (await isMfaStepUpRequired()) {
+    redirect("/two-factor-authentication")
+  }
+
+  return user
+}

@@ -1,0 +1,1896 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+  public: {
+    Tables: {
+      domains: {
+        Row: {
+          created_at: string
+          hostname: string
+          id: string
+          is_canonical: boolean
+          last_checked_at: string | null
+          last_error: string | null
+          provider_reference: string | null
+          status: Database["public"]["Enums"]["domain_status"]
+          store_id: string
+          type: Database["public"]["Enums"]["domain_type"]
+          updated_at: string
+          verified_at: string | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          hostname: string
+          id?: string
+          is_canonical?: boolean
+          last_checked_at?: string | null
+          last_error?: string | null
+          provider_reference?: string | null
+          status?: Database["public"]["Enums"]["domain_status"]
+          store_id: string
+          type: Database["public"]["Enums"]["domain_type"]
+          updated_at?: string
+          verified_at?: string | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          hostname?: string
+          id?: string
+          is_canonical?: boolean
+          last_checked_at?: string | null
+          last_error?: string | null
+          provider_reference?: string | null
+          status?: Database["public"]["Enums"]["domain_status"]
+          store_id?: string
+          type?: Database["public"]["Enums"]["domain_type"]
+          updated_at?: string
+          verified_at?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "domains_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "domains_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      entitlement_grants: {
+        Row: {
+          created_at: string
+          ends_at: string | null
+          feature_key: string
+          id: string
+          issued_by: string | null
+          reason: string
+          revoked_at: string | null
+          starts_at: string
+          value: Json
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          ends_at?: string | null
+          feature_key: string
+          id?: string
+          issued_by?: string | null
+          reason: string
+          revoked_at?: string | null
+          starts_at?: string
+          value: Json
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          ends_at?: string | null
+          feature_key?: string
+          id?: string
+          issued_by?: string | null
+          reason?: string
+          revoked_at?: string | null
+          starts_at?: string
+          value?: Json
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "entitlement_grants_feature_key_fkey"
+            columns: ["feature_key"]
+            isOneToOne: false
+            referencedRelation: "feature_definitions"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "entitlement_grants_issued_by_fkey"
+            columns: ["issued_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "entitlement_grants_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feature_definitions: {
+        Row: {
+          created_at: string
+          description: string | null
+          enforcement: Database["public"]["Enums"]["enforcement_behavior"]
+          is_metered: boolean
+          key: string
+          name: string
+          unit: string | null
+          updated_at: string
+          value_type: Database["public"]["Enums"]["feature_value_type"]
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          enforcement?: Database["public"]["Enums"]["enforcement_behavior"]
+          is_metered?: boolean
+          key: string
+          name: string
+          unit?: string | null
+          updated_at?: string
+          value_type: Database["public"]["Enums"]["feature_value_type"]
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          enforcement?: Database["public"]["Enums"]["enforcement_behavior"]
+          is_metered?: boolean
+          key?: string
+          name?: string
+          unit?: string | null
+          updated_at?: string
+          value_type?: Database["public"]["Enums"]["feature_value_type"]
+        }
+        Relationships: []
+      }
+      page_drafts: {
+        Row: {
+          created_at: string
+          document: Json
+          id: string
+          page_id: string
+          revision: number
+          schema_version: number
+          store_id: string
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          document?: Json
+          id?: string
+          page_id: string
+          revision?: number
+          schema_version?: number
+          store_id: string
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          document?: Json
+          id?: string
+          page_id?: string
+          revision?: number
+          schema_version?: number
+          store_id?: string
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "page_drafts_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: true
+            referencedRelation: "pages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "page_drafts_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "page_drafts_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "page_drafts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      page_revisions: {
+        Row: {
+          content_hash: string
+          created_at: string
+          created_by: string | null
+          document: Json
+          id: string
+          page_id: string
+          schema_version: number
+          source_draft_revision: number | null
+          store_id: string
+          workspace_id: string
+        }
+        Insert: {
+          content_hash: string
+          created_at?: string
+          created_by?: string | null
+          document: Json
+          id?: string
+          page_id: string
+          schema_version: number
+          source_draft_revision?: number | null
+          store_id: string
+          workspace_id: string
+        }
+        Update: {
+          content_hash?: string
+          created_at?: string
+          created_by?: string | null
+          document?: Json
+          id?: string
+          page_id?: string
+          schema_version?: number
+          source_draft_revision?: number | null
+          store_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "page_revisions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "page_revisions_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: false
+            referencedRelation: "pages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "page_revisions_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "page_revisions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pages: {
+        Row: {
+          created_at: string
+          current_publication_id: string | null
+          id: string
+          key: string
+          store_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          current_publication_id?: string | null
+          id?: string
+          key?: string
+          store_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          current_publication_id?: string | null
+          id?: string
+          key?: string
+          store_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pages_current_publication_fk"
+            columns: ["current_publication_id"]
+            isOneToOne: false
+            referencedRelation: "publications"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pages_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_entitlements: {
+        Row: {
+          created_at: string
+          feature_key: string
+          id: string
+          plan_version_id: string
+          value: Json
+        }
+        Insert: {
+          created_at?: string
+          feature_key: string
+          id?: string
+          plan_version_id: string
+          value: Json
+        }
+        Update: {
+          created_at?: string
+          feature_key?: string
+          id?: string
+          plan_version_id?: string
+          value?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_entitlements_feature_key_fkey"
+            columns: ["feature_key"]
+            isOneToOne: false
+            referencedRelation: "feature_definitions"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "plan_entitlements_plan_version_id_fkey"
+            columns: ["plan_version_id"]
+            isOneToOne: false
+            referencedRelation: "plan_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_prices: {
+        Row: {
+          active: boolean
+          amount_minor: number
+          country: string | null
+          created_at: string
+          currency: string
+          id: string
+          interval: Database["public"]["Enums"]["plan_interval"]
+          plan_version_id: string
+        }
+        Insert: {
+          active?: boolean
+          amount_minor: number
+          country?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          interval: Database["public"]["Enums"]["plan_interval"]
+          plan_version_id: string
+        }
+        Update: {
+          active?: boolean
+          amount_minor?: number
+          country?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          interval?: Database["public"]["Enums"]["plan_interval"]
+          plan_version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_prices_plan_version_id_fkey"
+            columns: ["plan_version_id"]
+            isOneToOne: false
+            referencedRelation: "plan_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_versions: {
+        Row: {
+          created_at: string
+          effective_from: string | null
+          effective_to: string | null
+          id: string
+          lifecycle: Database["public"]["Enums"]["plan_lifecycle"]
+          plan_id: string
+          updated_at: string
+          version: number
+        }
+        Insert: {
+          created_at?: string
+          effective_from?: string | null
+          effective_to?: string | null
+          id?: string
+          lifecycle?: Database["public"]["Enums"]["plan_lifecycle"]
+          plan_id: string
+          updated_at?: string
+          version: number
+        }
+        Update: {
+          created_at?: string
+          effective_from?: string | null
+          effective_to?: string | null
+          id?: string
+          lifecycle?: Database["public"]["Enums"]["plan_lifecycle"]
+          plan_id?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_versions_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plans: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          key: string
+          lifecycle: Database["public"]["Enums"]["plan_lifecycle"]
+          name: string
+          sort_order: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          key: string
+          lifecycle?: Database["public"]["Enums"]["plan_lifecycle"]
+          name: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          key?: string
+          lifecycle?: Database["public"]["Enums"]["plan_lifecycle"]
+          name?: string
+          sort_order?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      product_addons: {
+        Row: {
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          is_optional: boolean
+          max_quantity: number
+          name: string
+          position: number
+          price_minor: number
+          product_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_optional?: boolean
+          max_quantity?: number
+          name: string
+          position?: number
+          price_minor?: number
+          product_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          is_optional?: boolean
+          max_quantity?: number
+          name?: string
+          position?: number
+          price_minor?: number
+          product_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_addons_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_addons_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_images: {
+        Row: {
+          alt_text: string | null
+          created_at: string
+          id: string
+          is_primary: boolean
+          position: number
+          product_id: string
+          storage_path: string
+          workspace_id: string
+        }
+        Insert: {
+          alt_text?: string | null
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          position?: number
+          product_id: string
+          storage_path: string
+          workspace_id: string
+        }
+        Update: {
+          alt_text?: string | null
+          created_at?: string
+          id?: string
+          is_primary?: boolean
+          position?: number
+          product_id?: string
+          storage_path?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_images_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_images_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      product_variants: {
+        Row: {
+          compare_at_price_minor: number | null
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          position: number
+          price_minor: number
+          product_id: string
+          sku: string | null
+          stock_quantity: number
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          compare_at_price_minor?: number | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          position?: number
+          price_minor: number
+          product_id: string
+          sku?: string | null
+          stock_quantity?: number
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          compare_at_price_minor?: number | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          position?: number
+          price_minor?: number
+          product_id?: string
+          sku?: string | null
+          stock_quantity?: number
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_variants_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_variants_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      products: {
+        Row: {
+          allow_backorder: boolean
+          availability: Database["public"]["Enums"]["product_availability"]
+          compare_at_price_minor: number | null
+          cost_per_item_minor: number | null
+          created_at: string
+          currency: string
+          description: string | null
+          id: string
+          low_stock_threshold: number | null
+          meta_description: string | null
+          meta_title: string | null
+          price_minor: number
+          requires_shipping: boolean
+          sku: string | null
+          stock_quantity: number
+          store_id: string
+          summary: string | null
+          taxable: boolean
+          title: string
+          track_inventory: boolean
+          updated_at: string
+          updated_by: string | null
+          weight_grams: number | null
+          workspace_id: string
+        }
+        Insert: {
+          allow_backorder?: boolean
+          availability?: Database["public"]["Enums"]["product_availability"]
+          compare_at_price_minor?: number | null
+          cost_per_item_minor?: number | null
+          created_at?: string
+          currency?: string
+          description?: string | null
+          id?: string
+          low_stock_threshold?: number | null
+          meta_description?: string | null
+          meta_title?: string | null
+          price_minor?: number
+          requires_shipping?: boolean
+          sku?: string | null
+          stock_quantity?: number
+          store_id: string
+          summary?: string | null
+          taxable?: boolean
+          title: string
+          track_inventory?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          weight_grams?: number | null
+          workspace_id: string
+        }
+        Update: {
+          allow_backorder?: boolean
+          availability?: Database["public"]["Enums"]["product_availability"]
+          compare_at_price_minor?: number | null
+          cost_per_item_minor?: number | null
+          created_at?: string
+          currency?: string
+          description?: string | null
+          id?: string
+          low_stock_threshold?: number | null
+          meta_description?: string | null
+          meta_title?: string | null
+          price_minor?: number
+          requires_shipping?: boolean
+          sku?: string | null
+          stock_quantity?: number
+          store_id?: string
+          summary?: string | null
+          taxable?: boolean
+          title?: string
+          track_inventory?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          weight_grams?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "products_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: true
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "products_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "products_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          email: string
+          full_name: string | null
+          id: string
+          status: Database["public"]["Enums"]["profile_status"]
+          updated_at: string
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          email: string
+          full_name?: string | null
+          id: string
+          status?: Database["public"]["Enums"]["profile_status"]
+          updated_at?: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          email?: string
+          full_name?: string | null
+          id?: string
+          status?: Database["public"]["Enums"]["profile_status"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      publications: {
+        Row: {
+          id: string
+          kind: Database["public"]["Enums"]["publication_kind"]
+          page_id: string
+          published_at: string
+          published_by: string | null
+          retired_at: string | null
+          revision_id: string
+          sequence: number
+          store_id: string
+          workspace_id: string
+        }
+        Insert: {
+          id?: string
+          kind?: Database["public"]["Enums"]["publication_kind"]
+          page_id: string
+          published_at?: string
+          published_by?: string | null
+          retired_at?: string | null
+          revision_id: string
+          sequence: number
+          store_id: string
+          workspace_id: string
+        }
+        Update: {
+          id?: string
+          kind?: Database["public"]["Enums"]["publication_kind"]
+          page_id?: string
+          published_at?: string
+          published_by?: string | null
+          retired_at?: string | null
+          revision_id?: string
+          sequence?: number
+          store_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "publications_page_id_fkey"
+            columns: ["page_id"]
+            isOneToOne: false
+            referencedRelation: "pages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "publications_published_by_fkey"
+            columns: ["published_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "publications_revision_id_fkey"
+            columns: ["revision_id"]
+            isOneToOne: false
+            referencedRelation: "page_revisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "publications_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "publications_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      store_settings: {
+        Row: {
+          branding: Json
+          contact_email: string | null
+          created_at: string
+          description: string | null
+          notifications: Json
+          seo_description: string | null
+          seo_title: string | null
+          store_id: string
+          support_url: string | null
+          tagline: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          branding?: Json
+          contact_email?: string | null
+          created_at?: string
+          description?: string | null
+          notifications?: Json
+          seo_description?: string | null
+          seo_title?: string | null
+          store_id: string
+          support_url?: string | null
+          tagline?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          branding?: Json
+          contact_email?: string | null
+          created_at?: string
+          description?: string | null
+          notifications?: Json
+          seo_description?: string | null
+          seo_title?: string | null
+          store_id?: string
+          support_url?: string | null
+          tagline?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_settings_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: true
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "store_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stores: {
+        Row: {
+          created_at: string
+          created_by: string
+          currency: string
+          id: string
+          locale: string
+          name: string
+          status: Database["public"]["Enums"]["store_status"]
+          subdomain: string
+          timezone: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          currency?: string
+          id?: string
+          locale?: string
+          name: string
+          status?: Database["public"]["Enums"]["store_status"]
+          subdomain: string
+          timezone?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          currency?: string
+          id?: string
+          locale?: string
+          name?: string
+          status?: Database["public"]["Enums"]["store_status"]
+          subdomain?: string
+          timezone?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stores_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stores_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subscriptions: {
+        Row: {
+          cancellation_effective_at: string | null
+          cancelled_at: string | null
+          created_at: string
+          current_period_end: string
+          current_period_start: string
+          grace_ends_at: string | null
+          id: string
+          plan_version_id: string
+          status: Database["public"]["Enums"]["subscription_status"]
+          suspended_at: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          cancellation_effective_at?: string | null
+          cancelled_at?: string | null
+          created_at?: string
+          current_period_end: string
+          current_period_start?: string
+          grace_ends_at?: string | null
+          id?: string
+          plan_version_id: string
+          status?: Database["public"]["Enums"]["subscription_status"]
+          suspended_at?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          cancellation_effective_at?: string | null
+          cancelled_at?: string | null
+          created_at?: string
+          current_period_end?: string
+          current_period_start?: string
+          grace_ends_at?: string | null
+          id?: string
+          plan_version_id?: string
+          status?: Database["public"]["Enums"]["subscription_status"]
+          suspended_at?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_plan_version_id_fkey"
+            columns: ["plan_version_id"]
+            isOneToOne: false
+            referencedRelation: "plan_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscriptions_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_databases: {
+        Row: {
+          created_at: string
+          encrypted_connection_reference: string | null
+          last_error: string | null
+          last_health_at: string | null
+          last_migrated_at: string | null
+          last_verified_at: string | null
+          provider_database_name: string | null
+          provider_project_ref: string | null
+          provisioning_status: Database["public"]["Enums"]["provisioning_status"]
+          region: string | null
+          runtime_role: string | null
+          schema_version: number
+          storage_mode: Database["public"]["Enums"]["storage_mode"]
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          encrypted_connection_reference?: string | null
+          last_error?: string | null
+          last_health_at?: string | null
+          last_migrated_at?: string | null
+          last_verified_at?: string | null
+          provider_database_name?: string | null
+          provider_project_ref?: string | null
+          provisioning_status?: Database["public"]["Enums"]["provisioning_status"]
+          region?: string | null
+          runtime_role?: string | null
+          schema_version?: number
+          storage_mode?: Database["public"]["Enums"]["storage_mode"]
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          encrypted_connection_reference?: string | null
+          last_error?: string | null
+          last_health_at?: string | null
+          last_migrated_at?: string | null
+          last_verified_at?: string | null
+          provider_database_name?: string | null
+          provider_project_ref?: string | null
+          provisioning_status?: Database["public"]["Enums"]["provisioning_status"]
+          region?: string | null
+          runtime_role?: string | null
+          schema_version?: number
+          storage_mode?: Database["public"]["Enums"]["storage_mode"]
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_databases_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage_counters: {
+        Row: {
+          created_at: string
+          hard_limit: number | null
+          id: string
+          period_end: string
+          period_start: string
+          reserved: number
+          resource_key: string
+          updated_at: string
+          used: number
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          hard_limit?: number | null
+          id?: string
+          period_end: string
+          period_start: string
+          reserved?: number
+          resource_key: string
+          updated_at?: string
+          used?: number
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          hard_limit?: number | null
+          id?: string
+          period_end?: string
+          period_start?: string
+          reserved?: number
+          resource_key?: string
+          updated_at?: string
+          used?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_counters_resource_key_fkey"
+            columns: ["resource_key"]
+            isOneToOne: false
+            referencedRelation: "feature_definitions"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "usage_counters_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage_periods: {
+        Row: {
+          closed_at: string | null
+          created_at: string
+          id: string
+          period_end: string
+          period_start: string
+          workspace_id: string
+        }
+        Insert: {
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          period_end: string
+          period_start: string
+          workspace_id: string
+        }
+        Update: {
+          closed_at?: string | null
+          created_at?: string
+          id?: string
+          period_end?: string
+          period_start?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_periods_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      usage_reservations: {
+        Row: {
+          amount: number
+          counter_id: string
+          created_at: string
+          finalized_at: string | null
+          id: string
+          idempotency_key: string
+          resource_id: string | null
+          resource_key: string
+          state: Database["public"]["Enums"]["reservation_state"]
+          workspace_id: string
+        }
+        Insert: {
+          amount: number
+          counter_id: string
+          created_at?: string
+          finalized_at?: string | null
+          id?: string
+          idempotency_key: string
+          resource_id?: string | null
+          resource_key: string
+          state?: Database["public"]["Enums"]["reservation_state"]
+          workspace_id: string
+        }
+        Update: {
+          amount?: number
+          counter_id?: string
+          created_at?: string
+          finalized_at?: string | null
+          id?: string
+          idempotency_key?: string
+          resource_id?: string | null
+          resource_key?: string
+          state?: Database["public"]["Enums"]["reservation_state"]
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usage_reservations_counter_id_fkey"
+            columns: ["counter_id"]
+            isOneToOne: false
+            referencedRelation: "usage_counters"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usage_reservations_resource_key_fkey"
+            columns: ["resource_key"]
+            isOneToOne: false
+            referencedRelation: "feature_definitions"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "usage_reservations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_invitations: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string
+          revoked_at: string | null
+          role: Database["public"]["Enums"]["workspace_role"]
+          token_hash: string
+          workspace_id: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          expires_at: string
+          id?: string
+          invited_by: string
+          revoked_at?: string | null
+          role?: Database["public"]["Enums"]["workspace_role"]
+          token_hash: string
+          workspace_id: string
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string
+          revoked_at?: string | null
+          role?: Database["public"]["Enums"]["workspace_role"]
+          token_hash?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_invitations_invited_by_fkey"
+            columns: ["invited_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_invitations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspace_memberships: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["workspace_role"]
+          status: Database["public"]["Enums"]["membership_status"]
+          updated_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["workspace_role"]
+          status?: Database["public"]["Enums"]["membership_status"]
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["workspace_role"]
+          status?: Database["public"]["Enums"]["membership_status"]
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_memberships_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_memberships_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      workspaces: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+          slug: string
+          status: Database["public"]["Enums"]["workspace_status"]
+          timezone: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          name: string
+          slug: string
+          status?: Database["public"]["Enums"]["workspace_status"]
+          timezone?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          name?: string
+          slug?: string
+          status?: Database["public"]["Enums"]["workspace_status"]
+          timezone?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspaces_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      accept_invitation: {
+        Args: { invitation_token_hash: string }
+        Returns: string
+      }
+      active_plan_version_id: {
+        Args: { target_workspace_id: string }
+        Returns: string
+      }
+      assert_usage_access: {
+        Args: { target_workspace_id: string }
+        Returns: undefined
+      }
+      can_use_feature: {
+        Args: { target_feature_key: string; target_workspace_id: string }
+        Returns: boolean
+      }
+      clear_auth_attempts: {
+        Args: { p_key: string }
+        Returns: undefined
+      }
+      commit_usage: {
+        Args: { reservation_id: string; resource_id?: string }
+        Returns: undefined
+      }
+      consume_auth_attempt: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number }
+        Returns: boolean
+      }
+      create_store: {
+        Args: {
+          idempotency_key?: string
+          store_currency?: string
+          store_locale?: string
+          store_name: string
+          store_subdomain: string
+          store_timezone?: string
+          target_workspace_id: string
+        }
+        Returns: {
+          created_at: string
+          created_by: string
+          currency: string
+          id: string
+          locale: string
+          name: string
+          status: Database["public"]["Enums"]["store_status"]
+          subdomain: string
+          timezone: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "stores"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_workspace: {
+        Args: { workspace_name: string; workspace_slug: string }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+          slug: string
+          status: Database["public"]["Enums"]["workspace_status"]
+          timezone: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "workspaces"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      decline_invitation: {
+        Args: { invitation_token_hash: string }
+        Returns: undefined
+      }
+      ensure_usage_period: {
+        Args: { target_workspace_id: string }
+        Returns: string
+      }
+      get_entitlement: {
+        Args: { target_feature_key: string; target_workspace_id: string }
+        Returns: {
+          granted: boolean
+          source: string
+          value: Json
+        }[]
+      }
+      get_invitation: {
+        Args: { invitation_token_hash: string }
+        Returns: {
+          email: string
+          expires_at: string
+          invitation_id: string
+          inviter_name: string
+          role: Database["public"]["Enums"]["workspace_role"]
+          workspace_id: string
+          workspace_name: string
+          workspace_slug: string
+        }[]
+      }
+      get_limit: {
+        Args: { target_resource_key: string; target_workspace_id: string }
+        Returns: number
+      }
+      get_usage: {
+        Args: { target_resource_key: string; target_workspace_id: string }
+        Returns: {
+          hard_limit: number
+          period_end: string
+          period_start: string
+          remaining: number
+          reserved: number
+          used: number
+        }[]
+      }
+      image_object_bytes: {
+        Args: { object_paths: string[]; target_workspace_id: string }
+        Returns: { bytes: number; object_path: string }[]
+      }
+      initialize_workspace_entitlements: {
+        Args: { target_plan_key?: string; target_workspace_id: string }
+        Returns: string
+      }
+      is_workspace_member: {
+        Args: {
+          min_role?: Database["public"]["Enums"]["workspace_role"]
+          target_workspace_id: string
+        }
+        Returns: boolean
+      }
+      list_workspace_members: {
+        Args: { target_workspace_id: string }
+        Returns: {
+          email: string
+          full_name: string
+          joined_at: string
+          role: Database["public"]["Enums"]["workspace_role"]
+          status: Database["public"]["Enums"]["membership_status"]
+          user_id: string
+        }[]
+      }
+      publish_page: {
+        Args: {
+          expected_revision: number
+          target_store_id: string
+          target_workspace_id: string
+        }
+        Returns: {
+          id: string
+          kind: Database["public"]["Enums"]["publication_kind"]
+          page_id: string
+          published_at: string
+          published_by: string | null
+          retired_at: string | null
+          revision_id: string
+          sequence: number
+          store_id: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "publications"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      release_usage: { Args: { reservation_id: string }; Returns: undefined }
+      reserve_usage: {
+        Args: {
+          amount: number
+          idempotency_key: string
+          target_resource_key: string
+          target_workspace_id: string
+        }
+        Returns: string
+      }
+      resolve_storefront: {
+        Args: { request_hostname: string }
+        Returns: {
+          canonical_hostname: string
+          document: Json
+          images: Json
+          product: Json
+          publication_id: string
+          schema_version: number
+          settings: Json
+          store_currency: string
+          store_id: string
+          store_name: string
+          store_subdomain: string
+          workspace_id: string
+        }[]
+      }
+      rollback_page: {
+        Args: {
+          target_revision_id: string
+          target_store_id: string
+          target_workspace_id: string
+        }
+        Returns: {
+          id: string
+          kind: Database["public"]["Enums"]["publication_kind"]
+          page_id: string
+          published_at: string
+          published_by: string | null
+          retired_at: string | null
+          revision_id: string
+          sequence: number
+          store_id: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "publications"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      save_page_draft: {
+        Args: {
+          document_schema_version?: number
+          expected_revision: number
+          page_document: Json
+          target_store_id: string
+          target_workspace_id: string
+        }
+        Returns: number
+      }
+      save_product: {
+        Args: {
+          addons_data?: Json
+          images_data?: Json
+          product_data: Json
+          target_store_id: string
+          target_workspace_id: string
+          variants_data?: Json
+        }
+        Returns: string
+      }
+      storage_workspace_id: { Args: { object_name: string }; Returns: string }
+      store_subdomain_available: {
+        Args: { candidate_subdomain: string }
+        Returns: boolean
+      }
+      unpublish_page: {
+        Args: { target_store_id: string; target_workspace_id: string }
+        Returns: undefined
+      }
+      workspace_slug_available: {
+        Args: { candidate_slug: string }
+        Returns: boolean
+      }
+      workspace_storage_bytes: {
+        Args: { target_workspace_id: string }
+        Returns: number
+      }
+    }
+    Enums: {
+      domain_status: "PENDING" | "VERIFYING" | "ACTIVE" | "FAILED" | "REMOVED"
+      domain_type: "SUBDOMAIN" | "CUSTOM"
+      enforcement_behavior: "BLOCK" | "GRACE" | "OVERAGE"
+      feature_value_type: "BOOLEAN" | "INTEGER" | "DECIMAL" | "ENUM"
+      membership_status: "ACTIVE" | "INVITED" | "SUSPENDED"
+      plan_interval: "MONTHLY" | "YEARLY"
+      plan_lifecycle: "DRAFT" | "PUBLISHED" | "RETIRED"
+      product_availability: "DRAFT" | "AVAILABLE" | "SOLD_OUT" | "ARCHIVED"
+      profile_status: "ACTIVE" | "SUSPENDED"
+      provisioning_status:
+        "REQUESTED" | "PROVISIONING" | "MIGRATING" | "READY" | "FAILED"
+      publication_kind: "PUBLISH" | "ROLLBACK"
+      reservation_state: "RESERVED" | "COMMITTED" | "RELEASED"
+      storage_mode: "SHARED" | "DEDICATED"
+      store_status: "DRAFT" | "PUBLISHED" | "UNPUBLISHED" | "SUSPENDED"
+      subscription_status:
+        | "TRIALING"
+        | "ACTIVE"
+        | "PAST_DUE"
+        | "SUSPENDED"
+        | "CANCELLED"
+        | "EXPIRED"
+      workspace_role: "OWNER" | "ADMIN" | "STAFF"
+      workspace_status: "ACTIVE" | "SUSPENDED" | "PENDING_DELETION"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
+  public: {
+    Enums: {
+      domain_status: ["PENDING", "VERIFYING", "ACTIVE", "FAILED", "REMOVED"],
+      domain_type: ["SUBDOMAIN", "CUSTOM"],
+      enforcement_behavior: ["BLOCK", "GRACE", "OVERAGE"],
+      feature_value_type: ["BOOLEAN", "INTEGER", "DECIMAL", "ENUM"],
+      membership_status: ["ACTIVE", "INVITED", "SUSPENDED"],
+      plan_interval: ["MONTHLY", "YEARLY"],
+      plan_lifecycle: ["DRAFT", "PUBLISHED", "RETIRED"],
+      product_availability: ["DRAFT", "AVAILABLE", "SOLD_OUT", "ARCHIVED"],
+      profile_status: ["ACTIVE", "SUSPENDED"],
+      provisioning_status: [
+        "REQUESTED",
+        "PROVISIONING",
+        "MIGRATING",
+        "READY",
+        "FAILED",
+      ],
+      publication_kind: ["PUBLISH", "ROLLBACK"],
+      reservation_state: ["RESERVED", "COMMITTED", "RELEASED"],
+      storage_mode: ["SHARED", "DEDICATED"],
+      store_status: ["DRAFT", "PUBLISHED", "UNPUBLISHED", "SUSPENDED"],
+      subscription_status: [
+        "TRIALING",
+        "ACTIVE",
+        "PAST_DUE",
+        "SUSPENDED",
+        "CANCELLED",
+        "EXPIRED",
+      ],
+      workspace_role: ["OWNER", "ADMIN", "STAFF"],
+      workspace_status: ["ACTIVE", "SUSPENDED", "PENDING_DELETION"],
+    },
+  },
+} as const

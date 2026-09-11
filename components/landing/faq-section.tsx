@@ -1,5 +1,4 @@
-"use client"
-
+import Link from "next/link"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   BubbleChatQuestionIcon,
@@ -101,13 +100,13 @@ function FaqHeader() {
           aria-hidden="true"
           className="absolute -inset-1 rounded-xl bg-gradient-to-r from-transparent via-[#FF5C00]/60 to-transparent blur-md"
         />
-        <a
-          href="#"
+        <Link
+          href="/support"
           className="relative inline-flex items-center gap-2 rounded-xl border border-[#FF5C00] bg-black/60 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF5C00]/10"
         >
           <HugeiconsIcon icon={HeadsetIcon} className="size-4 text-[#FF5C00]" strokeWidth={2} />
           Contact Support
-        </a>
+        </Link>
       </div>
     </div>
   )
@@ -123,8 +122,8 @@ function FaqAccordion() {
           className="group overflow-hidden rounded-2xl border border-white/10 bg-[#121212] transition-colors data-[state=open]:border-transparent data-[state=open]:bg-gradient-to-b data-[state=open]:from-[#FF5C00] data-[state=open]:via-[#FF5C00]/25 data-[state=open]:to-[#FF5C00] data-[state=open]:p-px"
         >
           {/* Inner card sits on top of the 1px gradient ring */}
-          <div className="flex h-full flex-col overflow-hidden rounded-[15px] bg-[#121212] data-[state=open]:bg-[#121212]">
-            <AccordionTrigger className="gap-4 px-5 py-5 text-left text-base font-semibold text-white hover:no-underline sm:text-lg">
+          <div className="flex h-full flex-col overflow-hidden rounded-[15px] bg-[#121212]">
+            <AccordionTrigger className="gap-4 px-5 py-5 text-left text-base font-semibold text-white hover:no-underline sm:text-lg **:data-[slot=accordion-trigger-icon]:hidden">
               <span>{item.question}</span>
               <span className="flex shrink-0 items-center justify-center">
                 <HugeiconsIcon

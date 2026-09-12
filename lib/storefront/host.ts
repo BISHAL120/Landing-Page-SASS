@@ -82,7 +82,7 @@ export function isStorefrontHost(host: string): boolean {
  * Maps a local development host onto the platform hostname the database stores.
  *
  * `alpha-mart.localhost` is how a store is visited during development, but the
- * domain registry holds `alpha-mart.launchlayer.store` — the subdomain a real
+ * domain registry holds `alpha-mart.bikry.store` — the subdomain a real
  * visitor uses. Without this translation a local storefront would resolve to
  * nothing, and seeding `.localhost` rows into the registry to work around that
  * would put development data in the production schema.
@@ -91,7 +91,7 @@ export function devHostToRegistryHost(host: string): string {
   const normalized = normalizeHost(host)
 
   // Only in development. Honouring ".localhost" in production would let a
-  // request for `acme.localhost` resolve the `acme.launchlayer.store` store — an
+  // request for `acme.localhost` resolve the `acme.bikry.store` store — an
   // alternate hostname nobody configured, and one that would quietly defeat any
   // host allowlist added later.
   if (process.env.NODE_ENV === "production") {
@@ -140,7 +140,7 @@ function sitePort(): string {
 /**
  * The URL a shopper visits for a storefront hostname, for this environment.
  *
- * The database stores the production hostname (`acme.launchlayer.store`), but a
+ * The database stores the production hostname (`acme.bikry.store`), but a
  * local development server serves the same store at `acme.localhost:3000`, and
  * the production address is HTTPS rather than the HTTP the dashboard links were
  * hardcoding. This is the outbound counterpart to `devHostToRegistryHost`,

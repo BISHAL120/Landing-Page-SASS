@@ -8,6 +8,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Store01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
+import { PLATFORM_DOMAIN } from "@/lib/stores/schema"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -21,7 +22,9 @@ import {
   type CreateWorkspaceValues,
 } from "@/lib/workspaces/schema"
 
-const SLUG_DOMAIN = "launchlayer.store"
+// Shown beside the field, so it has to be the domain the store is actually
+// published on - not a copy of it.
+const SLUG_DOMAIN = PLATFORM_DOMAIN
 
 const CreateWorkspace = ({
   workspaceCount = 0,

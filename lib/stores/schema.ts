@@ -73,7 +73,7 @@ export const storeSubdomainSchema = z
   )
 
 /** The platform domain every store subdomain sits under. */
-export const PLATFORM_DOMAIN = "launchlayer.store"
+export const PLATFORM_DOMAIN = "bikry.store"
 
 /**
  * Currencies offered at launch.

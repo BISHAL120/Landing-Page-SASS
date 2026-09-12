@@ -15,7 +15,7 @@ export const metadata: Metadata = {
  * Placeholder — this mailbox must be created and monitored before launch, and
  * moved to an environment variable if it should differ per environment.
  */
-const SUPPORT_EMAIL = "support@launchlayer.store"
+const SUPPORT_EMAIL = "support@bikry.store"
 
 const SELF_SERVICE = [
   {

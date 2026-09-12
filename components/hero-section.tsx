@@ -243,7 +243,7 @@ function BrowserMockup() {
           </div>
           <div className="mx-auto flex min-w-0 items-center gap-2 rounded-md bg-[#1a1a1a] px-4 py-1.5 text-xs text-white/70">
             <HugeiconsIcon icon={LockIcon} className="size-3 text-white/40" strokeWidth={2} />
-            <span className="truncate">yourbrand.launchlayer.store</span>
+            <span className="truncate">yourbrand.bikry.store</span>
           </div>
           <div className="flex shrink-0 items-center justify-center text-white/70">
             <HugeiconsIcon icon={ShoppingCart01Icon} className="size-4" strokeWidth={2} />

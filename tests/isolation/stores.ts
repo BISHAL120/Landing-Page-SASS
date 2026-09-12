@@ -11,6 +11,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
+import { PLATFORM_DOMAIN } from "../../lib/stores/schema.ts"
 
 const config = loadTestConfig()
 const { url, publishableKey: anonKey, serviceRoleKey } = config
@@ -146,7 +147,7 @@ async function main() {
     check(
       "creation also maps the platform subdomain as canonical",
       domains?.length === 1 &&
-        domains[0].hostname === `main-${RUN_ID}.launchlayer.store` &&
+        domains[0].hostname === `main-${RUN_ID}.${PLATFORM_DOMAIN}` &&
         domains[0].type === "SUBDOMAIN" &&
         domains[0].status === "ACTIVE" &&
         domains[0].is_canonical === true,

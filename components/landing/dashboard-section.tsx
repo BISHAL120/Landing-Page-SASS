@@ -128,7 +128,7 @@ function DashboardWindow() {
           <span className="size-3 rounded-full bg-[#28C840]" />
         </div>
         <div className="mx-auto flex min-w-0 items-center gap-2 rounded-md bg-[#1a1a1a] px-4 py-1.5 text-xs text-white/70">
-          <span className="truncate">app.launchlayer.store/dashboard</span>
+          <span className="truncate">app.bikry.store/dashboard</span>
         </div>
         <div className="flex shrink-0 items-center justify-center text-white/70">
           <HugeiconsIcon icon={Menu01Icon} className="size-4" strokeWidth={2} />

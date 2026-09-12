@@ -14,6 +14,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
+import { PLATFORM_DOMAIN } from "../../lib/stores/schema.ts"
 
 const config = loadTestConfig()
 const { url, publishableKey: anonKey, serviceRoleKey } = config
@@ -202,7 +203,7 @@ async function main() {
     staff = await createFixture("staff")
     outsider = await createFixture("outsider")
 
-    const host = `${owner.subdomain}.launchlayer.store`
+    const host = `${owner.subdomain}.${PLATFORM_DOMAIN}`
 
     // -----------------------------------------------------------------------
     // A new store starts with an empty page
@@ -677,7 +678,7 @@ async function main() {
     // -----------------------------------------------------------------------
 
     const unknownHost = await resolve(
-      `no-such-store-${RUN_ID}.launchlayer.store`
+      `no-such-store-${RUN_ID}.${PLATFORM_DOMAIN}`
     )
 
     check(

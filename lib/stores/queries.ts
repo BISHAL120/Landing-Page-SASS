@@ -1,4 +1,5 @@
 import { getLimit, getUsage, type UsageSnapshot } from "@/lib/entitlements/service"
+import { PLATFORM_DOMAIN } from "@/lib/stores/schema"
 import { createClient } from "@/lib/supabase/server"
 import type { Database } from "@/lib/supabase/types"
 
@@ -156,7 +157,7 @@ export function canonicalHostname(
 ): string {
   const canonical = domains.find((domain) => domain.is_canonical)
 
-  return canonical?.hostname ?? `${store.subdomain}.launchlayer.store`
+  return canonical?.hostname ?? `${store.subdomain}.${PLATFORM_DOMAIN}`
 }
 
 /**

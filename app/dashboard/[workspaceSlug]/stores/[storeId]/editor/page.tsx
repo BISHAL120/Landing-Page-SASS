@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 
 import { PageEditor } from "@/components/pages/page-editor"
 import { storefrontUrl } from "@/lib/storefront/host"
+import { PLATFORM_DOMAIN } from "@/lib/stores/schema"
 import { getStoreDetail } from "@/lib/stores/queries"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { getPageEditorState, toStorefrontData } from "@/lib/pages/queries"
@@ -38,7 +39,7 @@ const Page = async ({
   // The platform subdomain is always present and ACTIVE; a custom domain would
   // take precedence once the domains phase lands. storefrontUrl() translates
   // the stored hostname into the address this environment actually serves.
-  const storefrontUrlValue = storefrontUrl(`${store.subdomain}.launchlayer.store`)
+  const storefrontUrlValue = storefrontUrl(`${store.subdomain}.${PLATFORM_DOMAIN}`)
 
   const document = (pageState.draft.document as PageDocument | undefined) ?? {
     schemaVersion: PAGE_SCHEMA_VERSION,

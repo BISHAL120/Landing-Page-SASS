@@ -82,7 +82,7 @@ emailed link (verification, password reset, invitation) fails silently. See
 `plan/security-operations-delivery.md`.
 
 **6. DNS.** The storefront resolves store subdomains from the request host, so
-`*.launchlayer.store` needs a wildcard record pointing at the Worker. A custom
+`*.bikry.store` needs a wildcard record pointing at the Worker. A custom
 domain per store is a later phase.
 
 **7. Enable caching for the storefront.** This is the step that decides whether
@@ -130,7 +130,7 @@ misbehaves in production, that is where to look first.
 
 ```bash
 pnpm cf:preview                      # production bundle, local Workers runtime
-curl -H 'Host: <store>.launchlayer.store' http://localhost:8787/
+curl -H 'Host: <store>.bikry.store' http://localhost:8787/
 ```
 
 A storefront 404 on `*.localhost` through a production bundle is correct: the

@@ -46,7 +46,7 @@
 	"vars": {
 		"NEXT_PUBLIC_SUPABASE_URL": "https://lcpshobrystlamnnjxug.supabase.co",
 		"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_OtM_uQCl9WMsOGnrWN--lQ_CS6Txahz",
-		"NEXT_PUBLIC_SITE_URL": "http://localhost:3000"
+		"NEXT_PUBLIC_SITE_URL": "https://bikry.store"
 	},
 	"observability": {
 		"enabled": true,

@@ -12,6 +12,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
+import { PLATFORM_DOMAIN } from "../../lib/stores/schema.ts"
 
 const config = loadTestConfig()
 const { url, publishableKey: anonKey, serviceRoleKey } = config
@@ -545,7 +546,7 @@ async function main() {
         target_order_id: order?.id,
         payment_provider_key: PROVIDER,
         attempt_idempotency_key: `attempt-${RUN_ID}-1`,
-        payment_return_url: `https://launchlayer.store/storefront/payment/return`,
+        payment_return_url: `https://${PLATFORM_DOMAIN}/storefront/payment/return`,
         payment_cancel_url: null,
         attempt_expires_at: null,
       }

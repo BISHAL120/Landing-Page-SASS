@@ -6,6 +6,7 @@ import {
   SidebarProvider,
   SidebarToggle,
 } from "@/components/dashboard/dashboard-shell"
+import { SubscriptionBlocked } from "@/components/dashboard/subscription-blocked"
 import { Button } from "@/components/ui/button"
 import { signOut } from "@/lib/auth/actions"
 import {
@@ -15,6 +16,7 @@ import {
 } from "@/lib/dashboard/sidebar"
 import { canUseFeature } from "@/lib/entitlements/service"
 import { ROLE_LABELS } from "@/lib/permissions"
+import { createClient } from "@/lib/supabase/server"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { getPlanSummary } from "@/lib/workspaces/queries"
 
@@ -45,14 +47,39 @@ const DashboardLayout = async ({
   // Resolved here, once, for the whole shell: the sidebar needs to know which
   // sections the plan includes on every page, and asking per navigation item
   // would be a query each.
-  const [plan, ...featureFlags] = await Promise.all([
+  //
+  // The lapsed check rides along with them rather than in each page, so a page
+  // cannot forget it - requirement 9.3 asks for a check on every protected
+  // request, and this layout is the only place every protected request passes
+  // through.
+  const supabase = await createClient()
+
+  const [plan, blocked, ...featureFlags] = await Promise.all([
     getPlanSummary(workspace.id),
+    supabase.rpc("subscription_access_blocked", {
+      target_workspace_id: workspace.id,
+    }),
     ...SIDEBAR_FEATURE_KEYS.map((key) => canUseFeature(workspace.id, key)),
   ])
 
   const features = Object.fromEntries(
     SIDEBAR_FEATURE_KEYS.map((key, index) => [key, featureFlags[index] === true])
   )
+
+  if (blocked.error) {
+    // Failing open, deliberately: refusing every merchant their dashboard because
+    // one query failed is a worse outage than a lapsed plan keeping access for
+    // another hour.
+    //
+    // Logged because the alternative is silence. A missing function - a
+    // migration written but never applied to this environment, say - looks
+    // exactly like a healthy workspace from the outside, so the guard appears to
+    // be working while not running at all.
+    console.error(
+      "[billing] could not read subscription state, allowing access:",
+      blocked.error.message
+    )
+  }
 
   return (
     <SidebarProvider defaultCollapsed={defaultCollapsed}>
@@ -96,17 +123,28 @@ const DashboardLayout = async ({
           </div>
         </header>
 
-        <DashboardBody
-          workspaceSlug={workspaceSlug}
-          workspaceName={workspace.name}
-          roleLabel={ROLE_LABELS[membership.role]}
-          role={membership.role}
-          features={features}
-          planName={plan?.planName ?? null}
-          canUpgrade={plan?.planKey !== "PREMIUM"}
-        >
-          {children}
-        </DashboardBody>
+        {blocked.data === true ? (
+          // Rendered in place of the dashboard rather than redirected to. A
+          // redirect would have to exempt its own destination to avoid a loop,
+          // and this way the URL the merchant was on is still the one they are
+          // on when access returns.
+          <SubscriptionBlocked
+            workspaceName={workspace.name}
+            planName={plan?.planName ?? null}
+          />
+        ) : (
+          <DashboardBody
+            workspaceSlug={workspaceSlug}
+            workspaceName={workspace.name}
+            roleLabel={ROLE_LABELS[membership.role]}
+            role={membership.role}
+            features={features}
+            planName={plan?.planName ?? null}
+            canUpgrade={plan?.planKey !== "PREMIUM"}
+          >
+            {children}
+          </DashboardBody>
+        )}
       </div>
     </SidebarProvider>
   )

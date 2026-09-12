@@ -2123,9 +2123,14 @@ export type Database = {
         Args: { invitation_token_hash: string }
         Returns: undefined
       }
+      enforce_subscription_expiry: { Args: never; Returns: number }
       ensure_usage_period: {
         Args: { target_workspace_id: string }
         Returns: string
+      }
+      expire_abandoned_orders: {
+        Args: { p_older_than?: string }
+        Returns: number
       }
       get_entitlement: {
         Args: { target_feature_key: string; target_workspace_id: string }
@@ -2327,6 +2332,11 @@ export type Database = {
         Args: { candidate_subdomain: string }
         Returns: boolean
       }
+      subscription_access_blocked: {
+        Args: { target_workspace_id: string }
+        Returns: boolean
+      }
+      subscription_grace_interval: { Args: never; Returns: string }
       unpublish_page: {
         Args: { target_store_id: string; target_workspace_id: string }
         Returns: undefined
@@ -2376,6 +2386,10 @@ export type Database = {
           orders_total: number
           revenue_by_currency: Json
         }[]
+      }
+      workspace_plan_is_paid: {
+        Args: { target_workspace_id: string }
+        Returns: boolean
       }
       workspace_slug_available: {
         Args: { candidate_slug: string }

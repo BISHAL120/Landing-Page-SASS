@@ -40,10 +40,25 @@ and every storefront request re-queries the database.
 pnpm wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 pnpm wrangler secret put SSLCOMMERZ_STORE_ID
 pnpm wrangler secret put SSLCOMMERZ_STORE_PASSWORD
+pnpm wrangler secret put MAINTENANCE_SECRET
 ```
 
 `SUPABASE_SERVICE_ROLE_KEY` is required: the checkout and the payment webhook
 run as the service role and the app throws at request time without it.
+
+`MAINTENANCE_SECRET` guards the two scheduled sweeps. Leave it unset and that
+endpoint refuses every caller — it is closed, not open — so set it and then call
+it hourly from wherever you prefer:
+
+```bash
+curl -X POST https://<your domain>/api/v1/internal/maintenance \
+  -H "Authorization: Bearer $MAINTENANCE_SECRET"
+```
+
+Hourly is plenty. Neither job is urgent: the dashboard checks subscription expiry
+on every request by itself, and `create_order` reclaims a slot held by an
+abandoned cart at the moment one is actually in the way. The schedule exists so
+the stored state agrees with what the app believes.
 
 `SSLCOMMERZ_*` are optional, and leaving them out keeps the shared sandbox
 account from SSLCommerz's documentation. Set them before taking real money, and

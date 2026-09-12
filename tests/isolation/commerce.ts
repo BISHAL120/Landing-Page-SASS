@@ -1195,6 +1195,155 @@ async function main() {
         afterLimitRefusal?.reserved === afterLimitOrder?.reserved,
       { before: afterLimitOrder, after: afterLimitRefusal }
     )
+  // -----------------------------------------------------------------------
+  // Abandoned orders give their slot back
+  // -----------------------------------------------------------------------
+  // A shopper who closes the tab on the payment page leaves an order holding a
+  // plan slot that nothing ever resolves. Left alone, a merchant's allowance
+  // shrinks with every abandoned cart and they cannot reclaim it.
+  {
+    const { data: abandonWorkspace } = await outsider!.client.rpc(
+      "create_workspace",
+      {
+        workspace_name: "Abandon Workspace",
+        workspace_slug: `abandon-${RUN_ID}`,
+      }
+    )
+
+    const { data: abandonStore } = await admin
+      .from("stores")
+      .insert({
+        workspace_id: abandonWorkspace!.id,
+        name: "Abandon Store",
+        subdomain: `abandon-${RUN_ID}`,
+        created_by: outsider!.userId,
+        status: "PUBLISHED",
+      })
+      .select("id")
+      .single()
+
+    await admin.from("products").insert({
+      workspace_id: abandonWorkspace!.id,
+      store_id: abandonStore?.id,
+      title: "Abandon Product",
+      price_minor: 1000,
+      currency: "USD",
+      availability: "AVAILABLE",
+    })
+
+    const abandonedFixture: Fixture = {
+      ...outsider!,
+      workspaceId: abandonWorkspace!.id,
+      storeId: abandonStore!.id,
+    }
+
+    const { data: staleOrder } = await createOrder(abandonedFixture, {
+      idempotencyKey: `order-${RUN_ID}-stale`,
+    })
+
+    const held = await usage(abandonedFixture, "orders.monthly")
+
+    check(
+      "an unpaid order holds a slot",
+      held?.used === 0 && held?.reserved === 1,
+      held
+    )
+
+    // Backdated rather than waited for: the default window is a day, and a test
+    // that sleeps is not a test.
+    await admin
+      .from("orders")
+      .update({ created_at: new Date(Date.now() - 48 * 3600_000).toISOString() })
+      .eq("id", staleOrder?.id ?? "")
+
+    const { data: cancelledCount, error: sweepError } = await admin.rpc(
+      "expire_abandoned_orders"
+    )
+
+    check(
+      "the sweep cancels an abandoned order",
+      !sweepError && cancelledCount === 1,
+      { error: sweepError?.message, cancelled: cancelledCount }
+    )
+
+    const { data: afterSweep } = await admin
+      .from("orders")
+      .select("status, cancelled_at")
+      .eq("id", staleOrder?.id ?? "")
+      .single()
+
+    check(
+      "the abandoned order is cancelled and stamped",
+      afterSweep?.status === "CANCELLED" && afterSweep.cancelled_at !== null,
+      afterSweep
+    )
+
+    const released = await usage(abandonedFixture, "orders.monthly")
+
+    check(
+      "the sweep returns the slot",
+      released?.reserved === 0 && released?.used === 0,
+      released
+    )
+
+    const { data: sweptAttempts } = await admin
+      .from("payment_attempts")
+      .select("status")
+      .eq("order_id", staleOrder?.id ?? "")
+
+    check(
+      "its payment attempts are closed as expired",
+      (sweptAttempts ?? []).every((row) => row.status === "EXPIRED"),
+      sweptAttempts
+    )
+
+    // ---------------------------------------------------------------------
+    // The sweep runs when the limit is what is blocking an order
+    // ---------------------------------------------------------------------
+    // A merchant whose allowance is held by an abandoned cart should not have to
+    // wait for a scheduled job. The slot is reclaimed at the moment it matters.
+    const { data: secondStale } = await createOrder(abandonedFixture, {
+      idempotencyKey: `order-${RUN_ID}-stale-2`,
+    })
+
+    await admin
+      .from("orders")
+      .update({ created_at: new Date(Date.now() - 48 * 3600_000).toISOString() })
+      .eq("id", secondStale?.id ?? "")
+
+    const { data: abandonCounter } = await admin
+      .from("usage_counters")
+      .select("id")
+      .eq("workspace_id", abandonWorkspace!.id)
+      .eq("resource_key", "orders.monthly")
+      .gte("period_end", new Date().toISOString())
+      .single()
+
+    await admin
+      .from("usage_counters")
+      .update({ hard_limit: 1 })
+      .eq("id", abandonCounter?.id ?? "")
+
+    const { data: rescued, error: rescuedError } = await createOrder(
+      abandonedFixture,
+      { idempotencyKey: `order-${RUN_ID}-rescued` }
+    )
+
+    check(
+      "an order is accepted once a stale hold is reclaimed",
+      !rescuedError && Boolean(rescued),
+      { error: rescuedError?.message, code: rescuedError?.code }
+    )
+
+    const afterRescue = await usage(abandonedFixture, "orders.monthly")
+
+    check(
+      "the reclaimed slot is the one the new order holds",
+      afterRescue?.used === 0 && afterRescue?.reserved === 1,
+      afterRescue
+    )
+  }
+
   } finally {
     for (const fixture of [owner, outsider]) {
       if (fixture) {

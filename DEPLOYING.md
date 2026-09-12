@@ -2,7 +2,7 @@
 
 The app runs on Cloudflare Workers through the OpenNext adapter. `pnpm cf:build`
 compiles it, `pnpm cf:preview` runs the production bundle in the local Workers
-runtime, and `pnpm deploy` publishes it.
+runtime, and `pnpm cf:deploy` publishes it.
 
 ## What is already configured
 
@@ -111,7 +111,7 @@ those URLs are behind a session for exactly that reason.
 ## Deploy
 
 ```bash
-pnpm deploy
+pnpm cf:deploy
 ```
 
 ## One caveat worth knowing

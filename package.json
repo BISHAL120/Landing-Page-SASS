@@ -13,7 +13,6 @@
     "start": "next start",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx}\"",
     "typecheck": "tsc --noEmit",
@@ -36,7 +35,8 @@
     "test": "pnpm test:units && pnpm test:sections && pnpm test:isolation && pnpm test:privileges && pnpm test:entitlements && pnpm test:stores && pnpm test:products && pnpm test:pages && pnpm test:commerce && pnpm test:billing",
     "test:local": "SUPABASE_TARGET=local pnpm test",
     "test:sections": "node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/sections/registry.ts",
-    "test:units": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/validation.ts"
+    "test:units": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/validation.ts",
+    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

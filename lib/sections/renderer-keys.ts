@@ -28,6 +28,7 @@ export const RENDERER_KEYS = [
   sectionKey("testimonials", "grid", 1),
   sectionKey("faq", "accordion", 1),
   sectionKey("call-to-action", "banner", 1),
+  sectionKey("checkout", "form", 1),
   sectionKey("footer", "simple", 1),
 ] as const
 

@@ -105,12 +105,21 @@ const Page = async ({
   const { store, product, domains } = detail
   const hostname = canonicalHostname(store, domains)
   const canManage = hasPermission(membership.role, "store.manage")
+  const canEditPage = hasPermission(membership.role, "page.edit")
 
   const draftSections = (pageState.draft.document as PageDocument | undefined)
     ?.sections
 
   const sectionCount = Array.isArray(draftSections) ? draftSections.length : 0
   const isPublished = store.status === "PUBLISHED"
+
+  // Every button on a landing page points at the checkout form, so a page without
+  // one looks finished and cannot sell anything. Checked against the draft rather
+  // than the published revision: the point is to say so before publishing, not
+  // after.
+  const hasCheckout =
+    Array.isArray(draftSections) &&
+    draftSections.some((section) => section.component === "checkout")
 
   const base = `/dashboard/${workspaceSlug}/stores/${store.id}`
 
@@ -194,6 +203,24 @@ const Page = async ({
               canManage
                 ? {
                     label: sectionCount > 0 ? "Edit page" : "Design your page",
+                    href: `${base}/editor`,
+                  }
+                : undefined
+            }
+          />
+
+          <SetupStep
+            done={hasCheckout}
+            title="Add a checkout form"
+            description={
+              hasCheckout
+                ? "Shoppers can enter their details and pay."
+                : "Without it there is nowhere for a shopper to order - the buttons on your page have nothing to lead to."
+            }
+            action={
+              canEditPage
+                ? {
+                    label: hasCheckout ? "Open editor" : "Add checkout",
                     href: `${base}/editor`,
                   }
                 : undefined

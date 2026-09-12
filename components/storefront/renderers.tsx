@@ -6,6 +6,7 @@ import { sectionKey } from "@/lib/sections/types"
 import type { RendererKey } from "@/lib/sections/renderer-keys"
 
 import { CallToActionBannerSection } from "./sections/call-to-action-banner"
+import { CheckoutFormSection } from "./sections/checkout-form"
 import { FaqAccordionSection } from "./sections/faq-accordion"
 import { FeaturesGridSection } from "./sections/features-grid"
 import { FooterSimpleSection } from "./sections/footer-simple"
@@ -56,6 +57,7 @@ export const SECTION_RENDERERS: Record<RendererKey, SectionRendererComponent> =
     [sectionKey("testimonials", "grid", 1)]: TestimonialsGridSection,
     [sectionKey("faq", "accordion", 1)]: FaqAccordionSection,
     [sectionKey("call-to-action", "banner", 1)]: CallToActionBannerSection,
+    [sectionKey("checkout", "form", 1)]: CheckoutFormSection,
     [sectionKey("footer", "simple", 1)]: FooterSimpleSection,
   }
 

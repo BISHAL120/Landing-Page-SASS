@@ -131,8 +131,10 @@ export function SectionHeading({
 /**
  * The storefront's button.
  *
- * An anchor, not a form button: nothing on a published page submits. Checkout
- * arrives as a real destination in the orders phase.
+ * An anchor, not a form button. The only section that submits anything is the
+ * checkout form, which is a client component with its own button; everything
+ * else here is a link, and keeping it an anchor preserves middle-click, "open in
+ * new tab" and the browser's own focus behaviour.
  */
 export function SectionButton({
   label,

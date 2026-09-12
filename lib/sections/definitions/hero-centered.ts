@@ -59,7 +59,7 @@ export const heroCentered: SectionDefinition<HeroCenteredProps> = {
     heading: "A clear product promise",
     subheading: "One sentence on what it does and who it is for.",
     primaryCtaLabel: "Buy now",
-    primaryCtaHref: "/checkout",
+    primaryCtaHref: "#checkout",
     imageStoragePath: "",
     imageAlt: "",
     alignment: "center",

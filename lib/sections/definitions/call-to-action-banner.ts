@@ -48,7 +48,7 @@ export const callToActionBanner: SectionDefinition<CallToActionBannerProps> = {
     heading: "Ready when you are",
     description: "Free shipping and thirty-day returns.",
     ctaLabel: "Buy now",
-    ctaHref: "/checkout",
+    ctaHref: "#checkout",
     background: "accent",
     spacing: "normal",
   },

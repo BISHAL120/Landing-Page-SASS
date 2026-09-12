@@ -1,4 +1,5 @@
 import { callToActionBanner } from "./definitions/call-to-action-banner"
+import { checkoutForm } from "./definitions/checkout-form"
 import { faqAccordion } from "./definitions/faq-accordion"
 import { featuresGrid } from "./definitions/features-grid"
 import { footerSimple } from "./definitions/footer-simple"
@@ -35,6 +36,7 @@ export const SECTION_DEFINITIONS: readonly AnySectionDefinition[] = [
   testimonialsGrid,
   faqAccordion,
   callToActionBanner,
+  checkoutForm,
   footerSimple,
 ]
 

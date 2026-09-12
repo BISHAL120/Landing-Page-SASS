@@ -18,6 +18,7 @@ export type SectionCategory =
   | "SOCIAL_PROOF"
   | "FAQ"
   | "CTA"
+  | "CHECKOUT"
   | "FOOTER"
 
 export const SECTION_CATEGORY_LABELS: Record<SectionCategory, string> = {
@@ -28,6 +29,7 @@ export const SECTION_CATEGORY_LABELS: Record<SectionCategory, string> = {
   SOCIAL_PROOF: "Social proof",
   FAQ: "FAQ",
   CTA: "Call to action",
+  CHECKOUT: "Checkout",
   FOOTER: "Footer",
 }
 
@@ -39,6 +41,7 @@ export const SECTION_CATEGORY_ORDER: SectionCategory[] = [
   "SOCIAL_PROOF",
   "FAQ",
   "CTA",
+  "CHECKOUT",
   "FOOTER",
 ]
 

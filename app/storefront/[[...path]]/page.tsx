@@ -1,16 +1,12 @@
 import type { Metadata } from "next"
-import { headers } from "next/headers"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
 import {
   StorefrontDataProvider,
   StorefrontThemeProvider,
 } from "@/components/storefront/context"
 import { StorefrontDocument } from "@/components/storefront/section-renderer"
-import {
-  STOREFRONT_HOST_HEADER,
-  normalizeHost,
-} from "@/lib/storefront/host"
+import { currentStorefrontHost } from "@/lib/storefront/current-host"
 import { resolveStorefront } from "@/lib/storefront/resolve"
 import { productImageUrl } from "@/lib/stores/images"
 
@@ -22,19 +18,6 @@ import { productImageUrl } from "@/lib/stores/images"
  * exists here: `resolveStorefront` cannot return a draft.
  */
 
-async function currentHost(): Promise<string> {
-  const requestHeaders = await headers()
-
-  // Set by proxy.ts, which also clears any client-supplied value on the app's
-  // own hosts. Falling back to `host` keeps the route working when it is
-  // reached directly rather than through the rewrite.
-  return normalizeHost(
-    requestHeaders.get(STOREFRONT_HOST_HEADER) ??
-      requestHeaders.get("host") ??
-      ""
-  )
-}
-
 /** Absolute origin for this host, with the scheme it is actually served on. */
 function originFor(host: string): string {
   const isLocal =
@@ -44,7 +27,7 @@ function originFor(host: string): string {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const host = await currentHost()
+  const host = await currentStorefrontHost()
   const resolved = await resolveStorefront(host)
 
   if (!resolved) {
@@ -85,7 +68,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const Page = async ({ params }: { params: Promise<{ path?: string[] }> }) => {
   const { path } = await params
-  const resolved = await resolveStorefront(await currentHost())
+  const resolved = await resolveStorefront(await currentStorefrontHost())
 
   if (!resolved) {
     // Also the case for a store that exists but has never been published, which
@@ -94,9 +77,19 @@ const Page = async ({ params }: { params: Promise<{ path?: string[] }> }) => {
     notFound()
   }
 
-  // Deep links arrive in a later phase (checkout, order status). Until those
-  // routes exist, a path under a storefront host is a 404 rather than silently
-  // rendering the landing page at every address.
+  // The order form is a section on this page rather than a route of its own, and
+  // the section defaults used to point at `/checkout` - a path that was never a
+  // page. Those links are stored on pages that are already published, so the
+  // path is answered with a redirect to the form's anchor.
+  //
+  // Serving the page at this address instead would drop the shopper at the top
+  // of a long landing page with no sign of the thing they clicked for, which
+  // reads as a broken button. Any other path under a storefront host is still a
+  // 404 rather than the landing page repeated at every address.
+  if (path?.length === 1 && path[0] === "checkout") {
+    redirect("/#checkout")
+  }
+
   if (path && path.length > 0) {
     notFound()
   }

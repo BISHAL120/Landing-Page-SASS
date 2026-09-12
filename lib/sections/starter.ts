@@ -50,6 +50,9 @@ export function createStarterDocument(): PageDocument {
     instance("features", "grid", 1, "starter-features"),
     instance("testimonials", "grid", 1, "starter-testimonials"),
     instance("faq", "accordion", 1, "starter-faq"),
+    // Before the call to action rather than after it: a page that ends with
+    // "buy now" and no way to buy is the one mistake a template must not make.
+    instance("checkout", "form", 1, "starter-checkout"),
     instance("call-to-action", "banner", 1, "starter-cta"),
     instance("footer", "simple", 1, "starter-footer"),
   ].filter((entry): entry is SectionInstance => entry !== null)

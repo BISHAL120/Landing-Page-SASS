@@ -49,7 +49,7 @@ export function urlField(
   label: string,
   options: { help?: string; placeholder?: string } = {}
 ): FieldDescriptor {
-  return { name, label, kind: "url", placeholder: "/checkout", ...options }
+  return { name, label, kind: "url", placeholder: "#checkout", ...options }
 }
 
 export function switchField(

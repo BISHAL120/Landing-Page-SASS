@@ -22,12 +22,32 @@ function isMetadataPath(pathname: string): boolean {
   )
 }
 
+/**
+ * API routes are reached on the merchant's own hostname and must not be
+ * rewritten onto the storefront page route.
+ *
+ * The checkout posts to a relative `/api/v1/public/orders` so it stays
+ * same-origin and needs no CORS. Rewriting that to `/storefront/api/...` sent it
+ * to the storefront route, which answers with a 404 for any path but its root.
+ *
+ * The routes themselves are host-agnostic: they read the request's Host header
+ * to work out which storefront they are serving, which is the same value they
+ * would have seen after a rewrite.
+ */
+function isApiPath(pathname: string): boolean {
+  return pathname === "/api" || pathname.startsWith("/api/")
+}
+
 // Next.js 16 renamed the `middleware` file convention to `proxy`.
 // Note: `export const runtime` is not permitted here and will throw.
 export async function proxy(request: NextRequest) {
   const host = normalizeHost(request.headers.get("host") ?? "")
 
-  if (isStorefrontHost(host) && !isMetadataPath(request.nextUrl.pathname)) {
+  if (
+    isStorefrontHost(host) &&
+    !isMetadataPath(request.nextUrl.pathname) &&
+    !isApiPath(request.nextUrl.pathname)
+  ) {
     // A merchant's storefront owns its whole hostname, so every path is
     // rewritten onto the storefront route while the visitor keeps seeing the
     // subdomain or custom domain in their address bar.

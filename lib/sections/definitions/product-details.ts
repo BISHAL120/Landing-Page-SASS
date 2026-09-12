@@ -68,7 +68,7 @@ export const productDetails: SectionDefinition<ProductDetailsProps> = {
     showAvailability: true,
     showDescription: true,
     ctaLabel: "Buy now",
-    ctaHref: "/checkout",
+    ctaHref: "#checkout",
     background: "muted",
     spacing: "normal",
   },

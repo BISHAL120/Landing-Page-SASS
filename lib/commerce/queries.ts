@@ -33,6 +33,13 @@ export type CommerceSummary = {
   ordersTotal: number
   ordersAwaitingPayment: number
   ordersPaid: number
+  /**
+   * Orders past the plan's monthly limit. Counted, never described.
+   *
+   * Non-zero is the whole upgrade prompt: it is the only trace a merchant has
+   * that a sale happened beyond the line they can see.
+   */
+  ordersWithheld: number
   customersTotal: number
   /** Paid revenue by currency: `{ USD: 12500 }` is $125.00. */
   revenueByCurrency: Record<string, number>
@@ -42,6 +49,7 @@ const EMPTY: CommerceSummary = {
   ordersTotal: 0,
   ordersAwaitingPayment: 0,
   ordersPaid: 0,
+  ordersWithheld: 0,
   customersTotal: 0,
   revenueByCurrency: {},
 }
@@ -68,6 +76,7 @@ export async function getCommerceSummary(
     ordersTotal: row.orders_total ?? 0,
     ordersAwaitingPayment: row.orders_awaiting_payment ?? 0,
     ordersPaid: row.orders_paid ?? 0,
+    ordersWithheld: row.orders_withheld ?? 0,
     customersTotal: row.customers_total ?? 0,
     revenueByCurrency: (row.revenue_by_currency ?? {}) as Record<string, number>,
   }
@@ -373,4 +382,23 @@ export async function getCustomerDetail(
       }
     }),
   }
+}
+
+/**
+ * Whether an order exists but is withheld from this workspace.
+ *
+ * `getOrderDetail` returns nothing for a withheld order, because RLS hides it -
+ * which is indistinguishable from an order that was never there. The detail page
+ * calls this to tell the two apart and show an upgrade prompt rather than a 404.
+ */
+export async function isOrderWithheld(orderId: string): Promise<boolean> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc("is_order_withheld", {
+    target_order_id: orderId,
+  })
+
+  // A failure reads as "not withheld", so a database blip shows a 404 rather
+  // than claiming the merchant is over their limit.
+  return !error && data === true
 }

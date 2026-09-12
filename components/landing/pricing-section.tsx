@@ -10,67 +10,45 @@ import {
   GiftCardIcon,
 } from "@hugeicons/core-free-icons"
 
+import { formatPrice } from "@/lib/stores/schema"
 import { cn } from "@/lib/utils"
 
 type BillingPeriod = "monthly" | "yearly"
 
-interface Plan {
-  name: string
-  monthly: number
-  yearly: number
-  description: string
-  features: string[]
-  icon: typeof GiftCardIcon
-  cta: string
-  highlighted?: boolean
+/**
+ * Plans come from the database.
+ *
+ * This component used to carry its own copy of them, which had drifted: it
+ * advertised $79 for Premium while the database said $99, and claimed basic
+ * analytics on Free, which the entitlement matrix has always denied. Prices and
+ * inclusions are now whatever the operator panel says, and only the marketing
+ * furniture - the taglines, the "most popular" flag - stays here.
+ */
+/** Presentation, keyed by the plan's own key so a rename does not lose it. */
+const PLAN_ICONS: Record<string, typeof GiftCardIcon> = {
+  FREE: GiftCardIcon,
+  STANDARD: ChartLineIcon,
+  PREMIUM: CrownIcon,
 }
 
-const PLANS: Plan[] = [
-  {
-    name: "Free",
-    monthly: 0,
-    yearly: 0,
-    description: "Perfect for trying out your idea.",
-    features: [
-      "Launch your store",
-      "Up to 10 orders / month",
-      "Basic analytics",
-      "Bikry branding",
-    ],
-    icon: GiftCardIcon,
-    cta: "Get Started Free",
-  },
-  {
-    name: "Standard",
-    monthly: 29,
-    yearly: 23,
-    description: "Everything you need to grow.",
-    features: [
-      "Custom domain",
-      "Unlimited orders",
-      "Advanced analytics",
-      "Remove Bikry branding",
-      "Email support",
-    ],
-    icon: ChartLineIcon,
-    cta: "Start Free Trial",
-    highlighted: true,
-  },
-  {
-    name: "Premium",
-    monthly: 79,
-    yearly: 63,
-    description: "Scale your store with advanced tools.",
-    features: [
-      "Everything in Standard",
-      "Priority support",
-      "Cart recovery",
-      "Advanced automations",
-    ],
-    icon: CrownIcon,
-    cta: "Choose Premium",
-  },
-]
+const PLAN_CTAS: Record<string, string> = {
+  FREE: "Get Started Free",
+  STANDARD: "Start Free Trial",
+  PREMIUM: "Choose Premium",
+}
+
+/** The plan shown in the middle on a wide screen. */
+const HIGHLIGHTED_PLAN = "STANDARD"
+
+export interface Plan {
+  key: string
+  name: string
+  description: string
+  /** Minor units. */
+  monthlyMinor: number
+  yearlyMinor: number | null
+  highlights: string[]
+}
 
 function BackgroundGlow() {
   return (
@@ -153,8 +131,15 @@ function BillingToggle({
 }
 
 function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
-  const price = period === "monthly" ? plan.monthly : plan.yearly
-  const { icon: Icon, highlighted } = plan
+  // A plan with no yearly price is shown monthly whatever the toggle says,
+  // rather than displaying a yearly figure nobody set.
+  const amountMinor =
+    period === "yearly" && plan.yearlyMinor !== null
+      ? plan.yearlyMinor
+      : plan.monthlyMinor
+
+  const Icon = PLAN_ICONS[plan.key] ?? GiftCardIcon
+  const highlighted = plan.key === HIGHLIGHTED_PLAN
 
   return (
     <div
@@ -182,15 +167,17 @@ function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
         {/* Price */}
         <div className="mt-5 flex items-baseline gap-1.5">
           <span className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
-            ${price}
+            {formatPrice(amountMinor, "USD").replace(/\.00$/, "")}
           </span>
-          <span className="text-sm text-white/50">/ month</span>
+          <span className="text-sm text-white/50">
+            {period === "yearly" && plan.yearlyMinor !== null ? "/ year" : "/ month"}
+          </span>
         </div>
         <p className="mt-1 text-sm text-white/60">{plan.description}</p>
 
         {/* Features */}
         <ul className="mt-6 space-y-3">
-          {plan.features.map((feature) => (
+          {plan.highlights.map((feature) => (
             <li key={feature} className="flex items-start gap-2.5 text-sm text-white/80">
               <HugeiconsIcon
                 icon={CheckmarkCircle01Icon}
@@ -213,15 +200,29 @@ function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
               : "bg-white/5 text-white hover:bg-white/10",
           )}
         >
-          {plan.cta}
+          {PLAN_CTAS[plan.key] ?? "Choose plan"}
         </Link>
       </div>
     </div>
   )
 }
 
-export function PricingSection() {
+export function PricingSection({ plans }: { plans: Plan[] }) {
   const [period, setPeriod] = React.useState<BillingPeriod>("monthly")
+
+  // Ordered for the layout rather than the database: the recommended plan sits
+  // in the middle on a wide screen. Whatever order the catalogue has, the
+  // highlighted plan goes second and the rest keep their sort order around it.
+  const ordered = [
+    ...plans.filter((plan) => plan.key !== HIGHLIGHTED_PLAN),
+    ...plans.filter((plan) => plan.key === HIGHLIGHTED_PLAN),
+  ]
+
+  const hasYearly = plans.some((plan) => plan.yearlyMinor !== null)
+
+  if (plans.length === 0) {
+    return null
+  }
 
   return (
     <section
@@ -246,19 +247,30 @@ export function PricingSection() {
           <p className="mt-4 text-base text-pretty text-white/60 sm:text-lg">
             Start free. Upgrade when your store grows.
           </p>
-          <div className="mt-7">
-            <BillingToggle period={period} onChange={setPeriod} />
-          </div>
+          {/* Only offered when a yearly price actually exists. A toggle that
+              switches between two figures where one was invented is worse than
+              no toggle. */}
+          {hasYearly && (
+            <div className="mt-7">
+              <BillingToggle period={period} onChange={setPeriod} />
+            </div>
+          )}
         </div>
 
-        {/* Cards */}
+        {/* Cards. The highlighted plan comes first on a narrow screen and sits
+            in the middle on a wide one. */}
         <div className="mt-12 grid grid-cols-1 gap-4 sm:mt-14 lg:grid-cols-3 lg:gap-5">
-          {/* Standard: first on mobile/tablet (one card at a time), center on desktop */}
-          <div className="order-first lg:order-none">
-            <PricingCard key={PLANS[1].name} plan={PLANS[1]} period={period} />
-          </div>
-          <PricingCard key={PLANS[0].name} plan={PLANS[0]} period={period} />
-          <PricingCard key={PLANS[2].name} plan={PLANS[2]} period={period} />
+          {ordered.map((plan, index) => (
+            <div
+              key={plan.key}
+              className={cn(
+                plan.key === HIGHLIGHTED_PLAN && "order-first lg:order-none",
+                plan.key === HIGHLIGHTED_PLAN && index === ordered.length - 1 && "lg:col-start-2"
+              )}
+            >
+              <PricingCard plan={plan} period={period} />
+            </div>
+          ))}
         </div>
 
         {/* Footnote */}

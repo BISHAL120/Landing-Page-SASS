@@ -1529,48 +1529,164 @@ async function main() {
       { before: beforeLimit, after: afterLimitOrder }
     )
 
-    const { data: counter } = await admin
-      .from("usage_counters")
-      .select("id, hard_limit")
+    // The limit is lowered on the **plan**, not on the counter. The counter's
+    // `hard_limit` governs reservation, which now allows overage for orders; what
+    // decides whether a merchant can *see* an order is the plan's entitlement.
+    const { data: limitPlan } = await admin
+      .from("subscriptions")
+      .select("plan_version_id")
       .eq("workspace_id", limited)
-      .eq("resource_key", "orders.monthly")
-      .gte("period_end", new Date().toISOString())
       .single()
 
+    // Kept so it can be put back. This is the FREE plan - the plan every other
+    // fixture in the project is created on - and a suite that leaves its order
+    // limit at 1 breaks the next thing that runs, in a way that looks like a bug
+    // in whatever ran second.
+    const { data: originalLimitRow } = await admin
+      .from("plan_entitlements")
+      .select("value")
+      .eq("plan_version_id", limitPlan?.plan_version_id ?? "")
+      .eq("feature_key", "orders.monthly")
+      .single()
+
+    const originalLimit = originalLimitRow?.value ?? 50
+
     await admin
-      .from("usage_counters")
-      .update({ hard_limit: 1 })
-      .eq("id", counter?.id ?? "")
+      .from("plan_entitlements")
+      .update({ value: 1 })
+      .eq("plan_version_id", limitPlan?.plan_version_id ?? "")
+      .eq("feature_key", "orders.monthly")
 
-    const { error: overLimitError } = await createOrder(limitedFixture, {
-      idempotencyKey: `order-${RUN_ID}-limit-b`,
-      storeId: limitStore?.id,
-    })
-
-    check(
-      "an order past the monthly limit is refused",
-      overLimitError?.code === "P0003",
-      overLimitError?.code
+    const { data: overLimitOrder, error: overLimitError } = await createOrder(
+      limitedFixture,
+      {
+        idempotencyKey: `order-${RUN_ID}-limit-b`,
+        storeId: limitStore?.id,
+      }
     )
 
-    const { data: ordersAfterLimit } = await admin
+    check(
+      "an order past the monthly limit is still accepted",
+      !overLimitError && Boolean(overLimitOrder),
+      { code: overLimitError?.code, message: overLimitError?.message }
+    )
+
+    // Relative rather than an absolute ordinal: earlier cases in this file put
+    // orders on the same store, and a test that hardcodes "the second one" breaks
+    // the next time somebody adds a case above it.
+    check(
+      "the order records where it sits in the period",
+      typeof overLimitOrder?.order_sequence === "number" &&
+        overLimitOrder.order_sequence > 1 &&
+        typeof overLimitOrder?.period_start === "string",
+      {
+        sequence: overLimitOrder?.order_sequence,
+        period: overLimitOrder?.period_start,
+      }
+    )
+
+    // The merchant is the one the limit applies to, so the read is what matters:
+    // the row exists and they cannot see it.
+    // Read across the whole workspace rather than one store: orders in this
+    // fixture span two stores and the sequence is per workspace, so a per-store
+    // assumption about which order is which is a trap.
+    const { data: memberSees, error: memberSeesError } = await limitedFixture.client
+      .from("orders")
+      .select("id, order_sequence")
+      .eq("workspace_id", limited)
+
+    const visibleCount = memberSees?.length ?? 0
+
+    check(
+      "a withheld order is invisible to the merchant",
+      !memberSeesError &&
+        !(memberSees ?? []).some((row) => row.id === overLimitOrder?.id) &&
+        (memberSees ?? []).every((row) => (row.order_sequence ?? 0) <= 1),
+      {
+        error: memberSeesError?.message,
+        rows: memberSees,
+        withheldId: overLimitOrder?.id,
+      }
+    )
+
+    const { data: withheldFlag } = await limitedFixture.client.rpc(
+      "is_order_withheld",
+      { target_order_id: overLimitOrder?.id }
+    )
+
+    check(
+      "the order can be identified as withheld rather than missing",
+      withheldFlag === true,
+      withheldFlag
+    )
+
+    const { data: limitedSummary } = await limitedFixture.client.rpc(
+      "workspace_commerce_summary",
+      { target_workspace_id: limited }
+    )
+
+    check(
+      "the merchant is told there is something to upgrade for",
+      (limitedSummary?.[0]?.orders_withheld ?? 0) >= 1 &&
+        limitedSummary?.[0]?.orders_total ===
+          visibleCount + (limitedSummary?.[0]?.orders_withheld ?? 0),
+      { summary: limitedSummary?.[0], visibleCount }
+    )
+
+    const afterLimitAccept = await usage(limitedFixture, "orders.monthly")
+
+    check(
+      "the withheld order still consumed a slot, over the limit",
+      afterLimitAccept?.reserved === (afterLimitOrder?.reserved ?? 0) + 1,
+      { before: afterLimitOrder, after: afterLimitAccept }
+    )
+
+    // The point of comparing at read time: paying reveals what was already
+    // placed, rather than starting from the next period.
+    await admin
+      .from("plan_entitlements")
+      .update({ value: 5 })
+      .eq("plan_version_id", limitPlan?.plan_version_id ?? "")
+      .eq("feature_key", "orders.monthly")
+
+    const { data: afterUpgrade } = await limitedFixture.client
       .from("orders")
       .select("id")
-      .eq("store_id", limitStore?.id ?? "")
+      .eq("workspace_id", limited)
 
-    check(
-      "the refused order was not created",
-      ordersAfterLimit?.length === 1,
-      ordersAfterLimit?.length
+    const { data: upgradedSummary } = await limitedFixture.client.rpc(
+      "workspace_commerce_summary",
+      { target_workspace_id: limited }
     )
 
-    const afterLimitRefusal = await usage(limitedFixture, "orders.monthly")
+    check(
+      "raising the plan's limit reveals the order immediately",
+      (afterUpgrade ?? []).some((row) => row.id === overLimitOrder?.id) &&
+        upgradedSummary?.[0]?.orders_withheld === 0 &&
+        (afterUpgrade?.length ?? 0) > visibleCount,
+      {
+        visible: afterUpgrade?.length,
+        withheldNow: upgradedSummary?.[0]?.orders_withheld,
+      }
+    )
+
+    await admin
+      .from("plan_entitlements")
+      .update({ value: originalLimit })
+      .eq("plan_version_id", limitPlan?.plan_version_id ?? "")
+      .eq("feature_key", "orders.monthly")
+
+    const { data: restoredLimit } = await admin
+      .from("plan_entitlements")
+      .select("value")
+      .eq("plan_version_id", limitPlan?.plan_version_id ?? "")
+      .eq("feature_key", "orders.monthly")
+      .single()
 
     check(
-      "the refused order did not consume a slot",
-      afterLimitRefusal?.used === afterLimitOrder?.used &&
-        afterLimitRefusal?.reserved === afterLimitOrder?.reserved,
-      { before: afterLimitOrder, after: afterLimitRefusal }
+      "the plan's limit is put back for whatever runs next",
+      restoredLimit?.value === originalLimit,
+      { restored: restoredLimit?.value, original: originalLimit }
     )
   // -----------------------------------------------------------------------
   // Abandoned orders give their slot back

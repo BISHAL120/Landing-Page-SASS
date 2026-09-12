@@ -11,7 +11,7 @@ import {
   PAYMENT_ATTEMPT_LABELS,
 } from "@/components/commerce/order-status-badge"
 import { Button } from "@/components/ui/button"
-import { getOrderDetail } from "@/lib/commerce/queries"
+import { getOrderDetail, isOrderWithheld } from "@/lib/commerce/queries"
 import { formatDateTime } from "@/lib/format"
 import { hasPermission } from "@/lib/permissions"
 import { formatPrice } from "@/lib/stores/schema"
@@ -58,6 +58,12 @@ const Page = async ({
   const detail = await getOrderDetail(workspace.id, orderId)
 
   if (!detail) {
+    // RLS hides a withheld order, so "nothing came back" covers two very
+    // different things. Asking which one it is turns a 404 into an explanation.
+    if (await isOrderWithheld(orderId)) {
+      return <WithheldOrder workspaceSlug={workspaceSlug} />
+    }
+
     notFound()
   }
 
@@ -323,3 +329,42 @@ const Page = async ({
 }
 
 export default Page
+
+/**
+ * What a merchant sees for an order past their plan's limit.
+ *
+ * Deliberately says an order exists and nothing about it: not the customer, not
+ * the amount, not the status. The count is the upgrade prompt, and this page is
+ * what a merchant reaches by following one of those orders from a link.
+ */
+function WithheldOrder({ workspaceSlug }: { workspaceSlug: string }) {
+  return (
+    <div className="flex flex-col gap-6">
+      <Link
+        href={`/dashboard/${workspaceSlug}/orders`}
+        className="text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+      >
+        &larr; Back to orders
+      </Link>
+
+      <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.06] p-6">
+        <h1 className="font-heading text-xl font-semibold tracking-tight text-white">
+          This order is past your plan&rsquo;s limit
+        </h1>
+        <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/60">
+          The order was placed and the shopper has been taken care of &mdash; you
+          can see that it happened, but its details are held until your plan
+          covers it. Moving to a higher plan reveals it immediately, including
+          orders already placed this month.
+        </p>
+
+        <Link
+          href={`/dashboard/${workspaceSlug}/billing`}
+          className="mt-4 inline-flex h-10 items-center rounded-lg bg-[#FF5C00] px-5 text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A]"
+        >
+          See plans
+        </Link>
+      </div>
+    </div>
+  )
+}

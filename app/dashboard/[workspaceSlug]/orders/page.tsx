@@ -6,7 +6,12 @@ import {
   OrderStatusBadge,
 } from "@/components/commerce/order-status-badge"
 import { Button } from "@/components/ui/button"
-import { listOrders, LIST_PAGE_SIZE, type OrderStatus } from "@/lib/commerce/queries"
+import {
+  getCommerceSummary,
+  listOrders,
+  LIST_PAGE_SIZE,
+  type OrderStatus,
+} from "@/lib/commerce/queries"
 import { formatDate, formatNumber } from "@/lib/format"
 import { formatPrice } from "@/lib/stores/schema"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
@@ -41,10 +46,10 @@ const Page = async ({
   // negative range and rejected.
   const pageOffset = Math.max(0, Number(offset) || 0)
 
-  const { orders, total } = await listOrders(workspace.id, {
-    status: activeStatus,
-    offset: pageOffset,
-  })
+  const [{ orders, total }, commerce] = await Promise.all([
+    listOrders(workspace.id, { status: activeStatus, offset: pageOffset }),
+    getCommerceSummary(workspace.id),
+  ])
 
   const base = `/dashboard/${workspaceSlug}/orders`
   const href = (next: { status?: string; offset?: number }) => {
@@ -83,6 +88,26 @@ const Page = async ({
           </p>
         </div>
       </div>
+
+      {commerce.ordersWithheld > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] px-4 py-3">
+          <p className="text-sm text-white/75">
+            <span className="font-medium text-amber-300">
+              {formatNumber(commerce.ordersWithheld)}{" "}
+              {commerce.ordersWithheld === 1 ? "order is" : "orders are"} past your
+              plan&rsquo;s limit.
+            </span>{" "}
+            The sales went through &mdash; their details are held until you upgrade.
+          </p>
+
+          <Link
+            href={`/dashboard/${workspaceSlug}/billing`}
+            className="shrink-0 text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+          >
+            See plans
+          </Link>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         {ORDER_FILTERS.map((filter) => {

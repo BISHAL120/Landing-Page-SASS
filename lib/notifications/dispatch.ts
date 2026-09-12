@@ -69,6 +69,21 @@ function messageFor(event: OutboxEvent): Message | null {
 
   switch (event.topic) {
     case "order.paid":
+      // A withheld order's amount is the detail the plan limit holds back, so
+      // the email announces the sale without it. Telling a merchant "$25" and
+      // then refusing to say what it was for would be worse than either.
+      if (event.payload.withheld === true) {
+        return {
+          subject: "A new order came in — past your plan's limit",
+          body:
+            `A shopper completed an order on ${store}, and it is past the monthly ` +
+            `limit of your current plan.\n\n` +
+            `The sale went through and the shopper has been taken care of. Its ` +
+            `details are held until you move to a higher plan — which reveals it ` +
+            `immediately, along with anything else already placed this month.`,
+        }
+      }
+
       return {
         subject: `New order — ${formatAmount(event.payload.amountMinor, event.payload.currency)}`,
         body:
@@ -186,6 +201,16 @@ export async function drainOutbox(limit = 20): Promise<DrainResult> {
   let skipped = 0
 
   for (const event of events) {
+    // Resolved before the copy is chosen rather than inside it, because a
+    // withheld order changes what the message may say.
+    if (event.topic === "order.paid" && typeof event.payload.orderId === "string") {
+      const { data: withheld } = await supabase.rpc("is_order_withheld", {
+        target_order_id: event.payload.orderId,
+      })
+
+      event.payload = { ...event.payload, withheld: withheld === true }
+    }
+
     const message = messageFor(event)
 
     if (!message) {

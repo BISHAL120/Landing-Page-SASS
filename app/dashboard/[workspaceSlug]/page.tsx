@@ -433,6 +433,27 @@ const Page = async ({
           </StatCard>
         </div>
 
+        {commerce.ordersWithheld > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] px-4 py-3">
+            <p className="text-sm text-white/75">
+              <span className="font-medium text-amber-300">
+                {formatNumber(commerce.ordersWithheld)}{" "}
+                {commerce.ordersWithheld === 1 ? "order is" : "orders are"} past your
+                plan&rsquo;s limit.
+              </span>{" "}
+              The sales went through and the shoppers were served &mdash; their
+              details are held until you upgrade.
+            </p>
+
+            <Link
+              href={`/dashboard/${workspaceSlug}/billing`}
+              className="shrink-0 text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+            >
+              See plans
+            </Link>
+          </div>
+        )}
+
         {commerce.ordersTotal === 0 && (
           <p className="text-xs text-white/40">
             Orders and customers appear here as shoppers check out. Publishing a

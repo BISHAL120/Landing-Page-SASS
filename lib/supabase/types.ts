@@ -514,7 +514,9 @@ export type Database = {
           failed_at: string | null
           id: string
           idempotency_key: string
+          order_sequence: number | null
           paid_at: string | null
+          period_start: string | null
           public_id: string
           status: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -537,7 +539,9 @@ export type Database = {
           failed_at?: string | null
           id?: string
           idempotency_key: string
+          order_sequence?: number | null
           paid_at?: string | null
+          period_start?: string | null
           public_id?: string
           status?: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -560,7 +564,9 @@ export type Database = {
           failed_at?: string | null
           id?: string
           idempotency_key?: string
+          order_sequence?: number | null
           paid_at?: string | null
+          period_start?: string | null
           public_id?: string
           status?: Database["public"]["Enums"]["order_status"]
           store_id?: string
@@ -1091,6 +1097,89 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      platform_admins: {
+        Row: {
+          created_at: string
+          email: string
+          granted_by: string | null
+          note: string | null
+          revoked_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          granted_by?: string | null
+          note?: string | null
+          revoked_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          granted_by?: string | null
+          note?: string | null
+          revoked_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_admins_granted_by_fkey"
+            columns: ["granted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_admins_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_audit_log: {
+        Row: {
+          action: string
+          actor_email: string | null
+          actor_id: string | null
+          created_at: string
+          details: Json
+          id: string
+          target_id: string | null
+          target_type: string | null
+        }
+        Insert: {
+          action: string
+          actor_email?: string | null
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          target_id?: string | null
+          target_type?: string | null
+        }
+        Update: {
+          action?: string
+          actor_email?: string | null
+          actor_id?: string | null
+          created_at?: string
+          details?: Json
+          id?: string
+          target_id?: string | null
+          target_type?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_audit_log_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       product_addons: {
         Row: {
@@ -2070,6 +2159,29 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: string
       }
+      admin_save_feature: {
+        Args: {
+          p_description: string
+          p_is_metered?: boolean
+          p_key: string
+          p_name: string
+          p_unit?: string
+          p_value_type: string
+        }
+        Returns: string
+      }
+      admin_save_plan: {
+        Args: {
+          p_apply_to_subscribers?: boolean
+          p_description: string
+          p_entitlements: Json
+          p_name: string
+          p_plan_id: string
+          p_prices: Json
+          p_sort_order: number
+        }
+        Returns: string
+      }
       apply_payment_result: {
         Args: {
           payment_provider_key: string
@@ -2129,6 +2241,7 @@ export type Database = {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }
         Returns: boolean
       }
+      count_withheld_orders: { Args: never; Returns: number }
       create_order: {
         Args: {
           customer_data: Json
@@ -2150,7 +2263,9 @@ export type Database = {
           failed_at: string | null
           id: string
           idempotency_key: string
+          order_sequence: number | null
           paid_at: string | null
+          period_start: string | null
           public_id: string
           status: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -2312,6 +2427,8 @@ export type Database = {
         Args: { target_plan_key?: string; target_workspace_id: string }
         Returns: string
       }
+      is_order_withheld: { Args: { target_order_id: string }; Returns: boolean }
+      is_platform_admin: { Args: never; Returns: boolean }
       is_workspace_member: {
         Args: {
           min_role?: Database["public"]["Enums"]["workspace_role"]
@@ -2362,6 +2479,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      merchant_order_limit: {
+        Args: { target_workspace_id: string }
+        Returns: number
       }
       order_refund_context: {
         Args: { target_order_id: string }
@@ -2440,6 +2561,7 @@ export type Database = {
         Args: {
           amount: number
           idempotency_key: string
+          p_allow_overage?: boolean
           target_resource_key: string
           target_workspace_id: string
         }
@@ -2529,7 +2651,9 @@ export type Database = {
           failed_at: string | null
           id: string
           idempotency_key: string
+          order_sequence: number | null
           paid_at: string | null
+          period_start: string | null
           public_id: string
           status: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -2602,7 +2726,9 @@ export type Database = {
           failed_at: string | null
           id: string
           idempotency_key: string
+          order_sequence: number | null
           paid_at: string | null
+          period_start: string | null
           public_id: string
           status: Database["public"]["Enums"]["order_status"]
           store_id: string
@@ -2626,6 +2752,7 @@ export type Database = {
           orders_awaiting_payment: number
           orders_paid: number
           orders_total: number
+          orders_withheld: number
           revenue_by_currency: Json
         }[]
       }

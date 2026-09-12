@@ -10,8 +10,17 @@ import { TestimonialsSection } from "@/components/landing/testimonials-section"
 import { FaqSection } from "@/components/landing/faq-section"
 import { FinalCtaSection } from "@/components/landing/final-cta-section"
 import { FooterSection } from "@/components/landing/footer-section"
+import { listPublicPlans } from "@/lib/plans/public"
 
-export default function Page() {
+/**
+ * The plans are read here rather than inside the section, because the section is
+ * a client component - the billing toggle needs state - and prices come from the
+ * database. Fetching on the server keeps the anon Supabase key and the query out
+ * of the browser bundle entirely.
+ */
+export default async function Page() {
+  const plans = await listPublicPlans()
+
   return (
     <div className="min-h-svh bg-black">
       <SiteHeader />
@@ -22,7 +31,7 @@ export default function Page() {
         <DashboardSection />
         <AnalyticsSection />
         <StoreExamplesSection />
-        <PricingSection />
+        <PricingSection plans={plans} />
         <TestimonialsSection />
         <FaqSection />
         <FinalCtaSection />

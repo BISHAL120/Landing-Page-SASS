@@ -61,8 +61,25 @@ export function normalizeHost(host: string): string {
   return trimmed.split(":")[0] ?? ""
 }
 
+/**
+ * The platform's own deployment hostnames.
+ *
+ * A Worker served on `*.workers.dev` is this app, not a merchant's storefront,
+ * and it is not in `appHostnames()` because the subdomain is assigned per
+ * account and changes per preview deployment.
+ *
+ * Without this a fresh deploy answers every request as a storefront - including
+ * its own root - so the site 404s on the hostname the deploy just printed. It
+ * never showed locally because `localhost` is an app host.
+ */
+function isDeploymentHost(host: string): boolean {
+  return host === "workers.dev" || host.endsWith(".workers.dev")
+}
+
 export function isAppHost(host: string): boolean {
-  return appHostnames().includes(normalizeHost(host))
+  const normalized = normalizeHost(host)
+
+  return appHostnames().includes(normalized) || isDeploymentHost(normalized)
 }
 
 /** True when the request should be served by the storefront rather than the app. */

@@ -7,16 +7,16 @@ import {
 } from "@/components/marketing/page-shell"
 
 export const metadata: Metadata = {
-  title: "Terms of Service — LaunchLayer",
+  title: "Terms of Service — Bikry",
   description:
-    "The terms that govern your use of LaunchLayer, including plans, limits and acceptable use.",
+    "The terms that govern your use of Bikry, including plans, limits and acceptable use.",
 }
 
 const Page = () => {
   return (
     <PageShell
       title="Terms of Service"
-      intro="These terms govern your use of LaunchLayer. By creating an account you agree to them."
+      intro="These terms govern your use of Bikry. By creating an account you agree to them."
       updated="11 September 2026"
     >
       <DraftNotice />
@@ -70,7 +70,7 @@ const Page = () => {
       </ProseSection>
 
       <ProseSection title="4. Acceptable use">
-        <p>You agree not to use LaunchLayer to:</p>
+        <p>You agree not to use Bikry to:</p>
         <ul className="flex list-disc flex-col gap-2 pl-5">
           <li>sell products or services that are unlawful in your market;</li>
           <li>
@@ -101,7 +101,7 @@ const Page = () => {
 
       <ProseSection title="6. Our service">
         <p>
-          We work to keep LaunchLayer available, but we do not promise
+          We work to keep Bikry available, but we do not promise
           uninterrupted service. We may change or withdraw features, and we may
           perform maintenance that causes temporary downtime.
         </p>

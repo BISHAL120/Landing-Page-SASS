@@ -4,9 +4,9 @@ import Link from "next/link"
 import { PageShell, ProseSection } from "@/components/marketing/page-shell"
 
 export const metadata: Metadata = {
-  title: "Support — LaunchLayer",
+  title: "Support — Bikry",
   description:
-    "Get help with your LaunchLayer workspace, stores or billing.",
+    "Get help with your Bikry workspace, stores or billing.",
 }
 
 /**

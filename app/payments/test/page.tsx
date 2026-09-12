@@ -97,7 +97,7 @@ const Page = async ({
 
         <div className="mt-8 text-center text-xs text-white/30">
           <Link href="/" className="transition-colors hover:text-white/60">
-            LaunchLayer
+            Bikry
           </Link>
         </div>
       </div>

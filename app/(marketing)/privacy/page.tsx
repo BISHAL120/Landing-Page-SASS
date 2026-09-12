@@ -7,27 +7,27 @@ import {
 } from "@/components/marketing/page-shell"
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — LaunchLayer",
+  title: "Privacy Policy — Bikry",
   description:
-    "What LaunchLayer collects, why we collect it, and the choices you have.",
+    "What Bikry collects, why we collect it, and the choices you have.",
 }
 
 const Page = () => {
   return (
     <PageShell
       title="Privacy Policy"
-      intro="This policy explains what we collect when you use LaunchLayer, why we need it, and what control you have over it."
+      intro="This policy explains what we collect when you use Bikry, why we need it, and what control you have over it."
       updated="11 September 2026"
     >
       <DraftNotice />
 
       <ProseSection title="1. Who this covers">
         <p>
-          This policy covers the LaunchLayer platform — the dashboard where you
+          This policy covers the Bikry platform — the dashboard where you
           manage your workspace, and the storefronts we host on your behalf.
         </p>
         <p>
-          If you are a shopper buying from a store built on LaunchLayer, the
+          If you are a shopper buying from a store built on Bikry, the
           merchant running that store is the controller of your order data. They
           decide what to sell you and how to handle your information. We process
           it on their behalf and to operate the platform.

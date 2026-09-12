@@ -18,12 +18,12 @@ const FAQ_ITEMS = [
   {
     question: "Can I use my own domain?",
     answer:
-      "Yes. Premium stores can connect a verified custom domain while keeping their LaunchLayer subdomain.",
+      "Yes. Premium stores can connect a verified custom domain while keeping their Bikry subdomain.",
   },
   {
     question: "Do I need coding skills?",
     answer:
-      "No. LaunchLayer is fully no-code. You can build, publish, and manage a high-converting storefront entirely through drag-and-drop sections and simple settings.",
+      "No. Bikry is fully no-code. You can build, publish, and manage a high-converting storefront entirely through drag-and-drop sections and simple settings.",
   },
   {
     question: "Which payment methods are supported?",
@@ -38,7 +38,7 @@ const FAQ_ITEMS = [
   {
     question: "Is there a transaction fee?",
     answer:
-      "No. LaunchLayer has no hidden transaction fees. You keep 100% of your sales on every plan, including the free tier.",
+      "No. Bikry has no hidden transaction fees. You keep 100% of your sales on every plan, including the free tier.",
   },
 ]
 
@@ -91,7 +91,7 @@ function FaqHeader() {
         Everything You Need to Know
       </h2>
       <p className="mt-4 max-w-md text-base text-pretty text-white/60 sm:text-lg">
-        Quick answers to the most common questions about LaunchLayer.
+        Quick answers to the most common questions about Bikry.
       </p>
 
       {/* Contact Support — thin orange border + middle-origin glow */}

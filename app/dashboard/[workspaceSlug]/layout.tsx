@@ -96,7 +96,7 @@ const DashboardLayout = async ({
                 href="/"
                 className="font-heading text-sm font-semibold tracking-tight text-white/80 transition-colors hover:text-white"
               >
-                LaunchLayer
+                Bikry
               </Link>
             </div>
 

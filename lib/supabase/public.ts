@@ -23,7 +23,7 @@ export function createPublicClient() {
     supabaseConfig.publishableKey,
     {
       auth: { persistSession: false, autoRefreshToken: false },
-      global: { headers: { "X-Client-Info": "launchlayer-storefront" } },
+      global: { headers: { "X-Client-Info": "bikry-storefront" } },
     }
   )
 

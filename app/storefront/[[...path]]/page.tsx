@@ -47,7 +47,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const canonicalHost = resolved.canonicalHostname || host
 
   return {
-    // `absolute` so the root layout's "%s - LaunchLayer" template does not put
+    // `absolute` so the root layout's "%s - Bikry" template does not put
     // the platform's name on a merchant's own storefront.
     title: { absolute: title },
     description: description || undefined,

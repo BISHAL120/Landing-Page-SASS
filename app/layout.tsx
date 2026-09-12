@@ -31,17 +31,17 @@ function configuredSiteUrl(): URL | undefined {
 export const metadata: Metadata = {
   metadataBase: configuredSiteUrl(),
   title: {
-    default: "LaunchLayer - Build a Storefront That Sells",
-    template: "%s - LaunchLayer",
+    default: "Bikry - Build a Storefront That Sells",
+    template: "%s - Bikry",
   },
   description:
-    "LaunchLayer turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
+    "Bikry turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
   openGraph: {
     type: "website",
-    siteName: "LaunchLayer",
-    title: "LaunchLayer - Build a Storefront That Sells",
+    siteName: "Bikry",
+    title: "Bikry - Build a Storefront That Sells",
     description:
-      "LaunchLayer turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
+      "Bikry turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
   },
   twitter: { card: "summary_large_image" },
 }

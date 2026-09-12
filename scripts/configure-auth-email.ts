@@ -71,7 +71,7 @@ async function main() {
   const supabaseUrl = requireEnv("NEXT_PUBLIC_SUPABASE_URL")
   const apiKey = requireEnv("RESEND_API_KEY")
   const sender = requireEnv("EMAIL_SENDER")
-  const senderName = process.env.EMAIL_SENDER_NAME ?? "LaunchLayer"
+  const senderName = process.env.EMAIL_SENDER_NAME ?? "Bikry"
 
   const projectRef = supabaseUrl.match(
     /^https:\/\/([a-z0-9]+)\.supabase\.co/

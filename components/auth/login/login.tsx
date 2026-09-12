@@ -173,7 +173,7 @@ const Login = ({
         </form>
 
         <div className="mt-8 text-center text-sm">
-          <span className="text-white/50">New to LaunchLayer? </span>
+          <span className="text-white/50">New to Bikry? </span>
           <Link
             href={`/signup${
               redirectTo !== "/onboarding"

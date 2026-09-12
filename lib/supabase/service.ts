@@ -34,7 +34,7 @@ export function createServiceClient() {
 
   client ??= createSupabaseClient<Database>(supabaseConfig.url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { "X-Client-Info": "launchlayer-server" } },
+    global: { headers: { "X-Client-Info": "bikry-server" } },
   })
 
   return client

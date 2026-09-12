@@ -73,7 +73,7 @@ const SOCIAL_LINKS = [
 
 function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label="LaunchLayer home">
+    <Link href="/" className="flex items-center gap-2.5" aria-label="Bikry home">
       <span
         aria-hidden="true"
         className="size-8 rounded-lg bg-[#FF5C00] shadow-[0_0_20px_rgba(255,92,0,0.4)]"
@@ -132,7 +132,7 @@ export function FooterSection() {
 
         {/* Bottom bar */}
         <div className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 sm:flex-row">
-          <p className="text-xs text-white/40">&copy; 2026 LaunchLayer</p>
+          <p className="text-xs text-white/40">&copy; 2026 Bikry</p>
 
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-1 text-xs text-white/40">

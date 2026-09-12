@@ -177,7 +177,7 @@ function DashboardWindow() {
           {/* Top bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
             <div>
-              <p className="text-sm font-semibold text-white">Welcome back, LaunchLayer</p>
+              <p className="text-sm font-semibold text-white">Welcome back, Acme Goods</p>
               <p className="mt-0.5 text-xs text-white/50">
                 Here&apos;s what&apos;s happening with your store today.
               </p>

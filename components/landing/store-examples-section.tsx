@@ -119,7 +119,7 @@ export function StoreExamplesSection() {
       className="relative isolate bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
       <h2 id="store-examples-heading" className="sr-only">
-        Stores built with LaunchLayer
+        Stores built with Bikry
       </h2>
       <BackgroundArcs />
       <div
@@ -134,7 +134,7 @@ export function StoreExamplesSection() {
             Real Stores. Real Results.
           </p>
           <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
-            Stores Built with LaunchLayer
+            Stores Built with Bikry
           </h2>
           <p className="mt-4 text-base text-pretty text-white/60 sm:text-lg">
             See how merchants turn one product into a focused storefront.

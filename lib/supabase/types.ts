@@ -2097,6 +2097,29 @@ export type Database = {
         Args: { target_feature_key: string; target_workspace_id: string }
         Returns: boolean
       }
+      claim_outbox_events: {
+        Args: { p_lease?: string; p_limit?: number }
+        Returns: {
+          attempts: number
+          available_at: string
+          created_at: string
+          delivered_at: string | null
+          id: string
+          idempotency_key: string
+          last_error: string | null
+          payload: Json
+          status: Database["public"]["Enums"]["outbox_event_status"]
+          store_id: string | null
+          topic: string
+          workspace_id: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "tenant_outbox_events"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       clear_auth_attempts: { Args: { p_key: string }; Returns: undefined }
       commit_usage: {
         Args: { reservation_id: string; resource_id?: string }
@@ -2351,6 +2374,7 @@ export type Database = {
           provider_transaction_id: string
         }[]
       }
+      outbox_max_attempts: { Args: never; Returns: number }
       publish_page: {
         Args: {
           expected_revision: number
@@ -2522,6 +2546,29 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      settle_outbox_event: {
+        Args: { p_delivered: boolean; p_error?: string; p_event_id: string }
+        Returns: {
+          attempts: number
+          available_at: string
+          created_at: string
+          delivered_at: string | null
+          id: string
+          idempotency_key: string
+          last_error: string | null
+          payload: Json
+          status: Database["public"]["Enums"]["outbox_event_status"]
+          store_id: string | null
+          topic: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "tenant_outbox_events"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       storage_workspace_id: { Args: { object_name: string }; Returns: string }
       store_subdomain_available: {
         Args: { candidate_subdomain: string }
@@ -2580,6 +2627,13 @@ export type Database = {
           orders_paid: number
           orders_total: number
           revenue_by_currency: Json
+        }[]
+      }
+      workspace_notification_recipients: {
+        Args: { target_workspace_id: string }
+        Returns: {
+          email: string
+          full_name: string
         }[]
       }
       workspace_plan_is_paid: {

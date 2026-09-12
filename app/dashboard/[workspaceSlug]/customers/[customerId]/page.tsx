@@ -1,9 +1,11 @@
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
+import { CustomerNotes } from "@/components/commerce/customer-notes"
 import { OrderStatusBadge } from "@/components/commerce/order-status-badge"
 import { getCustomerDetail } from "@/lib/commerce/queries"
 import { formatDate, formatDateTime } from "@/lib/format"
+import { hasPermission } from "@/lib/permissions"
 import { formatPrice } from "@/lib/stores/schema"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 
@@ -21,10 +23,14 @@ const Page = async ({
 }) => {
   const { workspaceSlug, customerId } = await params
 
-  const { workspace } = await requireWorkspaceBySlug(
+  const { membership, workspace } = await requireWorkspaceBySlug(
     workspaceSlug,
     "customer.view"
   )
+
+  // The RLS policy on `customers` allows an ADMIN; the catalogue has no
+  // customer.manage, so this is the same threshold said out loud.
+  const canEditNotes = hasPermission(membership.role, "order.manage")
 
   const detail = await getCustomerDetail(workspace.id, customerId)
 
@@ -116,7 +122,13 @@ const Page = async ({
               Internal notes
             </h2>
             <div className="rounded-xl border border-white/10 bg-[#121212] px-4 py-3">
-              {customer.notes ? (
+              {canEditNotes ? (
+                <CustomerNotes
+                  workspaceId={workspace.id}
+                  customerId={customer.id}
+                  notes={customer.notes}
+                />
+              ) : customer.notes ? (
                 <p className="text-sm whitespace-pre-wrap text-white/70">
                   {customer.notes}
                 </p>

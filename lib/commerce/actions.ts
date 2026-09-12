@@ -222,3 +222,60 @@ export async function refundOrder(
 
   return { ok: true }
 }
+
+/**
+ * Saves the merchant's own notes against a customer.
+ *
+ * Written with the caller's own client, not the service role: the RLS policy on
+ * `customers` already restricts updates to an ADMIN of the workspace, and this is
+ * exactly the kind of write that should go through the policy rather than around
+ * it. The role check above is for the message, not for the boundary.
+ *
+ * The catalogue has no `customer.manage` - requirement 10.3 defines customers as
+ * read-only for staff - so the threshold is named for what it is: not STAFF.
+ */
+export async function updateCustomerNotes(
+  workspaceId: string,
+  customerId: string,
+  notes: string
+): Promise<CommerceActionResult> {
+  const user = await requireUser()
+  const membership = await getMembership(workspaceId, user.id)
+
+  if (!membership) {
+    return { ok: false, error: "You do not have access to this workspace." }
+  }
+
+  if (membership.role === "STAFF") {
+    return { ok: false, error: "Your role can see customers but not edit them." }
+  }
+
+  const trimmed = notes.trim()
+
+  if (trimmed.length > 4000) {
+    return { ok: false, error: "Those notes are too long." }
+  }
+
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from("customers")
+    .update({ notes: trimmed === "" ? null : trimmed })
+    .eq("workspace_id", workspaceId)
+    .eq("id", customerId)
+    .select("id")
+
+  if (error) {
+    return { ok: false, error: "Could not save the notes. Try again." }
+  }
+
+  // No rows means the policy refused it - the role changed, or the customer is
+  // not in this workspace.
+  if (!data || data.length === 0) {
+    return { ok: false, error: "You do not have permission to edit this customer." }
+  }
+
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}

@@ -1206,6 +1206,145 @@ async function main() {
     )
 
     // -----------------------------------------------------------------------
+    // The outbox has a consumer
+    // -----------------------------------------------------------------------
+    // Everything after a payment is committed goes through this queue. The rows
+    // were always written; until now nothing read them, so a merchant was never
+    // told they had made a sale.
+
+    type ClaimedEvent = {
+      id: string
+      status: string
+      last_error: string | null
+      delivered_at: string | null
+    }
+
+    const { data: claimed, error: claimError } = await admin.rpc(
+      "claim_outbox_events",
+      { p_limit: 10 }
+    )
+
+    const claimedEvents = (claimed ?? []) as ClaimedEvent[]
+
+    check(
+      "the outbox hands out its pending events",
+      !claimError && (claimed?.length ?? 0) >= 1,
+      { error: claimError?.message, claimed: claimed?.length }
+    )
+
+    check(
+      "a claimed event is marked in flight",
+      claimedEvents.every((event) => event.status === "PROCESSING"),
+      claimedEvents.map((event) => event.status)
+    )
+
+    // The lease is what stops two drains sending the same email. Without it a
+    // scheduled sweep overlapping a manual one delivers everything twice.
+    const { data: secondClaim } = await admin.rpc("claim_outbox_events", {
+      p_limit: 10,
+    })
+
+    const claimedIds = new Set(claimedEvents.map((event) => event.id))
+
+    check(
+      "an event already in flight is not handed out again",
+      ((secondClaim ?? []) as ClaimedEvent[]).every(
+        (event) => !claimedIds.has(event.id)
+      ),
+      secondClaim?.length
+    )
+
+    const { data: delivered, error: deliverError } = await admin.rpc(
+      "settle_outbox_event",
+      { p_event_id: claimed?.[0]?.id, p_delivered: true }
+    )
+
+    check(
+      "settling marks an event delivered",
+      !deliverError &&
+        delivered?.status === "DELIVERED" &&
+        delivered?.delivered_at !== null,
+      { error: deliverError?.message, status: delivered?.status }
+    )
+
+    // A failure comes back for another attempt rather than vanishing.
+    //
+    // Given an event of its own rather than reusing one from the claim above:
+    // those are all in flight now, so a second claim returns nothing and the
+    // assertion would pass for the wrong reason.
+    const { data: fresh } = await admin
+      .from("tenant_outbox_events")
+      .insert({
+        workspace_id: workspaceId,
+        store_id: owner.storeId,
+        topic: "order.paid",
+        payload: { orderId: order?.id, amountMinor: 100, currency: "USD" },
+        idempotency_key: `outbox-${RUN_ID}-retry`,
+      })
+      .select("id")
+      .single()
+
+    const { data: failing } = await admin.rpc("claim_outbox_events", {
+      p_limit: 10,
+    })
+
+    const failingEvent = ((failing ?? []) as ClaimedEvent[]).find(
+      (event) => event.id === fresh?.id
+    )
+
+    const { data: retried } = await admin.rpc("settle_outbox_event", {
+      p_event_id: failingEvent?.id,
+      p_delivered: false,
+      p_error: "the provider was down",
+    })
+
+    check(
+      "a failed delivery returns to the queue with the error attached",
+      retried?.status === "PENDING" && retried?.last_error !== null,
+      { status: retried?.status, error: retried?.last_error }
+    )
+
+    // -----------------------------------------------------------------------
+    // Customer notes
+    // -----------------------------------------------------------------------
+    // RLS is the boundary here, not the action: the policy allows an ADMIN and
+    // nothing else, so a STAFF client writing directly must change no rows.
+
+    // Looked up here rather than reusing a customer from later in the suite: the
+    // declaration order of this file is not something a test should depend on.
+    const { data: notesCustomers } = await admin
+      .from("customers")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .limit(1)
+
+    const notesCustomerId = notesCustomers?.[0]?.id
+
+    const { data: staffNotes } = await staffClient
+      .from("customers")
+      .update({ notes: "written by staff" })
+      .eq("id", notesCustomerId ?? "")
+      .select("id")
+
+    check(
+      "STAFF cannot edit customer notes",
+      (staffNotes ?? []).length === 0,
+      staffNotes
+    )
+
+    const { data: ownerNotes } = await owner.client
+      .from("customers")
+      .update({ notes: "Prefers email contact." })
+      .eq("id", notesCustomerId ?? "")
+      .select("id")
+
+    check(
+      "an owner can edit customer notes",
+      (ownerNotes ?? []).length === 1,
+      ownerNotes
+    )
+
+    // -----------------------------------------------------------------------
     // Tenant isolation
     // -----------------------------------------------------------------------
 

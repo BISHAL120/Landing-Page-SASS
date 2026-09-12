@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { drainOutbox } from "@/lib/notifications/dispatch"
 import { createServiceClient } from "@/lib/supabase/service"
 
 /**
@@ -16,6 +17,9 @@ import { createServiceClient } from "@/lib/supabase/service"
  *   `create_order` runs it on demand when a limit is actually in the way, so this
  *   is tidiness: without traffic there is nothing to notice, and with traffic the
  *   on-demand sweep is what matters.
+ * - `drainOutbox` delivers the notifications every payment and refund queues.
+ *   This one is not tidiness: without a caller, a merchant is never told they
+ *   made a sale.
  *
  * Deliberately a route rather than a Worker cron handler. Cloudflare's scheduled
  * triggers would need a second Worker entry point alongside the one OpenNext
@@ -69,9 +73,12 @@ export async function POST(request: NextRequest) {
 
   const supabase = createServiceClient()
 
-  const [expiry, abandoned] = await Promise.all([
+  const [expiry, abandoned, outbox] = await Promise.all([
     supabase.rpc("enforce_subscription_expiry"),
     supabase.rpc("expire_abandoned_orders"),
+    // Never throws: a failed delivery is recorded against its event and retried
+    // with backoff, and one provider outage must not stop the other sweeps.
+    drainOutbox(),
   ])
 
   if (expiry.error || abandoned.error) {
@@ -93,5 +100,6 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     suspendedSubscriptions: expiry.data ?? 0,
     cancelledOrders: abandoned.data ?? 0,
+    outbox,
   })
 }

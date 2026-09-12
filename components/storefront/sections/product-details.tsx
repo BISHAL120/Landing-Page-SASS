@@ -37,8 +37,20 @@ export function ProductDetailsSection({
   }
 
   const availability = AVAILABILITY_LABELS[product.availability]
+
+  // With options, the product's own price is only what the page advertises -
+  // `create_order` prices from the chosen variant. Showing it as *the* price
+  // would have the page disagree with the receipt, so it becomes the floor of a
+  // range and the options are listed underneath.
+  const variants = product.variants
+  const hasVariants = variants.length > 0
+  const lowestPrice = hasVariants
+    ? Math.min(...variants.map((variant) => variant.priceMinor))
+    : product.priceMinor
+
   const showCompareAt =
     props.showCompareAtPrice &&
+    !hasVariants &&
     product.compareAtPriceMinor !== null &&
     product.compareAtPriceMinor > product.priceMinor
 
@@ -64,7 +76,12 @@ export function ProductDetailsSection({
               className="font-heading text-3xl font-semibold"
               style={{ color: theme.textPrimary }}
             >
-              {formatPrice(product.priceMinor, product.currency)}
+              {hasVariants && (
+                <span className="text-base font-normal" style={{ color: theme.textMuted }}>
+                  From{" "}
+                </span>
+              )}
+              {formatPrice(lowestPrice, product.currency)}
             </span>
 
             {showCompareAt && (
@@ -76,6 +93,23 @@ export function ProductDetailsSection({
               </span>
             )}
           </p>
+        )}
+
+        {hasVariants && (
+          <ul className="flex flex-wrap gap-2">
+            {variants.map((variant) => (
+              <li
+                key={variant.id}
+                className="rounded-lg border px-3 py-1.5 text-sm"
+                style={{ borderColor: theme.border, color: theme.textMuted }}
+              >
+                {variant.name}
+                <span className="ml-2" style={{ color: theme.textPrimary }}>
+                  {formatPrice(variant.priceMinor, product.currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
 
         {props.showAvailability && availability && (

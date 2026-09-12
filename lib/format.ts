@@ -28,6 +28,40 @@ export function formatNumber(value: number | null): string {
 }
 
 /**
+ * A stored timestamp as a date, in the platform's locale.
+ *
+ * An explicit locale rather than the runtime default: these are rendered on the
+ * server, and a date that changes shape between the server and the browser is a
+ * hydration mismatch waiting to happen.
+ */
+export function formatDate(value: string | null): string {
+  if (!value) {
+    return "—"
+  }
+
+  return new Date(value).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  })
+}
+
+/** The same, with the time of day. Used where "when exactly" matters. */
+export function formatDateTime(value: string | null): string {
+  if (!value) {
+    return "—"
+  }
+
+  return new Date(value).toLocaleString("en-US", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  })
+}
+
+/**
  * Progress ratio for a usage meter.
  *
  * Returns 0 for an unlimited resource: there is no meaningful fraction of

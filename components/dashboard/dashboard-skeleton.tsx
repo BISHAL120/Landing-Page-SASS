@@ -408,3 +408,101 @@ export function EditorSkeleton() {
     </div>
   )
 }
+
+/**
+ * A list of records: orders or customers.
+ *
+ * Both pages are a title, a row of controls and then rows of the same shape, so
+ * one skeleton serves them - with the control row optional, because only one of
+ * them filters.
+ */
+export function ListPageSkeleton({
+  rows = 6,
+  showControls = true,
+}: {
+  rows?: number
+  showControls?: boolean
+}) {
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex flex-col gap-2">
+          <Block className="h-8 w-32 rounded-lg" />
+          <Block className="h-5 w-44" />
+        </div>
+        {showControls && <Block className="h-9 w-40 rounded-lg" />}
+      </div>
+
+      {showControls && (
+        <div className="flex flex-wrap items-center gap-2">
+          {["w-12", "w-28", "w-16", "w-24", "w-24"].map((width, index) => (
+            <Block key={index} className={cn("h-8 rounded-lg", width)} />
+          ))}
+        </div>
+      )}
+
+      <ul className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/10 bg-[#121212]">
+        {Array.from({ length: rows }, (_, index) => (
+          <li
+            key={index}
+            className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5"
+          >
+            <div className="flex flex-col gap-1.5">
+              <Block className="h-4 w-32" />
+              <Block className="h-4 w-40" />
+              <Block className="h-3 w-28" />
+            </div>
+            <div className="flex items-center gap-4">
+              <Block className="h-6 w-24 rounded-md" />
+              <Block className="h-4 w-20" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * A single record with its detail down the page: an order or a customer.
+ *
+ * Same two-column arrangement as both detail pages - the record on the left and
+ * the things you act on beside it.
+ */
+export function DetailPageSkeleton() {
+  return (
+    <div className="flex flex-col gap-8">
+      <div>
+        <div className="flex h-5 items-center">
+          <Block className="h-4 w-32" />
+        </div>
+        <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col gap-2">
+            <Block className="h-7 w-56 rounded-lg" />
+            <Block className="h-5 w-64" />
+          </div>
+          <div className="flex items-center gap-3">
+            <Block className="h-6 w-28 rounded-md" />
+            <Block className="h-6 w-20" />
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-3">
+        <div className="flex flex-col gap-4 lg:col-span-2">
+          <SectionHeadingSkeleton width="w-16" />
+          <ListCardSkeleton rows={3} />
+          <SectionHeadingSkeleton width="w-20" />
+          <ListCardSkeleton rows={2} />
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <SectionHeadingSkeleton width="w-24" />
+          <Block className="h-32 rounded-xl border border-white/10 bg-[#121212]" />
+          <SectionHeadingSkeleton width="w-20" />
+          <Block className="h-24 rounded-xl border border-white/10 bg-[#121212]" />
+        </div>
+      </div>
+    </div>
+  )
+}

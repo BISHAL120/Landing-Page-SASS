@@ -18,7 +18,11 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { cn } from "@/lib/utils"
-import { hasPermission, type WorkspaceRole } from "@/lib/permissions"
+import {
+  hasPermission,
+  type Permission,
+  type WorkspaceRole,
+} from "@/lib/permissions"
 import { SIDEBAR_UPGRADE_HINT } from "@/lib/dashboard/sidebar"
 
 type NavItem = {
@@ -34,22 +38,39 @@ type NavItem = {
    * higher plan would give them (requirement 8.2).
    */
   featureKey?: string
+  /**
+   * Permission the section's own page requires.
+   *
+   * The page enforces it regardless; this only decides whether the sidebar
+   * offers a link that would bounce the merchant straight back out.
+   */
+  permission?: Permission
 }
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Overview", href: "", icon: DashboardSquare01Icon, available: true },
-  { label: "Stores", href: "/stores", icon: Store01Icon, available: true },
+  {
+    label: "Stores",
+    href: "/stores",
+    icon: Store01Icon,
+    available: true,
+    permission: "store.manage",
+  },
   {
     label: "Orders",
     href: "/orders",
     icon: ShoppingBag01Icon,
-    available: false,
+    available: true,
+    // STAFF holds order.view, so this is reachable by every member; the detail
+    // page separates seeing an order from changing it.
+    permission: "order.view",
   },
   {
     label: "Customers",
     href: "/customers",
     icon: UserGroupIcon,
-    available: false,
+    available: true,
+    permission: "customer.view",
   },
   {
     label: "Analytics",
@@ -93,9 +114,6 @@ export function DashboardSidebar({
 }) {
   const pathname = usePathname()
   const base = `/dashboard/${workspaceSlug}`
-  // STAFF can read a workspace but has no store.manage, so a live-looking
-  // "Stores" item would just bounce them back to the overview.
-  const canManageStores = hasPermission(role, "store.manage")
 
   return (
     <nav aria-label="Workspace" className="flex flex-col gap-0.5">
@@ -109,7 +127,8 @@ export function DashboardSidebar({
             : pathname === href || pathname.startsWith(`${href}/`)
 
         const permitted =
-          item.href === "/stores" ? canManageStores : item.available
+          item.available &&
+          (!item.permission || hasPermission(role, item.permission))
         const entitled = item.featureKey
           ? features[item.featureKey] === true
           : true
@@ -120,8 +139,8 @@ export function DashboardSidebar({
           // work that has not shipped yet.
           const reason = !entitled
             ? "Not included in your plan"
-            : item.href === "/stores"
-              ? "Your role cannot manage stores"
+            : item.permission
+              ? "Your role does not have access to this section"
               : "Coming in a later phase"
 
           return (

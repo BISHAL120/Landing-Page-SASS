@@ -4,5 +4,9 @@ packages: []
 # `onlyBuiltDependencies`; the previous `allowBuilds` was not a pnpm option at
 # all, so it silently did nothing and both postinstalls stayed blocked.
 onlyBuiltDependencies:
+  - esbuild
   - sharp
   - unrs-resolver
+  # The Workers runtime itself. Its postinstall fetches the platform binary, so
+  # without this `wrangler dev` and `wrangler deploy` have no runtime to run.
+  - workerd

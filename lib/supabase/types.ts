@@ -34,6 +34,68 @@ export type Database = {
   }
   public: {
     Tables: {
+      auth_attempts: {
+        Row: {
+          attempts: number
+          key_hash: string
+          window_started_at: string
+        }
+        Insert: {
+          attempts?: number
+          key_hash: string
+          window_started_at?: string
+        }
+        Update: {
+          attempts?: number
+          key_hash?: string
+          window_started_at?: string
+        }
+        Relationships: []
+      }
+      customers: {
+        Row: {
+          created_at: string
+          email: string
+          email_normalized: string | null
+          id: string
+          name: string | null
+          notes: string | null
+          phone: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          email_normalized?: string | null
+          id?: string
+          name?: string | null
+          notes?: string | null
+          phone?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          email_normalized?: string | null
+          id?: string
+          name?: string | null
+          notes?: string | null
+          phone?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customers_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       domains: {
         Row: {
           created_at: string
@@ -193,6 +255,246 @@ export type Database = {
           value_type?: Database["public"]["Enums"]["feature_value_type"]
         }
         Relationships: []
+      }
+      order_items: {
+        Row: {
+          created_at: string
+          currency: string
+          id: string
+          line_total_minor: number
+          order_id: string
+          product_id: string | null
+          quantity: number
+          store_id: string
+          title: string
+          unit_price_minor: number
+          variant_id: string | null
+          variant_label: string | null
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          currency: string
+          id?: string
+          line_total_minor: number
+          order_id: string
+          product_id?: string | null
+          quantity: number
+          store_id: string
+          title: string
+          unit_price_minor: number
+          variant_id?: string | null
+          variant_label?: string | null
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          id?: string
+          line_total_minor?: number
+          order_id?: string
+          product_id?: string | null
+          quantity?: number
+          store_id?: string
+          title?: string
+          unit_price_minor?: number
+          variant_id?: string | null
+          variant_label?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_items_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      order_status_history: {
+        Row: {
+          changed_by: string | null
+          created_at: string
+          from_status: Database["public"]["Enums"]["order_status"] | null
+          id: string
+          order_id: string
+          reason: string | null
+          to_status: Database["public"]["Enums"]["order_status"]
+          workspace_id: string
+        }
+        Insert: {
+          changed_by?: string | null
+          created_at?: string
+          from_status?: Database["public"]["Enums"]["order_status"] | null
+          id?: string
+          order_id: string
+          reason?: string | null
+          to_status: Database["public"]["Enums"]["order_status"]
+          workspace_id: string
+        }
+        Update: {
+          changed_by?: string | null
+          created_at?: string
+          from_status?: Database["public"]["Enums"]["order_status"] | null
+          id?: string
+          order_id?: string
+          reason?: string | null
+          to_status?: Database["public"]["Enums"]["order_status"]
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_status_history_changed_by_fkey"
+            columns: ["changed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_status_history_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_status_history_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      orders: {
+        Row: {
+          cancelled_at: string | null
+          consent: Json
+          created_at: string
+          currency: string
+          customer_email: string
+          customer_id: string | null
+          customer_name: string | null
+          customer_notes: string | null
+          customer_phone: string | null
+          failed_at: string | null
+          id: string
+          idempotency_key: string
+          paid_at: string | null
+          public_id: string
+          status: Database["public"]["Enums"]["order_status"]
+          store_id: string
+          subtotal_minor: number
+          total_minor: number
+          updated_at: string
+          usage_reservation_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          cancelled_at?: string | null
+          consent?: Json
+          created_at?: string
+          currency: string
+          customer_email: string
+          customer_id?: string | null
+          customer_name?: string | null
+          customer_notes?: string | null
+          customer_phone?: string | null
+          failed_at?: string | null
+          id?: string
+          idempotency_key: string
+          paid_at?: string | null
+          public_id?: string
+          status?: Database["public"]["Enums"]["order_status"]
+          store_id: string
+          subtotal_minor: number
+          total_minor: number
+          updated_at?: string
+          usage_reservation_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          cancelled_at?: string | null
+          consent?: Json
+          created_at?: string
+          currency?: string
+          customer_email?: string
+          customer_id?: string | null
+          customer_name?: string | null
+          customer_notes?: string | null
+          customer_phone?: string | null
+          failed_at?: string | null
+          id?: string
+          idempotency_key?: string
+          paid_at?: string | null
+          public_id?: string
+          status?: Database["public"]["Enums"]["order_status"]
+          store_id?: string
+          subtotal_minor?: number
+          total_minor?: number
+          updated_at?: string
+          usage_reservation_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orders_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_usage_reservation_id_fkey"
+            columns: ["usage_reservation_id"]
+            isOneToOne: false
+            referencedRelation: "usage_reservations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orders_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       page_drafts: {
         Row: {
@@ -375,6 +677,152 @@ export type Database = {
           },
           {
             foreignKeyName: "pages_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_attempts: {
+        Row: {
+          amount_minor: number
+          cancel_url: string | null
+          completed_at: string | null
+          created_at: string
+          currency: string
+          expires_at: string | null
+          id: string
+          idempotency_key: string
+          order_id: string
+          provider_key: string
+          provider_metadata: Json
+          provider_reference: string | null
+          return_url: string | null
+          status: Database["public"]["Enums"]["payment_attempt_status"]
+          store_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          amount_minor: number
+          cancel_url?: string | null
+          completed_at?: string | null
+          created_at?: string
+          currency: string
+          expires_at?: string | null
+          id?: string
+          idempotency_key: string
+          order_id: string
+          provider_key: string
+          provider_metadata?: Json
+          provider_reference?: string | null
+          return_url?: string | null
+          status?: Database["public"]["Enums"]["payment_attempt_status"]
+          store_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          amount_minor?: number
+          cancel_url?: string | null
+          completed_at?: string | null
+          created_at?: string
+          currency?: string
+          expires_at?: string | null
+          id?: string
+          idempotency_key?: string
+          order_id?: string
+          provider_key?: string
+          provider_metadata?: Json
+          provider_reference?: string | null
+          return_url?: string | null
+          status?: Database["public"]["Enums"]["payment_attempt_status"]
+          store_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_attempts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_attempts_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_attempts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_events: {
+        Row: {
+          event_type: string | null
+          id: string
+          order_id: string | null
+          payload: Json
+          payment_attempt_id: string | null
+          processed_at: string | null
+          provider_event_id: string
+          provider_key: string
+          received_at: string
+          rejection_reason: string | null
+          workspace_id: string
+        }
+        Insert: {
+          event_type?: string | null
+          id?: string
+          order_id?: string | null
+          payload?: Json
+          payment_attempt_id?: string | null
+          processed_at?: string | null
+          provider_event_id: string
+          provider_key: string
+          received_at?: string
+          rejection_reason?: string | null
+          workspace_id: string
+        }
+        Update: {
+          event_type?: string | null
+          id?: string
+          order_id?: string | null
+          payload?: Json
+          payment_attempt_id?: string | null
+          processed_at?: string | null
+          provider_event_id?: string
+          provider_key?: string
+          received_at?: string
+          rejection_reason?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_events_payment_attempt_id_fkey"
+            columns: ["payment_attempt_id"]
+            isOneToOne: false
+            referencedRelation: "payment_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_events_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -1151,6 +1599,66 @@ export type Database = {
           },
         ]
       }
+      tenant_outbox_events: {
+        Row: {
+          attempts: number
+          available_at: string
+          created_at: string
+          delivered_at: string | null
+          id: string
+          idempotency_key: string
+          last_error: string | null
+          payload: Json
+          status: Database["public"]["Enums"]["outbox_event_status"]
+          store_id: string | null
+          topic: string
+          workspace_id: string
+        }
+        Insert: {
+          attempts?: number
+          available_at?: string
+          created_at?: string
+          delivered_at?: string | null
+          id?: string
+          idempotency_key: string
+          last_error?: string | null
+          payload?: Json
+          status?: Database["public"]["Enums"]["outbox_event_status"]
+          store_id?: string | null
+          topic: string
+          workspace_id: string
+        }
+        Update: {
+          attempts?: number
+          available_at?: string
+          created_at?: string
+          delivered_at?: string | null
+          id?: string
+          idempotency_key?: string
+          last_error?: string | null
+          payload?: Json
+          status?: Database["public"]["Enums"]["outbox_event_status"]
+          store_id?: string | null
+          topic?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_outbox_events_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tenant_outbox_events_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       usage_counters: {
         Row: {
           created_at: string
@@ -1454,6 +1962,24 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: string
       }
+      apply_payment_result: {
+        Args: {
+          payment_provider_key: string
+          provider_event_type?: string
+          raw_payload?: Json
+          reported_amount_minor?: number
+          reported_currency?: string
+          reported_event_id: string
+          reported_outcome: string
+          reported_reference: string
+        }
+        Returns: {
+          applied: boolean
+          order_id: string
+          order_status: Database["public"]["Enums"]["order_status"]
+          rejection_reason: string
+        }[]
+      }
       assert_usage_access: {
         Args: { target_workspace_id: string }
         Returns: undefined
@@ -1462,10 +1988,7 @@ export type Database = {
         Args: { target_feature_key: string; target_workspace_id: string }
         Returns: boolean
       }
-      clear_auth_attempts: {
-        Args: { p_key: string }
-        Returns: undefined
-      }
+      clear_auth_attempts: { Args: { p_key: string }; Returns: undefined }
       commit_usage: {
         Args: { reservation_id: string; resource_id?: string }
         Returns: undefined
@@ -1473,6 +1996,79 @@ export type Database = {
       consume_auth_attempt: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }
         Returns: boolean
+      }
+      create_order: {
+        Args: {
+          customer_data: Json
+          idempotency_key?: string
+          order_quantity: number
+          target_store_id: string
+          target_variant_id?: string
+        }
+        Returns: {
+          cancelled_at: string | null
+          consent: Json
+          created_at: string
+          currency: string
+          customer_email: string
+          customer_id: string | null
+          customer_name: string | null
+          customer_notes: string | null
+          customer_phone: string | null
+          failed_at: string | null
+          id: string
+          idempotency_key: string
+          paid_at: string | null
+          public_id: string
+          status: Database["public"]["Enums"]["order_status"]
+          store_id: string
+          subtotal_minor: number
+          total_minor: number
+          updated_at: string
+          usage_reservation_id: string | null
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      create_payment_attempt: {
+        Args: {
+          attempt_expires_at?: string
+          attempt_idempotency_key: string
+          payment_cancel_url?: string
+          payment_provider_key: string
+          payment_return_url?: string
+          target_order_id: string
+        }
+        Returns: {
+          amount_minor: number
+          cancel_url: string | null
+          completed_at: string | null
+          created_at: string
+          currency: string
+          expires_at: string | null
+          id: string
+          idempotency_key: string
+          order_id: string
+          provider_key: string
+          provider_metadata: Json
+          provider_reference: string | null
+          return_url: string | null
+          status: Database["public"]["Enums"]["payment_attempt_status"]
+          store_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payment_attempts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       create_store: {
         Args: {
@@ -1569,7 +2165,10 @@ export type Database = {
       }
       image_object_bytes: {
         Args: { object_paths: string[]; target_workspace_id: string }
-        Returns: { bytes: number; object_path: string }[]
+        Returns: {
+          bytes: number
+          object_path: string
+        }[]
       }
       initialize_workspace_entitlements: {
         Args: { target_plan_key?: string; target_workspace_id: string }
@@ -1592,6 +2191,38 @@ export type Database = {
           status: Database["public"]["Enums"]["membership_status"]
           user_id: string
         }[]
+      }
+      mark_payment_attempt_pending: {
+        Args: {
+          attempt_metadata?: Json
+          attempt_provider_reference: string
+          target_attempt_id: string
+        }
+        Returns: {
+          amount_minor: number
+          cancel_url: string | null
+          completed_at: string | null
+          created_at: string
+          currency: string
+          expires_at: string | null
+          id: string
+          idempotency_key: string
+          order_id: string
+          provider_key: string
+          provider_metadata: Json
+          provider_reference: string | null
+          return_url: string | null
+          status: Database["public"]["Enums"]["payment_attempt_status"]
+          store_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "payment_attempts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       publish_page: {
         Args: {
@@ -1700,6 +2331,52 @@ export type Database = {
         Args: { target_store_id: string; target_workspace_id: string }
         Returns: undefined
       }
+      update_order_fulfillment: {
+        Args: {
+          merchant_note?: string
+          next_status: Database["public"]["Enums"]["order_status"]
+          target_order_id: string
+        }
+        Returns: {
+          cancelled_at: string | null
+          consent: Json
+          created_at: string
+          currency: string
+          customer_email: string
+          customer_id: string | null
+          customer_name: string | null
+          customer_notes: string | null
+          customer_phone: string | null
+          failed_at: string | null
+          id: string
+          idempotency_key: string
+          paid_at: string | null
+          public_id: string
+          status: Database["public"]["Enums"]["order_status"]
+          store_id: string
+          subtotal_minor: number
+          total_minor: number
+          updated_at: string
+          usage_reservation_id: string | null
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      workspace_commerce_summary: {
+        Args: { target_workspace_id: string }
+        Returns: {
+          customers_total: number
+          orders_awaiting_payment: number
+          orders_paid: number
+          orders_total: number
+          revenue_by_currency: Json
+        }[]
+      }
       workspace_slug_available: {
         Args: { candidate_slug: string }
         Returns: boolean
@@ -1715,12 +2392,39 @@ export type Database = {
       enforcement_behavior: "BLOCK" | "GRACE" | "OVERAGE"
       feature_value_type: "BOOLEAN" | "INTEGER" | "DECIMAL" | "ENUM"
       membership_status: "ACTIVE" | "INVITED" | "SUSPENDED"
+      order_status:
+        | "DRAFT"
+        | "PENDING_PAYMENT"
+        | "PAID"
+        | "PROCESSING"
+        | "COMPLETED"
+        | "FAILED"
+        | "CANCELLED"
+        | "REFUND_PENDING"
+        | "REFUNDED"
+      outbox_event_status:
+        | "PENDING"
+        | "PROCESSING"
+        | "DELIVERED"
+        | "FAILED"
+        | "DEAD_LETTER"
+      payment_attempt_status:
+        | "CREATED"
+        | "PENDING"
+        | "SUCCEEDED"
+        | "FAILED"
+        | "CANCELLED"
+        | "EXPIRED"
       plan_interval: "MONTHLY" | "YEARLY"
       plan_lifecycle: "DRAFT" | "PUBLISHED" | "RETIRED"
       product_availability: "DRAFT" | "AVAILABLE" | "SOLD_OUT" | "ARCHIVED"
       profile_status: "ACTIVE" | "SUSPENDED"
       provisioning_status:
-        "REQUESTED" | "PROVISIONING" | "MIGRATING" | "READY" | "FAILED"
+        | "REQUESTED"
+        | "PROVISIONING"
+        | "MIGRATING"
+        | "READY"
+        | "FAILED"
       publication_kind: "PUBLISH" | "ROLLBACK"
       reservation_state: "RESERVED" | "COMMITTED" | "RELEASED"
       storage_mode: "SHARED" | "DEDICATED"
@@ -1776,7 +2480,8 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -1800,7 +2505,8 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -1824,7 +2530,8 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
   EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
@@ -1866,6 +2573,32 @@ export const Constants = {
       enforcement_behavior: ["BLOCK", "GRACE", "OVERAGE"],
       feature_value_type: ["BOOLEAN", "INTEGER", "DECIMAL", "ENUM"],
       membership_status: ["ACTIVE", "INVITED", "SUSPENDED"],
+      order_status: [
+        "DRAFT",
+        "PENDING_PAYMENT",
+        "PAID",
+        "PROCESSING",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED",
+        "REFUND_PENDING",
+        "REFUNDED",
+      ],
+      outbox_event_status: [
+        "PENDING",
+        "PROCESSING",
+        "DELIVERED",
+        "FAILED",
+        "DEAD_LETTER",
+      ],
+      payment_attempt_status: [
+        "CREATED",
+        "PENDING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELLED",
+        "EXPIRED",
+      ],
       plan_interval: ["MONTHLY", "YEARLY"],
       plan_lifecycle: ["DRAFT", "PUBLISHED", "RETIRED"],
       product_availability: ["DRAFT", "AVAILABLE", "SOLD_OUT", "ARCHIVED"],
@@ -1894,3 +2627,4 @@ export const Constants = {
     },
   },
 } as const
+

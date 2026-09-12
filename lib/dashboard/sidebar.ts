@@ -17,3 +17,22 @@ export const SIDEBAR_EXPANDED = "0"
 
 /** One year: this is a display preference, not a session. */
 export const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
+
+/**
+ * Plan features the sidebar gates a navigation item on.
+ *
+ * Listed here rather than in the sidebar component because the sidebar is a
+ * `"use client"` module: a Server Component that imports a value from one
+ * receives a client reference proxy instead of the value, so the layout could
+ * not build its lookup table from a constant that lives there.
+ */
+export const SIDEBAR_FEATURE_KEYS = ["analytics.basic"] as const
+
+/**
+ * Features named when telling a merchant what a higher plan would add.
+ *
+ * Deliberately not a link: plans and billing arrive with the billing phase, and
+ * an upgrade button that goes nowhere is worse than a sentence.
+ */
+export const SIDEBAR_UPGRADE_HINT =
+  "Analytics, custom domains and Meta tracking need a higher plan."

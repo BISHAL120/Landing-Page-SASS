@@ -114,12 +114,18 @@ export function DashboardBody({
   workspaceName,
   roleLabel,
   role,
+  features,
+  planName,
+  canUpgrade,
   children,
 }: {
   workspaceSlug: string
   workspaceName: string
   roleLabel: string
   role: WorkspaceRole
+  features: Record<string, boolean>
+  planName: string | null
+  canUpgrade: boolean
   children: ReactNode
 }) {
   const { collapsed } = useSidebar()
@@ -140,7 +146,13 @@ export function DashboardBody({
             <p className="mt-0.5 truncate text-xs text-white/40">{roleLabel}</p>
           </div>
 
-          <DashboardSidebar workspaceSlug={workspaceSlug} role={role} />
+          <DashboardSidebar
+            workspaceSlug={workspaceSlug}
+            role={role}
+            features={features}
+            planName={planName}
+            canUpgrade={canUpgrade}
+          />
         </aside>
       )}
 

@@ -18,6 +18,15 @@ export type StoreSummary = {
   status: StoreStatus
   currency: string
   createdAt: string
+  /**
+   * The hostname a shopper is served from - the canonical domain when one is
+   * set, otherwise the platform subdomain.
+   *
+   * Resolved here rather than left to the caller as a subdomain, so a link
+   * cannot be built from the platform subdomain after a custom domain has taken
+   * over.
+   */
+  hostname: string
   /** Product title, when the store has one configured. */
   productTitle: string | null
   priceMinor: number | null
@@ -47,7 +56,7 @@ export async function listStores(workspaceId: string): Promise<StoreSummary[]> {
   const { data, error } = await supabase
     .from("stores")
     .select(
-      "id, name, subdomain, status, currency, created_at, products(title, price_minor, availability)"
+      "id, name, subdomain, status, currency, created_at, domains(hostname, is_canonical), products(title, price_minor, availability)"
     )
     .eq("workspace_id", workspaceId)
     .order("created_at", { ascending: false })
@@ -69,6 +78,7 @@ export async function listStores(workspaceId: string): Promise<StoreSummary[]> {
       status: row.status,
       currency: row.currency,
       createdAt: row.created_at,
+      hostname: canonicalHostname(row, row.domains ?? []),
       productTitle: product?.title ?? null,
       priceMinor: product?.price_minor ?? null,
       productAvailability: product?.availability ?? null,
@@ -134,8 +144,16 @@ export async function getStoreDetail(
   }
 }
 
-/** The store's canonical hostname, falling back to its platform subdomain. */
-export function canonicalHostname(store: Store, domains: Domain[]): string {
+/**
+ * The store's canonical hostname, falling back to its platform subdomain.
+ *
+ * Takes the two fields it needs rather than a whole Store, so the overview can
+ * resolve a hostname from a list row without fetching columns it will not use.
+ */
+export function canonicalHostname(
+  store: Pick<Store, "subdomain">,
+  domains: Pick<Domain, "hostname" | "is_canonical">[]
+): string {
   const canonical = domains.find((domain) => domain.is_canonical)
 
   return canonical?.hostname ?? `${store.subdomain}.launchlayer.store`

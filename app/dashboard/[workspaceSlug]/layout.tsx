@@ -8,9 +8,15 @@ import {
 } from "@/components/dashboard/dashboard-shell"
 import { Button } from "@/components/ui/button"
 import { signOut } from "@/lib/auth/actions"
-import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from "@/lib/dashboard/sidebar"
+import {
+  SIDEBAR_COLLAPSED,
+  SIDEBAR_COOKIE,
+  SIDEBAR_FEATURE_KEYS,
+} from "@/lib/dashboard/sidebar"
+import { canUseFeature } from "@/lib/entitlements/service"
 import { ROLE_LABELS } from "@/lib/permissions"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
+import { getPlanSummary } from "@/lib/workspaces/queries"
 
 /**
  * Workspace shell.
@@ -36,6 +42,18 @@ const DashboardLayout = async ({
   const defaultCollapsed =
     cookieStore.get(SIDEBAR_COOKIE)?.value === SIDEBAR_COLLAPSED
 
+  // Resolved here, once, for the whole shell: the sidebar needs to know which
+  // sections the plan includes on every page, and asking per navigation item
+  // would be a query each.
+  const [plan, ...featureFlags] = await Promise.all([
+    getPlanSummary(workspace.id),
+    ...SIDEBAR_FEATURE_KEYS.map((key) => canUseFeature(workspace.id, key)),
+  ])
+
+  const features = Object.fromEntries(
+    SIDEBAR_FEATURE_KEYS.map((key, index) => [key, featureFlags[index] === true])
+  )
+
   return (
     <SidebarProvider defaultCollapsed={defaultCollapsed}>
       <div className="min-h-svh bg-[#0a0a0a] text-white">
@@ -56,7 +74,12 @@ const DashboardLayout = async ({
             </div>
 
             <div className="flex items-center gap-3">
-              <span className="hidden text-xs text-white/40 sm:inline">
+              {plan && (
+                <span className="hidden rounded-md border border-[#FF5C00]/40 bg-[#FF5C00]/10 px-2 py-0.5 text-xs font-medium text-[#FF5C00] sm:inline">
+                  {plan.planName}
+                </span>
+              )}
+              <span className="hidden text-xs text-white/40 md:inline">
                 {user.email}
               </span>
               <form action={signOut}>
@@ -78,6 +101,9 @@ const DashboardLayout = async ({
           workspaceName={workspace.name}
           roleLabel={ROLE_LABELS[membership.role]}
           role={membership.role}
+          features={features}
+          planName={plan?.planName ?? null}
+          canUpgrade={plan?.planKey !== "PREMIUM"}
         >
           {children}
         </DashboardBody>

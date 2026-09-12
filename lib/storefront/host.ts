@@ -113,11 +113,36 @@ export function registryHostnameFor(host: string): string {
 }
 
 /**
+ * The port this app is served on, when it is not the scheme's default.
+ *
+ * A storefront link in local development has to carry the dev server's port.
+ * `alpha-mart.localhost` resolves, but nothing listens on port 80, so a link
+ * without `:3000` is a dead end that looks like a broken route rather than a
+ * missing port.
+ */
+function sitePort(): string {
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
+
+  if (!siteUrl) {
+    return ""
+  }
+
+  try {
+    const { port } = new URL(siteUrl)
+
+    return port ? `:${port}` : ""
+  } catch {
+    // A malformed site URL is not worth failing a link over.
+    return ""
+  }
+}
+
+/**
  * The URL a shopper visits for a storefront hostname, for this environment.
  *
  * The database stores the production hostname (`acme.launchlayer.store`), but a
- * local development server serves the same store at `acme.localhost`, and the
- * production address is HTTPS rather than the HTTP the dashboard links were
+ * local development server serves the same store at `acme.localhost:3000`, and
+ * the production address is HTTPS rather than the HTTP the dashboard links were
  * hardcoding. This is the outbound counterpart to `devHostToRegistryHost`,
  * which only translates inbound requests.
  */
@@ -133,5 +158,7 @@ export function storefrontUrl(hostname: string): string {
   const isLocal =
     host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1"
 
-  return `${isLocal ? "http" : "https"}://${host}`
+  // Only a local host inherits the dev port. A real storefront host is served
+  // on 443 whatever port the marketing site happens to be configured with.
+  return isLocal ? `http://${host}${sitePort()}` : `https://${host}`
 }

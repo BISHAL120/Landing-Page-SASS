@@ -8,6 +8,7 @@ import {
   Analytics01Icon,
   DashboardSquare01Icon,
   Invoice01Icon,
+  LockIcon,
   Megaphone01Icon,
   Package01Icon,
   Settings01Icon,
@@ -18,6 +19,7 @@ import {
 
 import { cn } from "@/lib/utils"
 import { hasPermission, type WorkspaceRole } from "@/lib/permissions"
+import { SIDEBAR_UPGRADE_HINT } from "@/lib/dashboard/sidebar"
 
 type NavItem = {
   label: string
@@ -26,6 +28,12 @@ type NavItem = {
   icon: typeof Store01Icon
   /** False while the section is not built yet. */
   available: boolean
+  /**
+   * Plan feature this section needs. A section the workspace's plan does not
+   * include is shown locked rather than hidden, so a merchant can see what a
+   * higher plan would give them (requirement 8.2).
+   */
+  featureKey?: string
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -48,6 +56,9 @@ const NAV_ITEMS: NavItem[] = [
     href: "/analytics",
     icon: Analytics01Icon,
     available: false,
+    // Must match an entry in SIDEBAR_FEATURE_KEYS (lib/dashboard/sidebar.ts),
+    // which is what the layout resolves to answer this question.
+    featureKey: "analytics.basic",
   },
   {
     label: "Marketplace",
@@ -68,9 +79,17 @@ const NAV_ITEMS: NavItem[] = [
 export function DashboardSidebar({
   workspaceSlug,
   role,
+  features,
+  planName,
+  canUpgrade,
 }: {
   workspaceSlug: string
   role: WorkspaceRole
+  /** Plan feature flags, resolved on the server for SIDEBAR_FEATURE_KEYS. */
+  features: Record<string, boolean>
+  planName: string | null
+  /** False when the workspace is already on the highest plan. */
+  canUpgrade: boolean
 }) {
   const pathname = usePathname()
   const base = `/dashboard/${workspaceSlug}`
@@ -89,23 +108,40 @@ export function DashboardSidebar({
             ? pathname === href
             : pathname === href || pathname.startsWith(`${href}/`)
 
-        const available =
+        const permitted =
           item.href === "/stores" ? canManageStores : item.available
+        const entitled = item.featureKey
+          ? features[item.featureKey] === true
+          : true
 
-        if (!available) {
+        if (!permitted || !entitled) {
+          // Two different reasons a section is unavailable, and they need
+          // different words: one is a plan the merchant can change, the other is
+          // work that has not shipped yet.
+          const reason = !entitled
+            ? "Not included in your plan"
+            : item.href === "/stores"
+              ? "Your role cannot manage stores"
+              : "Coming in a later phase"
+
           return (
             <span
               key={item.label}
               aria-disabled="true"
-              title={
-                item.href === "/stores"
-                  ? "Your role cannot manage stores"
-                  : "Coming in a later phase"
-              }
-              className="flex cursor-not-allowed items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/25"
+              title={reason}
+              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-white/25"
             >
-              <HugeiconsIcon icon={item.icon} className="size-4" />
-              {item.label}
+              <span className="flex items-center gap-2.5">
+                <HugeiconsIcon icon={item.icon} className="size-4" />
+                {item.label}
+              </span>
+
+              {!entitled && (
+                <span className="flex items-center gap-1 text-[10px] font-medium tracking-wide text-white/30 uppercase">
+                  <HugeiconsIcon icon={LockIcon} className="size-3" />
+                  Plan
+                </span>
+              )}
             </span>
           )
         }
@@ -128,15 +164,28 @@ export function DashboardSidebar({
         )
       })}
 
-      {/* One workspace can hold several stores; a merchant needs a way to start
-          another from inside the dashboard rather than only at onboarding. */}
-      <Link
-        href="/onboarding?new=1"
-        className="mt-4 flex items-center gap-2.5 rounded-lg border-t border-white/10 px-3 pt-4 text-sm text-white/40 transition-colors hover:text-white"
-      >
-        <HugeiconsIcon icon={Add01Icon} className="size-4" />
-        Create workspace
-      </Link>
+      <div className="mt-4 flex flex-col gap-3 border-t border-white/10 pt-4">
+        {/* One workspace can hold several stores; a merchant needs a way to
+            start another from inside the dashboard, not only at onboarding. */}
+        <Link
+          href="/onboarding?new=1"
+          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/40 transition-colors hover:bg-white/5 hover:text-white"
+        >
+          <HugeiconsIcon icon={Add01Icon} className="size-4" />
+          Create workspace
+        </Link>
+
+        <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2.5">
+          <p className="text-xs font-medium text-white/60">
+            {planName ? `${planName} plan` : "Plan"}
+          </p>
+          {canUpgrade && (
+            <p className="mt-1 text-[11px] leading-relaxed text-white/35">
+              {SIDEBAR_UPGRADE_HINT}
+            </p>
+          )}
+        </div>
+      </div>
     </nav>
   )
 }

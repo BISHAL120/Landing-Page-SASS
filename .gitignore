@@ -44,3 +44,8 @@ plan
 .commandcode
 .commandcode/taste
 .playwright-mcp
+# Cloudflare Workers build output (OpenNext), and Wrangler's local state.
+# `.dev.vars` holds the local Worker's secrets and must never be committed.
+.open-next
+.wrangler
+.dev.vars

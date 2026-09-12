@@ -40,6 +40,15 @@ const nextConfig: NextConfig = {
     // so it cannot be a static pattern), and every `next/image` in the app
     // points at a file under /public.
     remotePatterns: [],
+    // The optimizer is off because this app is deployed to Cloudflare Workers,
+    // where Next's built-in image optimizer has no runtime to run on. It needs
+    // either the Cloudflare Images binding (a separate paid product) or a custom
+    // loader. Every image in the app is either a local asset or already a plain
+    // `<img>`, so turning it off costs nothing but resizing.
+    //
+    // Setting this back to false is the first improvement to make once
+    // Cloudflare Images is enabled - see plan/security-operations-delivery.md.
+    unoptimized: true,
   },
 }
 

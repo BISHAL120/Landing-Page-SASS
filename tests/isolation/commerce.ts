@@ -438,6 +438,19 @@ async function main() {
       { error: variantError?.message, total: variantOrder?.total_minor }
     )
 
+    // The exploit this rule exists to stop: a product sold as options is
+    // advertised at its base price, so an order that names no option would pay
+    // that figure for whichever option the shopper liked on the page.
+    const { error: noVariantError } = await createOrder(outsider!, {
+      idempotencyKey: `order-${RUN_ID}-no-variant`,
+    })
+
+    check(
+      "an order for a product with options must name one",
+      noVariantError?.code === "P0015",
+      { code: noVariantError?.code, message: noVariantError?.message }
+    )
+
     // -----------------------------------------------------------------------
     // Function access
     // -----------------------------------------------------------------------
@@ -1066,6 +1079,9 @@ async function main() {
     await createOrder(outsider!, {
       idempotencyKey: `order-${RUN_ID}-shared-b`,
       email: sharedEmail,
+      // This product gained an option earlier in this suite, and an order for it
+      // must name one.
+      variantId: variant?.id,
     })
 
     const { data: ownerCustomer } = await admin

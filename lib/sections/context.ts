@@ -17,6 +17,20 @@ export type StorefrontImage = {
   isPrimary: boolean
 }
 
+/**
+ * One purchasable option of a product.
+ *
+ * Options carry their own prices, so the product's own `priceMinor` is not what
+ * a shopper pays when these exist - it is the figure the page advertises, and
+ * `create_order` refuses an order that does not name one.
+ */
+export type StorefrontVariant = {
+  id: string
+  name: string
+  priceMinor: number
+  compareAtPriceMinor: number | null
+}
+
 export type StorefrontProduct = {
   title: string
   summary: string
@@ -25,6 +39,8 @@ export type StorefrontProduct = {
   compareAtPriceMinor: number | null
   currency: string
   availability: string
+  /** Active options only. Empty when the product is bought outright. */
+  variants: StorefrontVariant[]
 } | null
 
 export type StorefrontData = {

@@ -2278,6 +2278,7 @@ export type Database = {
           store_id: string
           store_name: string
           store_subdomain: string
+          variants: Json
           workspace_id: string
         }[]
       }

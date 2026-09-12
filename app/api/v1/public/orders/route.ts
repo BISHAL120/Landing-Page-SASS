@@ -83,14 +83,24 @@ export async function POST(request: NextRequest) {
   )
 
   if (throttleError) {
-    // A limiter that cannot run must not become an open door, but it also should
-    // not turn every checkout away. Refusing is the safer of the two: the
-    // shopper can try again, whereas an unbounded endpoint silently spends the
-    // merchant's quota.
+    // A limiter that cannot run must not become an open door, so the order is
+    // refused rather than allowed through unchecked. Refusing is the safer of
+    // the two failures: the shopper can try again, whereas an unbounded endpoint
+    // silently spends the merchant's quota.
+    //
+    // Reported as a server fault, not as a rate limit, and logged. The two look
+    // identical to a shopper but not to an operator, and a misconfigured key
+    // once made every checkout on a deployment return a rate-limit error that
+    // nothing had actually rate limited.
+    console.error(
+      "[checkout] the rate limiter could not run:",
+      throttleError.message
+    )
+
     return failure(
-      "RATE_LIMITED",
+      "SERVICE_UNAVAILABLE",
       "We could not start your order. Please try again in a moment.",
-      429
+      503
     )
   }
 
@@ -135,14 +145,15 @@ export async function POST(request: NextRequest) {
       notes: input.customer.notes ?? "",
       consent: input.consent ?? {},
     },
-    // Left unset, so create_order prices the base product. Variants carry their
-    // own prices, so a store with variants would need a chooser here before it
-    // could sell them - the form does not offer one yet.
+    // The shopper's choice, priced by create_order from the variant row itself.
+    // Left unset for a product with no options, which is the only case where the
+    // base price is the price.
+    target_variant_id: input.variantId,
     idempotency_key: input.idempotencyKey,
   })
 
   if (orderError || !order) {
-    const message = checkoutErrorMessage(orderError?.code)
+    const message = checkoutErrorMessage(orderError?.code, orderError?.message)
 
     // The limit and a sold-out product are states of the store, not faults, so
     // they are reported as such rather than as a server error.

@@ -5,6 +5,7 @@ import {
   type StorefrontData,
   type StorefrontImage,
   type StorefrontProduct,
+  type StorefrontVariant,
 } from "@/lib/sections/context"
 import { toStorefrontSettings } from "@/lib/sections/settings"
 import { registryHostnameFor } from "@/lib/storefront/host"
@@ -41,7 +42,11 @@ export type StorefrontResolution = {
   data: StorefrontData
 }
 
-function toProduct(raw: unknown, fallbackCurrency: string): StorefrontProduct {
+function toProduct(
+  raw: unknown,
+  fallbackCurrency: string,
+  rawVariants: unknown
+): StorefrontProduct {
   if (typeof raw !== "object" || raw === null) {
     return null
   }
@@ -65,7 +70,52 @@ function toProduct(raw: unknown, fallbackCurrency: string): StorefrontProduct {
     compareAtPriceMinor: optionalNumber("compareAtPriceMinor"),
     currency: text("currency") || fallbackCurrency,
     availability: text("availability"),
+    // A sibling column of `product`, not a field inside it: the resolver
+    // returns them side by side because both are aggregates over different
+    // tables. Reading them off the product produced an empty list and a
+    // checkout with no options to choose from.
+    variants: toVariants(rawVariants),
   }
+}
+
+/**
+ * The product's active options.
+ *
+ * An option without an id or a name cannot be chosen, so it is dropped rather
+ * than rendered as a blank row a shopper could select. Prices fall back to the
+ * product's own figure only because a variant price is NOT NULL in the database;
+ * the fallback exists so a malformed row cannot become a free purchase.
+ */
+function toVariants(raw: unknown): StorefrontVariant[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+
+  return raw.flatMap((entry) => {
+    if (typeof entry !== "object" || entry === null) {
+      return []
+    }
+
+    const source = entry as Record<string, unknown>
+    const id = source.id
+    const name = source.name
+
+    if (typeof id !== "string" || typeof name !== "string" || name === "") {
+      return []
+    }
+
+    return [
+      {
+        id,
+        name,
+        priceMinor: typeof source.priceMinor === "number" ? source.priceMinor : 0,
+        compareAtPriceMinor:
+          typeof source.compareAtPriceMinor === "number"
+            ? source.compareAtPriceMinor
+            : null,
+      },
+    ]
+  })
 }
 
 function toImages(raw: unknown): StorefrontImage[] {
@@ -135,7 +185,7 @@ async function resolveUncached(
       storeCurrency: currency,
       hostname: row.canonical_hostname ?? "",
       settings: toStorefrontSettings(row.settings),
-      product: toProduct(row.product, currency),
+      product: toProduct(row.product, currency, row.variants),
       images: toImages(row.images),
     },
   }

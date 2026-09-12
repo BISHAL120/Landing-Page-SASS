@@ -43,6 +43,7 @@ export function CheckoutFormSection({ props }: { props: CheckoutFormProps }) {
   const [notes, setNotes] = useState("")
   const [quantity, setQuantity] = useState(1)
   const [consent, setConsent] = useState(false)
+  const [variantId, setVariantId] = useState<string | null>(null)
   const [status, setStatus] = useState<Status>("idle")
   const [error, setError] = useState<string | null>(null)
 
@@ -106,6 +107,18 @@ export function CheckoutFormSection({ props }: { props: CheckoutFormProps }) {
   const product = data.product
   const isPurchasable = product !== null && product.availability === "AVAILABLE"
 
+  const variants = product?.variants ?? []
+  const hasVariants = variants.length > 0
+  const chosenVariant = variants.find((variant) => variant.id === variantId) ?? null
+
+  // What the shopper will actually be charged. With options, the product's own
+  // price is only what the page advertises; `create_order` prices from the
+  // variant row. Showing the product price beside a chosen option would be the
+  // page disagreeing with the receipt.
+  const unitPriceMinor = hasVariants
+    ? (chosenVariant?.priceMinor ?? null)
+    : (product?.priceMinor ?? 0)
+
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
 
@@ -131,6 +144,7 @@ export function CheckoutFormSection({ props }: { props: CheckoutFormProps }) {
             notes: props.askForNotes ? notes : "",
           },
           consent: props.consentLabel ? { marketing: consent } : {},
+          variantId: variantId ?? undefined,
           provider: provider ?? undefined,
           idempotencyKey: idempotencyKey.current,
         }),
@@ -187,11 +201,55 @@ export function CheckoutFormSection({ props }: { props: CheckoutFormProps }) {
               <div className="flex items-center justify-between rounded-xl border px-4 py-3" style={{ borderColor: theme.border }}>
                 <span className="text-sm" style={labelStyle}>
                   {product.title}
+                  {chosenVariant && ` — ${chosenVariant.name}`}
                 </span>
                 <span className="text-sm font-semibold" style={{ color: theme.textPrimary }}>
-                  {formatPrice(product.priceMinor, product.currency)}
+                  {unitPriceMinor === null
+                    ? `From ${formatPrice(Math.min(...variants.map((variant) => variant.priceMinor)), product.currency)}`
+                    : formatPrice(unitPriceMinor, product.currency)}
                 </span>
               </div>
+
+              {hasVariants && (
+                <fieldset className="flex flex-col gap-3">
+                  <legend className="text-sm" style={labelStyle}>
+                    Choose an option
+                  </legend>
+
+                  <div className="flex flex-col gap-2">
+                    {variants.map((variant) => (
+                      <label
+                        key={variant.id}
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-3"
+                        style={{
+                          borderColor:
+                            variantId === variant.id ? theme.accent : theme.border,
+                          backgroundColor: theme.surface,
+                        }}
+                      >
+                        <span className="flex items-center gap-3">
+                          <input
+                            type="radio"
+                            name="variant"
+                            value={variant.id}
+                            checked={variantId === variant.id}
+                            onChange={() => setVariantId(variant.id)}
+                            className="size-4"
+                            style={{ accentColor: theme.accent }}
+                          />
+                          <span className="text-sm" style={{ color: theme.textPrimary }}>
+                            {variant.name}
+                          </span>
+                        </span>
+
+                        <span className="text-sm" style={{ color: theme.textMuted }}>
+                          {formatPrice(variant.priceMinor, product.currency)}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
 
               <label className="flex flex-col gap-2">
                 <span className="text-sm" style={labelStyle}>
@@ -344,7 +402,10 @@ export function CheckoutFormSection({ props }: { props: CheckoutFormProps }) {
 
               <button
                 type="submit"
-                disabled={status === "submitting"}
+                // A product sold as options has none chosen by default, and the
+                // server refuses an order without one. Disabling the button says
+                // so before the shopper fills in the form and finds out.
+                disabled={status === "submitting" || (hasVariants && !chosenVariant)}
                 className="mt-1 inline-flex h-12 items-center justify-center rounded-lg px-7 text-sm font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
                 style={{ backgroundColor: theme.accent, color: theme.accentText }}
               >

@@ -132,7 +132,7 @@ export function toStorefrontData(
   detail: StoreDetail,
   hostname: string
 ): StorefrontData {
-  const { store, product, settings, images } = detail
+  const { store, product, settings, images, variants } = detail
 
   return {
     storeName: store.name,
@@ -158,6 +158,17 @@ export function toStorefrontData(
           compareAtPriceMinor: product.compare_at_price_minor,
           currency: product.currency,
           availability: product.availability,
+          // Only active options, matching what the resolver returns for a live
+          // storefront. The preview has to offer the same choices the real page
+          // will, or a merchant approves a page they cannot actually buy from.
+          variants: variants
+            .filter((variant) => variant.is_active)
+            .map((variant) => ({
+              id: variant.id,
+              name: variant.name,
+              priceMinor: variant.price_minor,
+              compareAtPriceMinor: variant.compare_at_price_minor,
+            })),
         }
       : null,
     // `is_primary` is already set on the first image by the product save.

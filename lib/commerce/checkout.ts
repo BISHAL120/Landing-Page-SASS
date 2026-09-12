@@ -26,6 +26,15 @@ export const checkoutRequestSchema = z.object({
   /** Consent captured with the order, per requirement 18.4. */
   consent: z.record(z.string(), z.boolean()).optional(),
   /**
+   * The option the shopper chose, when the product has options.
+   *
+   * Optional here even though `create_order` requires it for a product with
+   * active options: the requirement lives in the database, because a client that
+   * simply omits the field must not be able to buy the expensive option at the
+   * base price. This only says the value is a plausible id.
+   */
+  variantId: z.string().uuid().optional(),
+  /**
    * Which payment method the shopper picked.
    *
    * Optional because a deployment with one provider has no choice to present.
@@ -54,7 +63,10 @@ export type CheckoutRequest = z.infer<typeof checkoutRequestSchema>
  * vague: a stack trace or an internal constraint name is not an explanation a
  * shopper can use, and it is information they should not have.
  */
-export function checkoutErrorMessage(code: string | undefined): string {
+export function checkoutErrorMessage(
+  code: string | undefined,
+  message?: string
+): string {
   switch (code) {
     case "P0003":
       // The monthly order limit, raised by reserve_usage.
@@ -64,7 +76,11 @@ export function checkoutErrorMessage(code: string | undefined): string {
     case "P0014":
       return "This product is not available right now."
     case "P0015":
-      return "That option is not available. Please choose again."
+      // Two causes share this code: no option chosen at all, and an option that
+      // is no longer on sale. Both of the database's messages are written for a
+      // shopper, and "that option is not available" is a confusing thing to read
+      // when the real problem is that nothing was chosen.
+      return message?.trim() || "Please choose an option."
     case "22023":
       return "Please check the details you entered."
     default:

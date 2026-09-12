@@ -55,11 +55,49 @@ export type PaymentResult = {
   /** Which of our attempts this concerns. */
   providerReference: string
   outcome: PaymentOutcome
+  /**
+   * The provider's settlement id for this payment, when it reports one.
+   *
+   * Recorded on the attempt so a refund has something to reverse against. It is
+   * deliberately part of the normalized result and not dug out of the raw payload
+   * later: the payload is shaped by the provider, and a refund that depends on
+   * knowing SSLCommerz's field names is a refund that breaks when a second
+   * provider arrives.
+   */
+  providerTransactionId: string | null
   amountMinor: number | null
   currency: string | null
   eventType: string | null
   /** Stored for the audit trail. Never trusted for status. */
   payload: unknown
+}
+
+/** What the platform asks a provider to give back. */
+export type RefundRequest = {
+  /** The original payment, as the provider knows it. */
+  providerReference: string
+  /**
+   * The provider's settlement id for that payment, when it reports one.
+   *
+   * Null is not a reason to refuse: a provider that refunds against its own
+   * checkout reference does not need it.
+   */
+  providerTransactionId: string | null
+  amountMinor: number
+  currency: string
+  /** Our idempotency key for the refund. */
+  refundReference: string
+  reason: string
+}
+
+export type RefundResult = {
+  /** The provider's own id, kept so the refund can be queried later. */
+  providerRefundId: string | null
+  /**
+   * REFUNDED when the provider accepted it, PROCESSING when it took the request
+   * and settles asynchronously.
+   */
+  outcome: "REFUNDED" | "PROCESSING"
 }
 
 export type WebhookRequest = {
@@ -99,4 +137,15 @@ export type PaymentProvider = {
    * assertion that the provider really collected this money.
    */
   verifyWebhook(request: WebhookRequest): Promise<PaymentResult>
+  /**
+   * Sends money back to the shopper.
+   *
+   * Throws when the provider refuses, with its own words - the caller records
+   * that against the refund rather than losing it.
+   *
+   * Optional on purpose. A provider that cannot refund, and a test double that
+   * does not bother, leave this undefined, and the dashboard says refunds are
+   * unavailable rather than offering a button that always fails.
+   */
+  createRefund?(request: RefundRequest): Promise<RefundResult>
 }

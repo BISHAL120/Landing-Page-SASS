@@ -651,6 +651,7 @@ async function main() {
       reported_reference: reference,
       reported_outcome: "SUCCEEDED",
       reported_amount_minor: order?.total_minor,
+      reported_transaction_id: `testsettlement_${reference}`,
       reported_currency: "USD",
       provider_event_type: "payment.succeeded",
       raw_payload: { id: `evt-${RUN_ID}-ok` },
@@ -660,6 +661,18 @@ async function main() {
       "a verified callback marks the order paid",
       applied?.[0]?.applied === true && applied?.[0]?.order_status === "PAID",
       applied?.[0]
+    )
+
+    const { data: settledAttempt } = await admin
+      .from("payment_attempts")
+      .select("provider_transaction_id")
+      .eq("id", attempt?.id ?? "")
+      .single()
+
+    check(
+      "the attempt keeps the provider's settlement id for a later refund",
+      settledAttempt?.provider_transaction_id === `testsettlement_${reference}`,
+      settledAttempt
     )
 
     const { data: paidOrder } = await admin
@@ -706,6 +719,7 @@ async function main() {
       reported_reference: reference,
       reported_outcome: "SUCCEEDED",
       reported_amount_minor: order?.total_minor,
+      reported_transaction_id: `testsettlement_${reference}`,
       reported_currency: "USD",
       raw_payload: { id: `evt-${RUN_ID}-ok` },
     })
@@ -725,6 +739,7 @@ async function main() {
       reported_reference: reference,
       reported_outcome: "SUCCEEDED",
       reported_amount_minor: order?.total_minor,
+      reported_transaction_id: `testsettlement_${reference}`,
       reported_currency: "USD",
       raw_payload: { id: `evt-${RUN_ID}-ok-duplicate` },
     })
@@ -982,6 +997,212 @@ async function main() {
       "STAFF can still read the order they are allowed to see",
       staffRead?.length === 1,
       staffRead
+    )
+
+    // -----------------------------------------------------------------------
+    // Refunds
+    // -----------------------------------------------------------------------
+    // Two phases like a payment: requesting records the intent and moves the
+    // order, settling records what the provider did with it.
+
+    const { data: refund, error: refundError } = await admin.rpc(
+      "request_order_refund",
+      {
+        target_order_id: order?.id,
+        refund_reason: "Damaged in transit",
+        requested_by: owner.userId,
+      }
+    )
+
+    check(
+      "a paid order can be refunded",
+      !refundError && refund?.status === "PENDING",
+      { error: refundError?.message, status: refund?.status }
+    )
+
+    check(
+      "the refund records the payment it reverses",
+      refund?.provider_key === PROVIDER &&
+        refund?.provider_reference === reference &&
+        refund?.provider_transaction_id === `testsettlement_${reference}` &&
+        refund?.amount_minor === order?.total_minor,
+      {
+        provider: refund?.provider_key,
+        amount: refund?.amount_minor,
+        expected: order?.total_minor,
+      }
+    )
+
+    const { data: awaitingRefund } = await admin
+      .from("orders")
+      .select("status")
+      .eq("id", order?.id ?? "")
+      .single()
+
+    check(
+      "requesting a refund holds the order at REFUND_PENDING",
+      awaitingRefund?.status === "REFUND_PENDING",
+      awaitingRefund
+    )
+
+    const { data: settled, error: settleError } = await admin.rpc(
+      "settle_order_refund",
+      {
+        target_refund_id: refund?.id,
+        reported_refund_id: "testrefund_0001",
+        reported_outcome: "REFUNDED",
+      }
+    )
+
+    check(
+      "settling a refund marks the order refunded",
+      !settleError && settled?.status === "REFUNDED",
+      { error: settleError?.message, status: settled?.status }
+    )
+
+    const { data: refundHistory } = await admin
+      .from("order_status_history")
+      .select("from_status, to_status, reason")
+      .eq("order_id", order?.id ?? "")
+      .eq("to_status", "REFUNDED")
+
+    check(
+      "the refund is recorded in the order's history",
+      refundHistory?.length === 1 &&
+        refundHistory[0].from_status === "REFUND_PENDING" &&
+        (refundHistory[0].reason ?? "").includes(PROVIDER),
+      refundHistory
+    )
+
+    const { data: refundOutbox } = await admin
+      .from("tenant_outbox_events")
+      .select("topic")
+      .eq("topic", "order.refunded")
+
+    check(
+      "a completed refund queues a notification rather than sending one inline",
+      refundOutbox?.length === 1,
+      refundOutbox
+    )
+
+    // The index that makes a second refund impossible, not just the status
+    // guard - two concurrent requests would both pass that.
+    const { error: secondRefund } = await admin.rpc("request_order_refund", {
+      target_order_id: order?.id,
+      refund_reason: "Again",
+      requested_by: owner.userId,
+    })
+
+    check(
+      "an order cannot be refunded twice",
+      Boolean(secondRefund),
+      { code: secondRefund?.code, message: secondRefund?.message }
+    )
+
+    // -----------------------------------------------------------------------
+    // Who may refund, and what may be refunded
+    // -----------------------------------------------------------------------
+
+    const { data: unpaidOrder } = await createOrder(owner, {
+      idempotencyKey: `order-${RUN_ID}-unpaid-refund`,
+    })
+
+    const { error: unpaidRefundError } = await admin.rpc(
+      "request_order_refund",
+      {
+        target_order_id: unpaidOrder?.id,
+        refund_reason: "Never paid",
+        requested_by: owner.userId,
+      }
+    )
+
+    check(
+      "an unpaid order cannot be refunded",
+      unpaidRefundError?.code === "P0021",
+      unpaidRefundError?.code
+    )
+
+    const { error: staffRefundError } = await staffClient.rpc(
+      "request_order_refund",
+      {
+        target_order_id: unpaidOrder?.id,
+        refund_reason: "Staff attempt",
+        requested_by: null,
+      }
+    )
+
+    check(
+      "STAFF cannot refund",
+      staffRefundError?.code === "42501",
+      staffRefundError?.code
+    )
+
+    // A failed refund restores the order rather than leaving a paid order
+    // looking like a refund is in flight.
+    const { data: failedRefund } = await createOrder(owner, {
+      idempotencyKey: `order-${RUN_ID}-failed-refund`,
+    })
+
+    const { data: failedAttempt } = await admin.rpc("create_payment_attempt", {
+      target_order_id: failedRefund?.id,
+      payment_provider_key: PROVIDER,
+      attempt_idempotency_key: `attempt-${RUN_ID}-failed-refund`,
+    })
+
+    await admin.rpc("mark_payment_attempt_pending", {
+      target_attempt_id: failedAttempt?.id,
+      attempt_provider_reference: `ref-${RUN_ID}-failed-refund`,
+    })
+
+    await admin.rpc("apply_payment_result", {
+      payment_provider_key: PROVIDER,
+      reported_event_id: `evt-${RUN_ID}-failed-refund`,
+      reported_reference: `ref-${RUN_ID}-failed-refund`,
+      reported_outcome: "SUCCEEDED",
+      reported_amount_minor: failedRefund?.total_minor,
+      reported_transaction_id: `testsettlement_ref-${RUN_ID}-failed-refund`,
+      reported_currency: failedRefund?.currency,
+      raw_payload: { id: `evt-${RUN_ID}-failed-refund` },
+    })
+
+    const { data: refundToFail, error: refundToFailError } = await admin.rpc(
+      "request_order_refund",
+      {
+        target_order_id: failedRefund?.id,
+        refund_reason: "Provider will refuse",
+        requested_by: owner.userId,
+      }
+    )
+
+    const { data: restored } = await admin.rpc("settle_order_refund", {
+      target_refund_id: refundToFail?.id,
+      reported_refund_id: undefined,
+      reported_outcome: "FAILED",
+      reported_error: "The provider refused",
+    })
+
+    check(
+      "a failed refund returns the order to the status it had",
+      restored?.status === "PAID",
+      {
+        status: restored?.status,
+        requestError: refundToFailError?.message,
+        requestErrorCode: refundToFailError?.code,
+      }
+    )
+
+    // Re-running a settled refund must not move the order again.
+    const { data: replayed } = await admin.rpc("settle_order_refund", {
+      target_refund_id: refund?.id,
+      reported_refund_id: "testrefund_0001",
+      reported_outcome: "FAILED",
+      reported_error: "late duplicate",
+    })
+
+    check(
+      "a duplicate settlement cannot un-refund an order",
+      replayed?.status === "REFUNDED",
+      replayed?.status
     )
 
     // -----------------------------------------------------------------------

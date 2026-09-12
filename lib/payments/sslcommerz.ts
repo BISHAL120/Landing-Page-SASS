@@ -3,6 +3,8 @@ import type {
   PaymentProvider,
   PaymentResult,
   PaymentSession,
+  RefundRequest,
+  RefundResult,
   WebhookRequest,
 } from "./types"
 
@@ -285,6 +287,10 @@ export const sslcommerz: PaymentProvider = {
         providerEventId: `${transactionId}:${status}`,
         providerReference: transactionId,
         outcome,
+        providerTransactionId:
+          typeof body.bank_tran_id === "string" && body.bank_tran_id !== ""
+            ? body.bank_tran_id
+            : null,
         amountMinor: toMinorUnits(body.currency_amount ?? body.amount),
         currency: (body.currency_type || body.currency || "").toUpperCase() || null,
         eventType: `sslcommerz.${status.toLowerCase()}`,
@@ -351,14 +357,99 @@ export const sslcommerz: PaymentProvider = {
       throw new Error("SSLCommerz did not report an amount for that payment")
     }
 
+    // The bank's transaction id, which is what a refund is issued against. Read
+    // from the validation response in preference to the notification: the
+    // notification is the claim, the validation is the provider confirming it.
+    const settlementId =
+      typeof validated.bank_tran_id === "string" && validated.bank_tran_id !== ""
+        ? validated.bank_tran_id
+        : typeof body.bank_tran_id === "string" && body.bank_tran_id !== ""
+          ? body.bank_tran_id
+          : null
+
     return {
       providerEventId: `${transactionId}:${status}`,
       providerReference: transactionId,
       outcome: "SUCCEEDED",
+      providerTransactionId: settlementId,
       amountMinor,
       currency: validatedCurrency || null,
       eventType: "sslcommerz.valid",
       payload: { notification: body, validation: validated },
+    }
+  },
+
+  async createRefund(request: RefundRequest): Promise<RefundResult> {
+    const { storeId, storePassword, baseUrl } = credentials()
+
+    if (!storeId || !storePassword) {
+      throw new Error("SSLCommerz is not configured")
+    }
+
+    // SSLCommerz refunds against the bank's transaction id, not the checkout
+    // reference we invented, so an order whose settlement id was never recorded
+    // cannot be refunded through the API at all. `request_order_refund` refuses
+    // it before reaching here; this is the second lock on the same door.
+    if (!request.providerTransactionId) {
+      throw new Error(
+        "SSLCommerz needs the bank transaction id to refund, and none was recorded"
+      )
+    }
+
+    const query = new URLSearchParams({
+      bank_tran_id: request.providerTransactionId,
+      refund_trans_id: request.refundReference,
+      refund_amount: toDecimalString(request.amountMinor),
+      refund_remarks: request.reason.slice(0, 255),
+      store_id: storeId,
+      store_passwd: storePassword,
+      format: "json",
+    })
+
+    const response = await fetch(
+      `${baseUrl}/validator/api/merchantTransIDvalidationAPI.php?${query}`,
+      { method: "GET", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }
+    )
+
+    if (!response.ok) {
+      throw new Error(`SSLCommerz refund failed (${response.status})`)
+    }
+
+    const payload = (await response.json()) as Record<string, unknown>
+
+    if (payload.APIConnect !== "DONE") {
+      throw new Error(
+        `SSLCommerz refused the refund (${String(payload.APIConnect ?? "no status")})`
+      )
+    }
+
+    const status = String(payload.status ?? "").toLowerCase()
+
+    if (status === "failed") {
+      throw new Error(
+        String(payload.errorReason ?? "").trim() ||
+          "SSLCommerz could not initiate the refund"
+      )
+    }
+
+    if (status !== "success" && status !== "processing") {
+      throw new Error(`SSLCommerz returned an unknown refund status: ${status}`)
+    }
+
+    // Their wording for `success` is "refund request is initiated", and their
+    // separate status query is what reports `refunded` once the money has
+    // actually moved. Treated as REFUNDED here because the provider has accepted
+    // it and the alternative - leaving every refund at PROCESSING with nothing
+    // to settle it - would strand the order in REFUND_PENDING forever.
+    //
+    // `providerRefundId` is kept precisely so a reconciliation job can confirm
+    // settlement later; that job is the follow-up this comment is owed.
+    return {
+      providerRefundId:
+        typeof payload.refund_ref_id === "string"
+          ? payload.refund_ref_id
+          : null,
+      outcome: "REFUNDED",
     }
   },
 }

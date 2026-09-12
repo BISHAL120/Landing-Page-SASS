@@ -8,6 +8,8 @@ export type OrderStatusHistoryRow =
   Database["public"]["Tables"]["order_status_history"]["Row"]
 export type PaymentAttemptRow =
   Database["public"]["Tables"]["payment_attempts"]["Row"]
+export type OrderRefundRow =
+  Database["public"]["Tables"]["order_refunds"]["Row"]
 export type CustomerRow = Database["public"]["Tables"]["customers"]["Row"]
 
 /**
@@ -159,6 +161,12 @@ export type OrderDetail = {
   history: OrderStatusHistoryRow[]
   /** Newest first: the current attempt is the one that matters. */
   attempts: PaymentAttemptRow[]
+  /**
+   * Newest first. At most one is live - the database allows a single non-failed
+   * refund per order - so a caller reading `refunds[0]` is reading the one that
+   * decides whether the order can be refunded again.
+   */
+  refunds: OrderRefundRow[]
   customer: Pick<
     CustomerRow,
     "id" | "name" | "email" | "phone" | "notes"
@@ -175,7 +183,7 @@ export async function getOrderDetail(
   const { data, error } = await supabase
     .from("orders")
     .select(
-      "*, order_items(*), order_status_history(*), payment_attempts(*), customers(id, name, email, phone, notes), stores(id, name, subdomain)"
+      "*, order_items(*), order_status_history(*), payment_attempts(*), order_refunds(*), customers(id, name, email, phone, notes), stores(id, name, subdomain)"
     )
     .eq("workspace_id", workspaceId)
     .eq("id", orderId)
@@ -189,6 +197,7 @@ export async function getOrderDetail(
     order_items = [],
     order_status_history = [],
     payment_attempts = [],
+    order_refunds = [],
     customers,
     stores,
     ...order
@@ -202,6 +211,7 @@ export async function getOrderDetail(
     items: order_items ?? [],
     history: byOldestFirst(order_status_history ?? []),
     attempts: byOldestFirst(payment_attempts ?? []).reverse(),
+    refunds: byOldestFirst(order_refunds ?? []).reverse(),
     customer: (Array.isArray(customers) ? customers[0] : customers) ?? null,
     store: (Array.isArray(stores) ? stores[0] : stores) ?? null,
   }

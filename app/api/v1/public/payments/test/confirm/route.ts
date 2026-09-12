@@ -78,6 +78,7 @@ export async function POST(request: NextRequest) {
       // this app, so there is no independent figure for it to report.
       reported_amount_minor: attempt.amount_minor,
       reported_currency: attempt.currency,
+      reported_transaction_id: result.providerTransactionId ?? undefined,
       provider_event_type: result.eventType ?? undefined,
       raw_payload: (result.payload ?? {}) as never,
     }

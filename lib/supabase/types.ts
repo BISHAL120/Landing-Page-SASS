@@ -340,6 +340,111 @@ export type Database = {
           },
         ]
       }
+      order_refunds: {
+        Row: {
+          amount_minor: number
+          completed_at: string | null
+          created_at: string
+          currency: string
+          id: string
+          last_error: string | null
+          order_id: string
+          payment_attempt_id: string | null
+          previous_order_status: Database["public"]["Enums"]["order_status"]
+          provider_key: string
+          provider_reference: string | null
+          provider_refund_id: string | null
+          provider_transaction_id: string | null
+          reason: string
+          refund_reference: string
+          requested_by: string | null
+          status: Database["public"]["Enums"]["refund_status"]
+          store_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          amount_minor: number
+          completed_at?: string | null
+          created_at?: string
+          currency: string
+          id?: string
+          last_error?: string | null
+          order_id: string
+          payment_attempt_id?: string | null
+          previous_order_status: Database["public"]["Enums"]["order_status"]
+          provider_key: string
+          provider_reference?: string | null
+          provider_refund_id?: string | null
+          provider_transaction_id?: string | null
+          reason: string
+          refund_reference: string
+          requested_by?: string | null
+          status?: Database["public"]["Enums"]["refund_status"]
+          store_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          amount_minor?: number
+          completed_at?: string | null
+          created_at?: string
+          currency?: string
+          id?: string
+          last_error?: string | null
+          order_id?: string
+          payment_attempt_id?: string | null
+          previous_order_status?: Database["public"]["Enums"]["order_status"]
+          provider_key?: string
+          provider_reference?: string | null
+          provider_refund_id?: string | null
+          provider_transaction_id?: string | null
+          reason?: string
+          refund_reference?: string
+          requested_by?: string | null
+          status?: Database["public"]["Enums"]["refund_status"]
+          store_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "order_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_refunds_payment_attempt_id_fkey"
+            columns: ["payment_attempt_id"]
+            isOneToOne: false
+            referencedRelation: "payment_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_refunds_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_refunds_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_refunds_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_status_history: {
         Row: {
           changed_by: string | null
@@ -698,6 +803,7 @@ export type Database = {
           provider_key: string
           provider_metadata: Json
           provider_reference: string | null
+          provider_transaction_id: string | null
           return_url: string | null
           status: Database["public"]["Enums"]["payment_attempt_status"]
           store_id: string
@@ -717,6 +823,7 @@ export type Database = {
           provider_key: string
           provider_metadata?: Json
           provider_reference?: string | null
+          provider_transaction_id?: string | null
           return_url?: string | null
           status?: Database["public"]["Enums"]["payment_attempt_status"]
           store_id: string
@@ -736,6 +843,7 @@ export type Database = {
           provider_key?: string
           provider_metadata?: Json
           provider_reference?: string | null
+          provider_transaction_id?: string | null
           return_url?: string | null
           status?: Database["public"]["Enums"]["payment_attempt_status"]
           store_id?: string
@@ -1972,6 +2080,7 @@ export type Database = {
           reported_event_id: string
           reported_outcome: string
           reported_reference: string
+          reported_transaction_id?: string
         }
         Returns: {
           applied: boolean
@@ -2057,6 +2166,7 @@ export type Database = {
           provider_key: string
           provider_metadata: Json
           provider_reference: string | null
+          provider_transaction_id: string | null
           return_url: string | null
           status: Database["public"]["Enums"]["payment_attempt_status"]
           store_id: string
@@ -2216,6 +2326,7 @@ export type Database = {
           provider_key: string
           provider_metadata: Json
           provider_reference: string | null
+          provider_transaction_id: string | null
           return_url: string | null
           status: Database["public"]["Enums"]["payment_attempt_status"]
           store_id: string
@@ -2228,6 +2339,17 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      order_refund_context: {
+        Args: { target_order_id: string }
+        Returns: {
+          amount_minor: number
+          currency: string
+          payment_attempt_id: string
+          provider_key: string
+          provider_reference: string
+          provider_transaction_id: string
+        }[]
       }
       publish_page: {
         Args: {
@@ -2255,6 +2377,41 @@ export type Database = {
         }
       }
       release_usage: { Args: { reservation_id: string }; Returns: undefined }
+      request_order_refund: {
+        Args: {
+          refund_reason: string
+          requested_by?: string
+          target_order_id: string
+        }
+        Returns: {
+          amount_minor: number
+          completed_at: string | null
+          created_at: string
+          currency: string
+          id: string
+          last_error: string | null
+          order_id: string
+          payment_attempt_id: string | null
+          previous_order_status: Database["public"]["Enums"]["order_status"]
+          provider_key: string
+          provider_reference: string | null
+          provider_refund_id: string | null
+          provider_transaction_id: string | null
+          reason: string
+          refund_reference: string
+          requested_by: string | null
+          status: Database["public"]["Enums"]["refund_status"]
+          store_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "order_refunds"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       reserve_usage: {
         Args: {
           amount: number
@@ -2327,6 +2484,43 @@ export type Database = {
           variants_data?: Json
         }
         Returns: string
+      }
+      settle_order_refund: {
+        Args: {
+          reported_error?: string
+          reported_outcome?: string
+          reported_refund_id?: string
+          target_refund_id: string
+        }
+        Returns: {
+          cancelled_at: string | null
+          consent: Json
+          created_at: string
+          currency: string
+          customer_email: string
+          customer_id: string | null
+          customer_name: string | null
+          customer_notes: string | null
+          customer_phone: string | null
+          failed_at: string | null
+          id: string
+          idempotency_key: string
+          paid_at: string | null
+          public_id: string
+          status: Database["public"]["Enums"]["order_status"]
+          store_id: string
+          subtotal_minor: number
+          total_minor: number
+          updated_at: string
+          usage_reservation_id: string | null
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "orders"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       storage_workspace_id: { Args: { object_name: string }; Returns: string }
       store_subdomain_available: {
@@ -2441,6 +2635,12 @@ export type Database = {
         | "READY"
         | "FAILED"
       publication_kind: "PUBLISH" | "ROLLBACK"
+      refund_status:
+        | "PENDING"
+        | "PROCESSING"
+        | "REFUNDED"
+        | "FAILED"
+        | "CANCELLED"
       reservation_state: "RESERVED" | "COMMITTED" | "RELEASED"
       storage_mode: "SHARED" | "DEDICATED"
       store_status: "DRAFT" | "PUBLISHED" | "UNPUBLISHED" | "SUSPENDED"
@@ -2626,6 +2826,13 @@ export const Constants = {
         "FAILED",
       ],
       publication_kind: ["PUBLISH", "ROLLBACK"],
+      refund_status: [
+        "PENDING",
+        "PROCESSING",
+        "REFUNDED",
+        "FAILED",
+        "CANCELLED",
+      ],
       reservation_state: ["RESERVED", "COMMITTED", "RELEASED"],
       storage_mode: ["SHARED", "DEDICATED"],
       store_status: ["DRAFT", "PUBLISHED", "UNPUBLISHED", "SUSPENDED"],

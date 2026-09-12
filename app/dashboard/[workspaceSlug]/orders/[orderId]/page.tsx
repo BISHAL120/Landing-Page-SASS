@@ -4,6 +4,7 @@ import { UserGroupIcon, Store01Icon } from "@hugeicons/core-free-icons"
 import { notFound } from "next/navigation"
 
 import { OrderFulfillmentControls } from "@/components/commerce/order-fulfillment-controls"
+import { OrderRefundControls } from "@/components/commerce/order-refund-controls"
 import {
   ORDER_STATUS_LABELS,
   OrderStatusBadge,
@@ -60,7 +61,7 @@ const Page = async ({
     notFound()
   }
 
-  const { order, items, history, attempts, customer, store } = detail
+  const { order, items, history, attempts, refunds, customer, store } = detail
   const canManage = hasPermission(membership.role, "order.manage")
   const base = `/dashboard/${workspaceSlug}/orders`
 
@@ -280,6 +281,25 @@ const Page = async ({
               </div>
             </Section>
           )}
+
+          <Section title="Refund">
+            <div className="rounded-xl border border-white/10 bg-[#121212] p-4">
+              {canManage ? (
+                <OrderRefundControls
+                  workspaceId={workspace.id}
+                  orderId={order.id}
+                  status={order.status}
+                  currency={order.currency}
+                  totalMinor={order.total_minor}
+                  refunds={refunds}
+                />
+              ) : (
+                <p className="text-sm text-white/40">
+                  Your role can see this order but not refund it.
+                </p>
+              )}
+            </div>
+          </Section>
 
           <Section title="Fulfilment">
             <div className="rounded-xl border border-white/10 bg-[#121212] p-4">

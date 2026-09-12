@@ -3,6 +3,8 @@ import type {
   PaymentProvider,
   PaymentResult,
   PaymentSession,
+  RefundRequest,
+  RefundResult,
   WebhookRequest,
 } from "./types"
 
@@ -119,10 +121,33 @@ export const testGateway: PaymentProvider = {
       providerEventId,
       providerReference: reference,
       outcome,
+      // Synthetic, because this gateway has no bank behind it. Present so the
+      // refund path can be exercised locally: a null here would make every test
+      // refund refuse for the same reason a real unrecorded settlement does.
+      providerTransactionId: `testsettlement_${reference}`,
       amountMinor: null,
       currency: null,
       eventType: `test.payment.${outcome.toLowerCase()}`,
       payload: source,
+    }
+  },
+
+  /**
+   * Refunds immediately.
+   *
+   * Present so the refund flow can be exercised end to end without a provider
+   * account - the same reason this gateway exists at all. It records nothing:
+   * the refund row and the order transition are the platform's, and they are
+   * what the tests are checking.
+   */
+  async createRefund(request: RefundRequest): Promise<RefundResult> {
+    if (request.amountMinor <= 0) {
+      throw new Error("The test gateway was asked to refund nothing")
+    }
+
+    return {
+      providerRefundId: `testrefund_${crypto.randomUUID()}`,
+      outcome: "REFUNDED",
     }
   },
 }

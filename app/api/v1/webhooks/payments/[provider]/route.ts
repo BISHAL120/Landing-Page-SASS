@@ -92,6 +92,10 @@ export async function POST(
       // this attempt before anything is applied.
       reported_amount_minor: result.amountMinor ?? undefined,
       reported_currency: result.currency ?? undefined,
+      // Recorded on the attempt so a refund has something to reverse against.
+      // The adapter is the only thing that knows which field its provider puts
+      // it in.
+      reported_transaction_id: result.providerTransactionId ?? undefined,
       provider_event_type: result.eventType ?? undefined,
       raw_payload: (result.payload ?? {}) as never,
     }

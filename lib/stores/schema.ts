@@ -43,7 +43,7 @@ export const RESERVED_SUBDOMAINS = [
   "login",
   "signup",
   "register",
-  "launchlayer",
+  "bikry",
   "localhost",
   "ftp",
   "git",

@@ -31,8 +31,9 @@ export const SIDEBAR_FEATURE_KEYS = ["analytics.basic"] as const
 /**
  * Features named when telling a merchant what a higher plan would add.
  *
- * Deliberately not a link: plans and billing arrive with the billing phase, and
- * an upgrade button that goes nowhere is worse than a sentence.
+ * Shown as a sentence rather than a button: self-serve plan changes are not
+ * built, so the only route is support, and an upgrade button that goes nowhere
+ * is worse than a sentence.
  */
 export const SIDEBAR_UPGRADE_HINT =
-  "Analytics, custom domains and Meta tracking need a higher plan."
+  "Analytics, custom domains and Meta tracking need a higher plan — see Billing."

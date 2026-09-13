@@ -102,6 +102,18 @@ function messageFor(event: OutboxEvent): Message | null {
           `Order: ${String(event.payload.orderId ?? "")}`,
       }
 
+    case "subscription.paid":
+      return {
+        subject: "Payment received — your plan is active",
+        body:
+          `We recorded a payment of ${formatAmount(event.payload.amountMinor, event.payload.currency)} ` +
+          `for ${String(event.payload.invoiceNumber ?? "your invoice")}.\n\n` +
+          (event.payload.periodEnd
+            ? `Your plan is active until ${String(event.payload.periodEnd).slice(0, 10)}.\n\n`
+            : "") +
+          `Recorded by: ${String(event.payload.source ?? "the platform")}.`,
+      }
+
     case "order.paid_after_close":
       // The one outcome a merchant cannot see in their own dashboard: money
       // taken for an order that will not be fulfilled. Worth an email of its own

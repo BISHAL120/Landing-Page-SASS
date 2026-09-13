@@ -339,6 +339,73 @@ export type Database = {
           },
         ]
       }
+      marketplace_purchases: {
+        Row: {
+          amount_minor: number
+          created_at: string
+          currency: string
+          id: string
+          price_id: string | null
+          purchased_at: string | null
+          reason: string | null
+          reference: string | null
+          status: Database["public"]["Enums"]["marketplace_purchase_status"]
+          updated_at: string
+          variant_id: string
+          workspace_id: string
+        }
+        Insert: {
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          price_id?: string | null
+          purchased_at?: string | null
+          reason?: string | null
+          reference?: string | null
+          status?: Database["public"]["Enums"]["marketplace_purchase_status"]
+          updated_at?: string
+          variant_id: string
+          workspace_id: string
+        }
+        Update: {
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          price_id?: string | null
+          purchased_at?: string | null
+          reason?: string | null
+          reference?: string | null
+          status?: Database["public"]["Enums"]["marketplace_purchase_status"]
+          updated_at?: string
+          variant_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_purchases_price_id_fkey"
+            columns: ["price_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_prices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_purchases_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_variants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_purchases_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       marketplace_variants: {
         Row: {
           component: string
@@ -1318,6 +1385,148 @@ export type Database = {
           },
         ]
       }
+      platform_payment_attempts: {
+        Row: {
+          amount_minor: number
+          cancel_url: string | null
+          completed_at: string | null
+          context: Database["public"]["Enums"]["platform_payment_context"]
+          created_at: string
+          currency: string
+          expires_at: string | null
+          id: string
+          idempotency_key: string
+          invoice_id: string | null
+          provider_key: string
+          provider_metadata: Json
+          provider_reference: string | null
+          provider_transaction_id: string | null
+          purchase_id: string | null
+          return_url: string | null
+          status: Database["public"]["Enums"]["payment_attempt_status"]
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          amount_minor: number
+          cancel_url?: string | null
+          completed_at?: string | null
+          context: Database["public"]["Enums"]["platform_payment_context"]
+          created_at?: string
+          currency: string
+          expires_at?: string | null
+          id?: string
+          idempotency_key: string
+          invoice_id?: string | null
+          provider_key: string
+          provider_metadata?: Json
+          provider_reference?: string | null
+          provider_transaction_id?: string | null
+          purchase_id?: string | null
+          return_url?: string | null
+          status?: Database["public"]["Enums"]["payment_attempt_status"]
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          amount_minor?: number
+          cancel_url?: string | null
+          completed_at?: string | null
+          context?: Database["public"]["Enums"]["platform_payment_context"]
+          created_at?: string
+          currency?: string
+          expires_at?: string | null
+          id?: string
+          idempotency_key?: string
+          invoice_id?: string | null
+          provider_key?: string
+          provider_metadata?: Json
+          provider_reference?: string | null
+          provider_transaction_id?: string | null
+          purchase_id?: string | null
+          return_url?: string | null
+          status?: Database["public"]["Enums"]["payment_attempt_status"]
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_payment_attempts_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_payment_attempts_purchase_fk"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_purchases"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_payment_attempts_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_payment_events: {
+        Row: {
+          attempt_id: string | null
+          event_type: string | null
+          id: string
+          payload: Json
+          processed_at: string | null
+          provider_event_id: string
+          provider_key: string
+          received_at: string
+          rejection_reason: string | null
+          workspace_id: string
+        }
+        Insert: {
+          attempt_id?: string | null
+          event_type?: string | null
+          id?: string
+          payload?: Json
+          processed_at?: string | null
+          provider_event_id: string
+          provider_key: string
+          received_at?: string
+          rejection_reason?: string | null
+          workspace_id: string
+        }
+        Update: {
+          attempt_id?: string | null
+          event_type?: string | null
+          id?: string
+          payload?: Json
+          processed_at?: string | null
+          provider_event_id?: string
+          provider_key?: string
+          received_at?: string
+          rejection_reason?: string | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_payment_events_attempt_id_fkey"
+            columns: ["attempt_id"]
+            isOneToOne: false
+            referencedRelation: "platform_payment_attempts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "platform_payment_events_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_addons: {
         Row: {
           created_at: string
@@ -1876,8 +2085,90 @@ export type Database = {
           },
         ]
       }
+      subscription_invoices: {
+        Row: {
+          created_at: string
+          currency: string
+          discount_minor: number
+          due_at: string | null
+          id: string
+          issued_at: string
+          notes: string | null
+          number: string
+          paid_at: string | null
+          paid_reference: string | null
+          paid_source: string | null
+          period_end: string
+          period_start: string
+          status: Database["public"]["Enums"]["invoice_status"]
+          subscription_id: string
+          subtotal_minor: number
+          total_minor: number
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          currency: string
+          discount_minor?: number
+          due_at?: string | null
+          id?: string
+          issued_at?: string
+          notes?: string | null
+          number: string
+          paid_at?: string | null
+          paid_reference?: string | null
+          paid_source?: string | null
+          period_end: string
+          period_start: string
+          status?: Database["public"]["Enums"]["invoice_status"]
+          subscription_id: string
+          subtotal_minor?: number
+          total_minor?: number
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          currency?: string
+          discount_minor?: number
+          due_at?: string | null
+          id?: string
+          issued_at?: string
+          notes?: string | null
+          number?: string
+          paid_at?: string | null
+          paid_reference?: string | null
+          paid_source?: string | null
+          period_end?: string
+          period_start?: string
+          status?: Database["public"]["Enums"]["invoice_status"]
+          subscription_id?: string
+          subtotal_minor?: number
+          total_minor?: number
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscription_invoices_subscription_id_fkey"
+            columns: ["subscription_id"]
+            isOneToOne: false
+            referencedRelation: "subscriptions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subscription_invoices_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subscriptions: {
         Row: {
+          billing_interval: Database["public"]["Enums"]["plan_interval"]
           cancellation_effective_at: string | null
           cancelled_at: string | null
           created_at: string
@@ -1892,6 +2183,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          billing_interval?: Database["public"]["Enums"]["plan_interval"]
           cancellation_effective_at?: string | null
           cancelled_at?: string | null
           created_at?: string
@@ -1906,6 +2198,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          billing_interval?: Database["public"]["Enums"]["plan_interval"]
           cancellation_effective_at?: string | null
           cancelled_at?: string | null
           created_at?: string
@@ -1993,6 +2286,84 @@ export type Database = {
             foreignKeyName: "tenant_databases_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: true
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_operations: {
+        Row: {
+          attempts: number
+          completed_at: string | null
+          created_at: string
+          error_code: string | null
+          error_detail: string | null
+          id: string
+          kind: Database["public"]["Enums"]["tenant_operation_kind"]
+          progress: number
+          reason: string
+          requested_at: string
+          requested_by: string | null
+          started_at: string | null
+          state: Database["public"]["Enums"]["tenant_operation_state"]
+          step: string | null
+          target_mode: Database["public"]["Enums"]["storage_mode"] | null
+          target_schema_version: number | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          error_detail?: string | null
+          id?: string
+          kind: Database["public"]["Enums"]["tenant_operation_kind"]
+          progress?: number
+          reason: string
+          requested_at?: string
+          requested_by?: string | null
+          started_at?: string | null
+          state?: Database["public"]["Enums"]["tenant_operation_state"]
+          step?: string | null
+          target_mode?: Database["public"]["Enums"]["storage_mode"] | null
+          target_schema_version?: number | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          attempts?: number
+          completed_at?: string | null
+          created_at?: string
+          error_code?: string | null
+          error_detail?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["tenant_operation_kind"]
+          progress?: number
+          reason?: string
+          requested_at?: string
+          requested_by?: string | null
+          started_at?: string | null
+          state?: Database["public"]["Enums"]["tenant_operation_state"]
+          step?: string | null
+          target_mode?: Database["public"]["Enums"]["storage_mode"] | null
+          target_schema_version?: number | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_operations_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tenant_operations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
             referencedRelation: "workspaces"
             referencedColumns: ["id"]
           },
@@ -2428,6 +2799,14 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: string
       }
+      admin_cancel_subscription: {
+        Args: { p_reason: string; p_workspace_id: string }
+        Returns: undefined
+      }
+      admin_cancel_tenant_operation: {
+        Args: { p_operation_id: string; p_reason: string }
+        Returns: undefined
+      }
       admin_grant_feature: {
         Args: {
           p_ends_at?: string
@@ -2459,6 +2838,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      admin_issue_invoice: {
+        Args: { p_reason: string; p_workspace_id: string }
+        Returns: string
+      }
       admin_reactivate_profile: {
         Args: { p_reason: string; p_user_id: string }
         Returns: undefined
@@ -2467,12 +2850,44 @@ export type Database = {
         Args: { p_reason: string; p_store_id: string }
         Returns: undefined
       }
+      admin_reactivate_subscription: {
+        Args: { p_period_end: string; p_reason: string; p_workspace_id: string }
+        Returns: undefined
+      }
       admin_reactivate_workspace: {
         Args: { p_reason: string; p_workspace_id: string }
         Returns: undefined
       }
+      admin_record_manual_payment: {
+        Args: {
+          p_amount_minor: number
+          p_invoice_id: string
+          p_reason: string
+          p_reference: string
+        }
+        Returns: undefined
+      }
+      admin_record_marketplace_purchase: {
+        Args: {
+          p_amount_minor: number
+          p_currency: string
+          p_reason: string
+          p_reference: string
+          p_variant_id: string
+          p_workspace_id: string
+        }
+        Returns: string
+      }
+      admin_request_tenant_operation: {
+        Args: { p_kind: string; p_reason: string; p_workspace_id: string }
+        Returns: string
+      }
       admin_retry_outbox_event: {
         Args: { p_event_id: string; p_reason: string }
+        Returns: undefined
+      }
+      admin_retry_tenant_operation: {
+        Args: { p_operation_id: string; p_reason: string }
         Returns: undefined
       }
       admin_revoke_feature: {
@@ -2719,6 +3134,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_subscription_invoice: {
+        Args: {
+          target_period_end: string
+          target_period_start: string
+          target_subscription_id: string
+        }
+        Returns: string
+      }
       create_workspace: {
         Args: { workspace_name: string; workspace_slug: string }
         Returns: {
@@ -2745,6 +3168,11 @@ export type Database = {
         Returns: undefined
       }
       enforce_subscription_expiry: { Args: never; Returns: number }
+      ensure_renewal_invoice: {
+        Args: { target_workspace_id: string }
+        Returns: string
+      }
+      ensure_renewal_invoices: { Args: never; Returns: number }
       ensure_usage_period: {
         Args: { target_workspace_id: string }
         Returns: string
@@ -2819,6 +3247,16 @@ export type Database = {
           status: Database["public"]["Enums"]["membership_status"]
           user_id: string
         }[]
+      }
+      mark_invoice_paid: {
+        Args: {
+          reported_amount_minor: number
+          reported_currency: string
+          reported_reference: string
+          reported_source: string
+          target_invoice_id: string
+        }
+        Returns: undefined
       }
       mark_payment_attempt_pending: {
         Args: {
@@ -3084,6 +3522,23 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: boolean
       }
+      subscription_billing_summary: {
+        Args: { target_workspace_id: string }
+        Returns: {
+          billing_interval: Database["public"]["Enums"]["plan_interval"]
+          // Hand-narrowed: the plan and invoice columns come from LEFT JOINs, so
+          // they are nullable even though the generator types them non-null.
+          cancels_at: string | null
+          current_period_end: string
+          next_amount_minor: number | null
+          next_currency: string | null
+          next_due_at: string | null
+          next_invoice_id: string | null
+          next_invoice_number: string | null
+          plan_name: string | null
+          status: Database["public"]["Enums"]["subscription_status"]
+        }[]
+      }
       subscription_grace_interval: { Args: never; Returns: string }
       sync_section_installations: {
         Args: {
@@ -3145,6 +3600,9 @@ export type Database = {
         Args: { p_slug: string }
         Returns: {
           status: string
+          // Hand-corrected: the column is nullable and the SQL carries no
+          // `not null`; the generator types every RETURNS TABLE column as
+          // non-null. Re-check after `db:types`.
           suspended_reason: string | null
           workspace_id: string
         }[]
@@ -3158,6 +3616,22 @@ export type Database = {
           orders_total: number
           orders_withheld: number
           revenue_by_currency: Json
+        }[]
+      }
+      workspace_invoices: {
+        Args: { target_workspace_id: string }
+        Returns: {
+          currency: string
+          // Hand-narrowed: these columns are nullable in the table.
+          due_at: string | null
+          id: string
+          issued_at: string
+          number: string
+          paid_at: string | null
+          period_end: string
+          period_start: string
+          status: Database["public"]["Enums"]["invoice_status"]
+          total_minor: number
         }[]
       }
       workspace_marketplace_allowance: {
@@ -3191,6 +3665,7 @@ export type Database = {
         Args: never
         Returns: {
           slug: string
+          // Hand-corrected, as above: the column is nullable.
           suspended_reason: string | null
         }[]
       }
@@ -3200,10 +3675,12 @@ export type Database = {
       domain_type: "SUBDOMAIN" | "CUSTOM"
       enforcement_behavior: "BLOCK" | "GRACE" | "OVERAGE"
       feature_value_type: "BOOLEAN" | "INTEGER" | "DECIMAL" | "ENUM"
+      invoice_status: "OPEN" | "PAID" | "VOID"
       library_source: "FREE" | "PLAN" | "PURCHASE" | "GRANT"
       library_status: "ACTIVE" | "REVOKED"
       marketplace_entitlement_type: "FREE" | "PLAN" | "PURCHASE"
       marketplace_lifecycle: "DRAFT" | "PUBLISHED" | "RETIRED"
+      marketplace_purchase_status: "PENDING" | "PAID" | "REFUNDED" | "VOID"
       membership_status: "ACTIVE" | "INVITED" | "SUSPENDED"
       order_status:
         | "DRAFT"
@@ -3230,6 +3707,7 @@ export type Database = {
         | "EXPIRED"
       plan_interval: "MONTHLY" | "YEARLY"
       plan_lifecycle: "DRAFT" | "PUBLISHED" | "RETIRED"
+      platform_payment_context: "PLATFORM_BILLING" | "MARKETPLACE"
       product_availability: "DRAFT" | "AVAILABLE" | "SOLD_OUT" | "ARCHIVED"
       profile_status: "ACTIVE" | "SUSPENDED"
       provisioning_status:
@@ -3255,6 +3733,14 @@ export type Database = {
         | "SUSPENDED"
         | "CANCELLED"
         | "EXPIRED"
+      tenant_operation_kind: "PROVISION_DEDICATED" | "MIGRATE_SCHEMA"
+      tenant_operation_state:
+        | "REQUESTED"
+        | "PROVISIONING"
+        | "MIGRATING"
+        | "READY"
+        | "FAILED"
+        | "CANCELLED"
       workspace_role: "OWNER" | "ADMIN" | "STAFF"
       workspace_status: "ACTIVE" | "SUSPENDED" | "PENDING_DELETION"
     }
@@ -3391,10 +3877,12 @@ export const Constants = {
       domain_type: ["SUBDOMAIN", "CUSTOM"],
       enforcement_behavior: ["BLOCK", "GRACE", "OVERAGE"],
       feature_value_type: ["BOOLEAN", "INTEGER", "DECIMAL", "ENUM"],
+      invoice_status: ["OPEN", "PAID", "VOID"],
       library_source: ["FREE", "PLAN", "PURCHASE", "GRANT"],
       library_status: ["ACTIVE", "REVOKED"],
       marketplace_entitlement_type: ["FREE", "PLAN", "PURCHASE"],
       marketplace_lifecycle: ["DRAFT", "PUBLISHED", "RETIRED"],
+      marketplace_purchase_status: ["PENDING", "PAID", "REFUNDED", "VOID"],
       membership_status: ["ACTIVE", "INVITED", "SUSPENDED"],
       order_status: [
         "DRAFT",
@@ -3424,6 +3912,7 @@ export const Constants = {
       ],
       plan_interval: ["MONTHLY", "YEARLY"],
       plan_lifecycle: ["DRAFT", "PUBLISHED", "RETIRED"],
+      platform_payment_context: ["PLATFORM_BILLING", "MARKETPLACE"],
       product_availability: ["DRAFT", "AVAILABLE", "SOLD_OUT", "ARCHIVED"],
       profile_status: ["ACTIVE", "SUSPENDED"],
       provisioning_status: [
@@ -3451,6 +3940,15 @@ export const Constants = {
         "SUSPENDED",
         "CANCELLED",
         "EXPIRED",
+      ],
+      tenant_operation_kind: ["PROVISION_DEDICATED", "MIGRATE_SCHEMA"],
+      tenant_operation_state: [
+        "REQUESTED",
+        "PROVISIONING",
+        "MIGRATING",
+        "READY",
+        "FAILED",
+        "CANCELLED",
       ],
       workspace_role: ["OWNER", "ADMIN", "STAFF"],
       workspace_status: ["ACTIVE", "SUSPENDED", "PENDING_DELETION"],

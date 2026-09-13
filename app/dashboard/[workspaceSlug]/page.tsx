@@ -446,10 +446,10 @@ const Page = async ({
             </p>
 
             <Link
-              href={`/dashboard/${workspaceSlug}/billing`}
+              href={`/billing/${workspaceSlug}`}
               className="shrink-0 text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
             >
-              See plans
+              Billing
             </Link>
           </div>
         )}
@@ -526,8 +526,8 @@ const Page = async ({
 
           {features.some((feature) => !feature.enabled) && (
             <p className="text-xs text-white/40">
-              Locked features stay disabled on this plan. Changing plan arrives
-              with the billing phase.
+              Locked features stay disabled on this plan. Changing plan is
+              arranged with support.
             </p>
           )}
         </section>

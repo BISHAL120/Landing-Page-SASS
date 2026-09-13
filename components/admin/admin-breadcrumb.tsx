@@ -22,11 +22,15 @@ import {
  */
 const SECTION_LABELS: Record<string, string> = {
   workspaces: "Workspaces",
+  tenants: "Tenants",
   stores: "Stores",
+  domains: "Domains",
   users: "Accounts",
   jobs: "Jobs",
+  payments: "Payments",
   audit: "Audit",
   plans: "Plans",
+  subscriptions: "Subscriptions",
   marketplace: "Marketplace",
 }
 

@@ -15,7 +15,7 @@ import {
   SIDEBAR_FEATURE_KEYS,
 } from "@/lib/dashboard/sidebar"
 import { canUseFeature } from "@/lib/entitlements/service"
-import { ROLE_LABELS } from "@/lib/permissions"
+import { hasPermission, ROLE_LABELS } from "@/lib/permissions"
 import { createClient } from "@/lib/supabase/server"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { getPlanSummary } from "@/lib/workspaces/queries"
@@ -130,7 +130,9 @@ const DashboardLayout = async ({
           // on when access returns.
           <SubscriptionBlocked
             workspaceName={workspace.name}
+            workspaceSlug={workspaceSlug}
             planName={plan?.planName ?? null}
+            canManageBilling={hasPermission(membership.role, "billing.manage")}
           />
         ) : (
           <DashboardBody

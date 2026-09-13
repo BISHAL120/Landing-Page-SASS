@@ -359,10 +359,10 @@ function WithheldOrder({ workspaceSlug }: { workspaceSlug: string }) {
         </p>
 
         <Link
-          href={`/dashboard/${workspaceSlug}/billing`}
+          href={`/billing/${workspaceSlug}`}
           className="mt-4 inline-flex h-10 items-center rounded-lg bg-[#FF5C00] px-5 text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A]"
         >
-          See plans
+          Billing
         </Link>
       </div>
     </div>

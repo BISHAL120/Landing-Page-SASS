@@ -101,10 +101,10 @@ const Page = async ({
           </p>
 
           <Link
-            href={`/dashboard/${workspaceSlug}/billing`}
+            href={`/billing/${workspaceSlug}`}
             className="shrink-0 text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
           >
-            See plans
+            Billing
           </Link>
         </div>
       )}

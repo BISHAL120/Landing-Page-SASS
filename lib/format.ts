@@ -62,6 +62,21 @@ export function formatDateTime(value: string | null): string {
 }
 
 /**
+ * Whether a stored timestamp is in the past.
+ *
+ * A helper rather than an inline comparison so the clock read happens outside a
+ * component's render body — reading the clock during render is impure, and the
+ * React lint rules reject it.
+ */
+export function isPast(value: string | null | undefined): boolean {
+  if (!value) {
+    return false
+  }
+
+  return new Date(value).getTime() < Date.now()
+}
+
+/**
  * Progress ratio for a usage meter.
  *
  * Returns 0 for an unlimited resource: there is no meaningful fraction of

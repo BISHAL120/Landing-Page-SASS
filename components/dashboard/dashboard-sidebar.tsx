@@ -29,6 +29,11 @@ type NavItem = {
   label: string
   /** Suffix appended to /dashboard/[workspaceSlug]. */
   href: string
+  /**
+   * A path prefix for a page that lives outside the dashboard shell. Billing
+   * does, so it stays reachable when a lapsed plan closes the dashboard.
+   */
+  absoluteBase?: string
   icon: typeof Store01Icon
   /** False while the section is not built yet. */
   available: boolean
@@ -87,7 +92,14 @@ const NAV_ITEMS: NavItem[] = [
     icon: Package01Icon,
     available: true,
   },
-  { label: "Billing", href: "/billing", icon: Invoice01Icon, available: false },
+  {
+    label: "Billing",
+    href: "",
+    absoluteBase: "/billing",
+    icon: Invoice01Icon,
+    available: true,
+    permission: "billing.manage",
+  },
   { label: "Team", href: "/team", icon: Megaphone01Icon, available: false },
   {
     label: "Settings",
@@ -118,7 +130,9 @@ export function DashboardSidebar({
   return (
     <nav aria-label="Workspace" className="flex flex-col gap-0.5">
       {NAV_ITEMS.map((item) => {
-        const href = `${base}${item.href}`
+        const href = item.absoluteBase
+          ? `${item.absoluteBase}/${workspaceSlug}`
+          : `${base}${item.href}`
         // A section stays highlighted while its own sub-pages are open, so the
         // sidebar does not go blank on /stores/new.
         const isActive =

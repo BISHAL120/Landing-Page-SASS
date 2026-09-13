@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   grantMarketplaceVariant,
+  recordMarketplacePurchase,
   revokeMarketplaceVariant,
   saveMarketplaceVariant,
   searchWorkspaces,
@@ -90,6 +91,9 @@ export function MarketplaceAdmin({
     useState<AdminWorkspaceOption | null>(null)
   const [grantVariantId, setGrantVariantId] = useState(variants[0]?.id ?? "")
   const [reason, setReason] = useState("")
+  const [purchaseAmount, setPurchaseAmount] = useState("")
+  const [purchaseCurrency, setPurchaseCurrency] = useState("USD")
+  const [purchaseReference, setPurchaseReference] = useState("")
 
   if (signature !== syncedSignature) {
     setSyncedSignature(signature)
@@ -449,6 +453,89 @@ export function MarketplaceAdmin({
               className="h-9 rounded-lg bg-[#FF5C00] px-4 text-sm font-semibold text-white hover:bg-[#FF6A1A] disabled:opacity-60"
             >
               Grant
+            </Button>
+          </div>
+
+          {/* A real purchase, recorded against a payment taken out of band. The
+              database requires the amount to match the section's price. */}
+          <div className="flex flex-wrap items-end gap-2 border-t border-white/[0.06] pt-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs text-white/40" htmlFor="purchase-amount">
+                Purchase amount (minor units)
+              </label>
+              <input
+                id="purchase-amount"
+                value={purchaseAmount}
+                onChange={(event) =>
+                  setPurchaseAmount(event.target.value.replace(/[^\d]/g, ""))
+                }
+                inputMode="numeric"
+                className={cn(inputClass, "w-32")}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                className="text-xs text-white/40"
+                htmlFor="purchase-currency"
+              >
+                Currency
+              </label>
+              <input
+                id="purchase-currency"
+                value={purchaseCurrency}
+                onChange={(event) =>
+                  setPurchaseCurrency(event.target.value.toUpperCase())
+                }
+                maxLength={3}
+                className={cn(inputClass, "w-20")}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                className="text-xs text-white/40"
+                htmlFor="purchase-reference"
+              >
+                Reference
+              </label>
+              <input
+                id="purchase-reference"
+                value={purchaseReference}
+                onChange={(event) => setPurchaseReference(event.target.value)}
+                placeholder="Bank reference"
+                className={cn(inputClass, "w-48")}
+              />
+            </div>
+
+            <Button
+              type="button"
+              disabled={
+                isPending ||
+                !selectedWorkspace ||
+                grantVariantId.length === 0 ||
+                !/^\d+$/.test(purchaseAmount) ||
+                purchaseReference.trim().length === 0 ||
+                reason.trim().length === 0
+              }
+              onClick={() => {
+                const workspace = selectedWorkspace
+                if (!workspace) return
+
+                run(() =>
+                  recordMarketplacePurchase({
+                    workspaceId: workspace.id,
+                    variantId: grantVariantId,
+                    amountMinor: Number(purchaseAmount),
+                    currency: purchaseCurrency,
+                    reference: purchaseReference,
+                    reason,
+                  })
+                )
+              }}
+              className="h-9 rounded-lg bg-[#FF5C00] px-4 text-sm font-semibold text-white hover:bg-[#FF6A1A] disabled:opacity-60"
+            >
+              Record purchase
             </Button>
           </div>
 

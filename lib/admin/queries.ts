@@ -485,6 +485,7 @@ export type AdminWorkspaceDetail = {
     createdAt: string
   }
   plan: {
+    id: string
     key: string
     name: string
     status: string
@@ -652,7 +653,7 @@ export async function getWorkspaceDetail(
         .order("created_at"),
       supabase
         .from("subscriptions")
-        .select("plan_version_id, status, current_period_end")
+        .select("id, plan_version_id, status, current_period_end")
         .eq("workspace_id", workspaceId)
         .maybeSingle(),
       supabase
@@ -691,6 +692,7 @@ export async function getWorkspaceDetail(
     const name = planIndex.byVersion.get(subscriptions.data.plan_version_id)
 
     plan = {
+      id: subscriptions.data.id,
       key: name?.toUpperCase() ?? "UNKNOWN",
       name: name ?? "Unknown plan",
       status: subscriptions.data.status,
@@ -1005,6 +1007,701 @@ export async function getStoreDetail(
 }
 
 // ---------------------------------------------------------------------------
+// Domains
+// ---------------------------------------------------------------------------
+
+/** The `domain_status` enum, in the order an operator would scan them. */
+export const ADMIN_DOMAIN_STATUSES = [
+  "FAILED",
+  "PENDING",
+  "VERIFYING",
+  "ACTIVE",
+  "REMOVED",
+] as const
+
+export type AdminDomainStatus = (typeof ADMIN_DOMAIN_STATUSES)[number]
+
+export type AdminDomainRow = {
+  id: string
+  hostname: string
+  type: string
+  status: string
+  isCanonical: boolean
+  verifiedAt: string | null
+  lastCheckedAt: string | null
+  lastError: string | null
+  storeId: string
+  storeName: string
+  workspaceName: string
+}
+
+/**
+ * Every hostname the platform knows, failures first.
+ *
+ * A hostname is the thing a shopper types and the thing a certificate is issued
+ * for, so the interesting rows are the ones that are not `ACTIVE` — hence the
+ * status ordering above, which surfaces FAILED and pending before the healthy
+ * ones when no filter is chosen.
+ */
+export async function listDomains(input: {
+  query?: string
+  status?: string
+  offset?: number
+}): Promise<{ domains: AdminDomainRow[]; total: number }> {
+  const supabase = createServiceClient()
+  const offset = Math.max(0, input.offset ?? 0)
+  const query = input.query?.trim() ?? ""
+  const requested = input.status?.trim() ?? ""
+
+  // A status that is not one of the enum values is ignored rather than passed
+  // through, so a hand-edited query string cannot produce a PostgREST type error.
+  const status: AdminDomainStatus | null = (
+    ADMIN_DOMAIN_STATUSES as readonly string[]
+  ).includes(requested)
+    ? (requested as AdminDomainStatus)
+    : null
+
+  let filtered = supabase
+    .from("domains")
+    .select(
+      "id, hostname, type, status, is_canonical, verified_at, last_checked_at, last_error, store_id",
+      { count: "exact" }
+    )
+    // Ordered in SQL, not in JS: a re-sort after paging only orders the page you
+    // are looking at. `id` breaks ties so paging is stable.
+    .order("status")
+    .order("hostname")
+    .order("id")
+
+  if (status) {
+    filtered = filtered.eq("status", status)
+  }
+
+  if (query.length > 0) {
+    filtered = filtered.ilike("hostname", `%${escapeLike(query)}%`)
+  }
+
+  const { data, count } = await filtered.range(
+    offset,
+    offset + ADMIN_PAGE_SIZE - 1
+  )
+
+  const rows = data ?? []
+  const storeIds = [...new Set(rows.map((row) => row.store_id))]
+
+  const { data: stores } =
+    storeIds.length === 0
+      ? { data: [] }
+      : await supabase
+          .from("stores")
+          .select("id, name, workspace_id")
+          .in("id", storeIds)
+
+  const storeById = new Map((stores ?? []).map((store) => [store.id, store]))
+  const workspaceIds = [...new Set((stores ?? []).map((store) => store.workspace_id))]
+
+  const { data: workspaces } =
+    workspaceIds.length === 0
+      ? { data: [] }
+      : await supabase
+          .from("workspaces")
+          .select("id, name")
+          .in("id", workspaceIds)
+
+  const workspaceById = new Map(
+    (workspaces ?? []).map((workspace) => [workspace.id, workspace])
+  )
+
+  return {
+    domains: rows.map((row) => {
+      const store = storeById.get(row.store_id)
+
+      return {
+        id: row.id,
+        hostname: row.hostname,
+        type: row.type,
+        status: row.status,
+        isCanonical: row.is_canonical,
+        verifiedAt: row.verified_at,
+        lastCheckedAt: row.last_checked_at,
+        lastError: row.last_error,
+        storeId: row.store_id,
+        storeName: store?.name ?? "Unknown store",
+        workspaceName: store
+          ? (workspaceById.get(store.workspace_id)?.name ?? "Unknown workspace")
+          : "Unknown workspace",
+      }
+    }),
+    total: count ?? rows.length,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Subscriptions and platform payments
+// ---------------------------------------------------------------------------
+
+/** The `subscription_status` enum, ordered the way an operator triages it. */
+export const ADMIN_SUBSCRIPTION_STATUSES = [
+  "SUSPENDED",
+  "PAST_DUE",
+  "TRIALING",
+  "ACTIVE",
+  "CANCELLED",
+  "EXPIRED",
+] as const
+
+export type AdminSubscriptionStatus = (typeof ADMIN_SUBSCRIPTION_STATUSES)[number]
+
+/** The `payment_attempt_status` enum, for the ledger's status filter. */
+const PLATFORM_PAYMENT_STATUSES = [
+  "CREATED",
+  "PENDING",
+  "SUCCEEDED",
+  "FAILED",
+  "CANCELLED",
+  "EXPIRED",
+] as const
+
+export type AdminSubscriptionRow = {
+  id: string
+  workspaceId: string
+  workspaceName: string
+  workspaceSlug: string
+  planName: string | null
+  /** Whether the plan costs money — a free plan has nothing to invoice. */
+  isPaid: boolean
+  status: string
+  billingInterval: string
+  currentPeriodEnd: string
+  cancelsAt: string | null
+}
+
+export type AdminInvoice = {
+  id: string
+  number: string
+  status: string
+  currency: string
+  totalMinor: number
+  periodStart: string
+  periodEnd: string
+  issuedAt: string
+  dueAt: string | null
+  paidAt: string | null
+  paidSource: string | null
+  paidReference: string | null
+}
+
+export type AdminPlatformPayment = {
+  id: string
+  context: string
+  workspaceId: string
+  workspaceName: string
+  providerKey: string
+  providerReference: string | null
+  status: string
+  amountMinor: number
+  currency: string
+  invoiceNumber: string | null
+  completedAt: string | null
+  createdAt: string
+}
+
+export type AdminSubscriptionDetail = {
+  subscription: AdminSubscriptionRow
+  invoices: AdminInvoice[]
+  payments: AdminPlatformPayment[]
+}
+
+/** The plan name behind a subscription row's plan version. */
+function embeddedPlanName(value: unknown): string | null {
+  const version = Array.isArray(value) ? value[0] : value
+  if (!version || typeof version !== "object") return null
+  const plan = (version as { plans?: unknown }).plans
+  const planRow = Array.isArray(plan) ? plan[0] : plan
+  if (!planRow || typeof planRow !== "object") return null
+  const name = (planRow as { name?: unknown }).name
+  return typeof name === "string" ? name : null
+}
+
+/** Whether the plan version behind a subscription carries a paid active price. */
+function embeddedPlanIsPaid(value: unknown): boolean {
+  const version = Array.isArray(value) ? value[0] : value
+  if (!version || typeof version !== "object") return false
+
+  const raw = (version as { plan_prices?: unknown }).plan_prices
+  const rows = Array.isArray(raw) ? raw : raw ? [raw] : []
+
+  return rows.some((row) => {
+    if (!row || typeof row !== "object") return false
+    const price = row as { active?: unknown; amount_minor?: unknown }
+    return price.active === true && Number(price.amount_minor ?? 0) > 0
+  })
+}
+
+function embeddedWorkspace(value: unknown): { name: string; slug: string } | null {
+  const row = Array.isArray(value) ? value[0] : value
+  if (!row || typeof row !== "object") return null
+  const { name, slug } = row as { name?: unknown; slug?: unknown }
+  if (typeof name !== "string" || typeof slug !== "string") return null
+  return { name, slug }
+}
+
+/**
+ * Subscriptions, soonest to lapse first.
+ *
+ * Ordering by `current_period_end` rather than recency is the point of the
+ * screen: the row that needs attention is the one about to expire, not the one
+ * created most recently.
+ */
+export async function listSubscriptions(input: {
+  status?: string
+  offset?: number
+}): Promise<{ subscriptions: AdminSubscriptionRow[]; total: number }> {
+  const supabase = createServiceClient()
+  const offset = Math.max(0, input.offset ?? 0)
+  const requested = input.status?.trim() ?? ""
+
+  const status: AdminSubscriptionStatus | null = (
+    ADMIN_SUBSCRIPTION_STATUSES as readonly string[]
+  ).includes(requested)
+    ? (requested as AdminSubscriptionStatus)
+    : null
+
+  let filtered = supabase
+    .from("subscriptions")
+    .select(
+      "id, workspace_id, status, billing_interval, current_period_end, cancellation_effective_at, workspaces(name, slug), plan_versions(version, plans(name), plan_prices(amount_minor, active))",
+      { count: "exact" }
+    )
+    .order("current_period_end", { ascending: true })
+    // Tiebreaker so paging cannot repeat or skip rows that share a period end.
+    .order("id")
+
+  if (status) {
+    filtered = filtered.eq("status", status)
+  }
+
+  const { data, count } = await filtered.range(
+    offset,
+    offset + ADMIN_PAGE_SIZE - 1
+  )
+
+  return {
+    subscriptions: (data ?? []).flatMap((row) => {
+      const workspace = embeddedWorkspace(row.workspaces)
+      if (!workspace) return []
+
+      return [
+        {
+          id: row.id,
+          workspaceId: row.workspace_id,
+          workspaceName: workspace.name,
+          workspaceSlug: workspace.slug,
+          planName: embeddedPlanName(row.plan_versions),
+          isPaid: embeddedPlanIsPaid(row.plan_versions),
+          status: row.status,
+          billingInterval: row.billing_interval,
+          currentPeriodEnd: row.current_period_end,
+          cancelsAt: row.cancellation_effective_at,
+        },
+      ]
+    }),
+    total: count ?? (data ?? []).length,
+  }
+}
+
+function toInvoice(row: {
+  id: string
+  number: string
+  status: string
+  currency: string
+  total_minor: number
+  period_start: string
+  period_end: string
+  issued_at: string
+  due_at: string | null
+  paid_at: string | null
+  paid_source: string | null
+  paid_reference: string | null
+}): AdminInvoice {
+  return {
+    id: row.id,
+    number: row.number,
+    status: row.status,
+    currency: row.currency,
+    totalMinor: row.total_minor,
+    periodStart: row.period_start,
+    periodEnd: row.period_end,
+    issuedAt: row.issued_at,
+    dueAt: row.due_at,
+    paidAt: row.paid_at,
+    paidSource: row.paid_source,
+    paidReference: row.paid_reference,
+  }
+}
+
+/** Everything an operator needs to settle one subscription. */
+export async function getSubscriptionDetail(
+  subscriptionId: string
+): Promise<AdminSubscriptionDetail | null> {
+  const supabase = createServiceClient()
+
+  const { data: subscription } = await supabase
+    .from("subscriptions")
+    .select(
+      "id, workspace_id, status, billing_interval, current_period_end, cancellation_effective_at, workspaces(name, slug), plan_versions(version, plans(name), plan_prices(amount_minor, active))"
+    )
+    .eq("id", subscriptionId)
+    .maybeSingle()
+
+  if (!subscription) {
+    return null
+  }
+
+  const workspace = embeddedWorkspace(subscription.workspaces)
+
+  if (!workspace) {
+    return null
+  }
+
+  const { data: invoiceRows } = await supabase
+    .from("subscription_invoices")
+    .select(
+      "id, number, status, currency, total_minor, period_start, period_end, issued_at, due_at, paid_at, paid_source, paid_reference"
+    )
+    .eq("subscription_id", subscriptionId)
+    .order("period_start", { ascending: false })
+
+  // Payments belong to the subscription through its invoices. Querying by
+  // workspace instead would drag in every other subscription's payments and each
+  // marketplace purchase — and a row limit could then hide this one's own.
+  const invoiceIds = (invoiceRows ?? []).map((invoice) => invoice.id)
+
+  const paymentRows =
+    invoiceIds.length === 0
+      ? []
+      : ((await supabase
+          .from("platform_payment_attempts")
+          .select(
+            "id, context, workspace_id, provider_key, provider_reference, status, amount_minor, currency, invoice_id, completed_at, created_at"
+          )
+          .in("invoice_id", invoiceIds)
+          .order("created_at", { ascending: false })).data ?? [])
+
+  const invoiceNumberById = new Map(
+    (invoiceRows ?? []).map((invoice) => [invoice.id, invoice.number])
+  )
+
+  return {
+    subscription: {
+      id: subscription.id,
+      workspaceId: subscription.workspace_id,
+      workspaceName: workspace.name,
+      workspaceSlug: workspace.slug,
+      planName: embeddedPlanName(subscription.plan_versions),
+      isPaid: embeddedPlanIsPaid(subscription.plan_versions),
+      status: subscription.status,
+      billingInterval: subscription.billing_interval,
+      currentPeriodEnd: subscription.current_period_end,
+      cancelsAt: subscription.cancellation_effective_at,
+    },
+    invoices: (invoiceRows ?? []).map(toInvoice),
+    payments: paymentRows.map((row) => ({
+      id: row.id,
+      context: row.context,
+      workspaceId: row.workspace_id,
+      workspaceName: workspace.name,
+      providerKey: row.provider_key,
+      providerReference: row.provider_reference,
+      status: row.status,
+      amountMinor: row.amount_minor,
+      currency: row.currency,
+      invoiceNumber: row.invoice_id
+        ? (invoiceNumberById.get(row.invoice_id) ?? null)
+        : null,
+      completedAt: row.completed_at,
+      createdAt: row.created_at,
+    })),
+  }
+}
+
+/** The platform payment ledger, newest first. */
+export async function listPlatformPayments(input: {
+  context?: string
+  status?: string
+  offset?: number
+}): Promise<{ payments: AdminPlatformPayment[]; total: number }> {
+  const supabase = createServiceClient()
+  const offset = Math.max(0, input.offset ?? 0)
+  const context =
+    input.context === "PLATFORM_BILLING" || input.context === "MARKETPLACE"
+      ? input.context
+      : null
+  const requested = input.status?.trim() ?? ""
+  const status = (PLATFORM_PAYMENT_STATUSES as readonly string[]).includes(
+    requested
+  )
+    ? (requested as (typeof PLATFORM_PAYMENT_STATUSES)[number])
+    : null
+
+  let filtered = supabase
+    .from("platform_payment_attempts")
+    .select(
+      "id, context, workspace_id, provider_key, provider_reference, status, amount_minor, currency, invoice_id, completed_at, created_at, workspaces(name), subscription_invoices(number)",
+      { count: "exact" }
+    )
+    .order("created_at", { ascending: false })
+
+  if (context) {
+    filtered = filtered.eq("context", context)
+  }
+
+  if (status) {
+    filtered = filtered.eq("status", status)
+  }
+
+  const { data, count } = await filtered.range(
+    offset,
+    offset + ADMIN_PAGE_SIZE - 1
+  )
+
+  return {
+    payments: (data ?? []).map((row) => ({
+      id: row.id,
+      context: row.context,
+      workspaceId: row.workspace_id,
+      workspaceName: embeddedWorkspace(row.workspaces)?.name ?? "Unknown workspace",
+      providerKey: row.provider_key,
+      providerReference: row.provider_reference,
+      status: row.status,
+      amountMinor: row.amount_minor,
+      currency: row.currency,
+      invoiceNumber:
+        (Array.isArray(row.subscription_invoices)
+          ? row.subscription_invoices[0]
+          : row.subscription_invoices
+        )?.number ?? null,
+      completedAt: row.completed_at,
+      createdAt: row.created_at,
+    })),
+    total: count ?? (data ?? []).length,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tenants
+// ---------------------------------------------------------------------------
+
+export const ADMIN_STORAGE_MODES = ["DEDICATED", "SHARED"] as const
+
+/** `provisioning_status`, failures first — the order an operator triages in. */
+export const ADMIN_PROVISIONING_STATES = [
+  "FAILED",
+  "REQUESTED",
+  "PROVISIONING",
+  "MIGRATING",
+  "READY",
+] as const
+
+export type AdminTenantRow = {
+  workspaceId: string
+  workspaceName: string
+  workspaceSlug: string
+  storageMode: string
+  provisioningStatus: string
+  schemaVersion: number
+  region: string | null
+  lastMigratedAt: string | null
+  lastVerifiedAt: string | null
+  lastHealthAt: string | null
+  lastError: string | null
+  openOperations: number
+}
+
+export type AdminTenantOperation = {
+  id: string
+  kind: string
+  state: string
+  targetMode: string | null
+  targetSchemaVersion: number | null
+  step: string | null
+  attempts: number
+  progress: number
+  errorCode: string | null
+  errorDetail: string | null
+  reason: string
+  requestedBy: string | null
+  requestedAt: string
+  completedAt: string | null
+}
+
+export type AdminTenantDetail = {
+  tenant: AdminTenantRow
+  operations: AdminTenantOperation[]
+}
+
+// The connection reference and runtime role are deliberately never selected:
+// requirement 19.5 keeps tenant credentials out of anything a browser renders.
+const TENANT_COLUMNS =
+  "workspace_id, storage_mode, provisioning_status, schema_version, region, last_migrated_at, last_verified_at, last_health_at, last_error, workspaces(name, slug)"
+
+function tenantPriority(status: string): number {
+  const index = (ADMIN_PROVISIONING_STATES as readonly string[]).indexOf(status)
+  return index === -1 ? 99 : index
+}
+
+function toTenantRow(
+  row: {
+    workspace_id: string
+    storage_mode: string
+    provisioning_status: string
+    schema_version: number
+    region: string | null
+    last_migrated_at: string | null
+    last_verified_at: string | null
+    last_health_at: string | null
+    last_error: string | null
+    workspaces: unknown
+  },
+  openOperations: number
+): AdminTenantRow {
+  const workspace = embeddedWorkspace(row.workspaces)
+
+  return {
+    workspaceId: row.workspace_id,
+    workspaceName: workspace?.name ?? "Unknown workspace",
+    workspaceSlug: workspace?.slug ?? "",
+    storageMode: row.storage_mode,
+    provisioningStatus: row.provisioning_status,
+    schemaVersion: row.schema_version,
+    region: row.region,
+    lastMigratedAt: row.last_migrated_at,
+    lastVerifiedAt: row.last_verified_at,
+    lastHealthAt: row.last_health_at,
+    lastError: row.last_error,
+    openOperations,
+  }
+}
+
+/** The tenant registry, failures first. */
+export async function listTenants(input: {
+  mode?: string
+  offset?: number
+}): Promise<{ tenants: AdminTenantRow[]; total: number }> {
+  const supabase = createServiceClient()
+  const offset = Math.max(0, input.offset ?? 0)
+
+  const mode = (ADMIN_STORAGE_MODES as readonly string[]).includes(
+    input.mode ?? ""
+  )
+    ? (input.mode as (typeof ADMIN_STORAGE_MODES)[number])
+    : null
+
+  let filtered = supabase
+    .from("tenant_databases")
+    .select(TENANT_COLUMNS, { count: "exact" })
+
+  if (mode) {
+    filtered = filtered.eq("storage_mode", mode)
+  }
+
+  const { data, count } = await filtered.range(
+    offset,
+    offset + ADMIN_PAGE_SIZE - 1
+  )
+
+  const rows = data ?? []
+  const workspaceIds = rows.map((row) => row.workspace_id)
+
+  const { data: operations } =
+    workspaceIds.length === 0
+      ? { data: [] }
+      : await supabase
+          .from("tenant_operations")
+          .select("workspace_id, state")
+          .in("workspace_id", workspaceIds)
+          .in("state", ["REQUESTED", "PROVISIONING", "MIGRATING"])
+
+  const openCounts = new Map<string, number>()
+  for (const operation of operations ?? []) {
+    openCounts.set(
+      operation.workspace_id,
+      (openCounts.get(operation.workspace_id) ?? 0) + 1
+    )
+  }
+
+  const tenants = rows
+    .map((row) => toTenantRow(row, openCounts.get(row.workspace_id) ?? 0))
+    .sort(
+      (a, b) =>
+        tenantPriority(a.provisioningStatus) -
+        tenantPriority(b.provisioningStatus)
+    )
+
+  return { tenants, total: count ?? rows.length }
+}
+
+/** One tenant's registry row and its operation history. */
+export async function getTenantDetail(
+  workspaceId: string
+): Promise<AdminTenantDetail | null> {
+  const supabase = createServiceClient()
+
+  const [tenant, operations, openOperationCount] = await Promise.all([
+    supabase
+      .from("tenant_databases")
+      .select(TENANT_COLUMNS)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle(),
+    supabase
+      .from("tenant_operations")
+      .select(
+        "id, kind, state, target_mode, target_schema_version, step, attempts, progress, error_code, error_detail, reason, requested_at, completed_at, profiles(email)"
+      )
+      .eq("workspace_id", workspaceId)
+      .order("requested_at", { ascending: false })
+      .limit(50),
+    // Counted directly, not from the 50-row history window: an open operation
+    // older than that window would otherwise read as zero.
+    supabase
+      .from("tenant_operations")
+      .select("id", { count: "exact", head: true })
+      .eq("workspace_id", workspaceId)
+      .in("state", ["REQUESTED", "PROVISIONING", "MIGRATING"]),
+  ])
+
+  if (!tenant.data) {
+    return null
+  }
+
+  const openOperations = openOperationCount.count ?? 0
+
+  return {
+    tenant: toTenantRow(tenant.data, openOperations),
+    operations: (operations.data ?? []).map((row) => {
+      const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
+
+      return {
+        id: row.id,
+        kind: row.kind,
+        state: row.state,
+        targetMode: row.target_mode,
+        targetSchemaVersion: row.target_schema_version,
+        step: row.step,
+        attempts: row.attempts,
+        progress: row.progress,
+        errorCode: row.error_code,
+        errorDetail: row.error_detail,
+        reason: row.reason,
+        requestedBy: profile?.email ?? null,
+        requestedAt: row.requested_at,
+        completedAt: row.completed_at,
+      }
+    }),
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Accounts
 // ---------------------------------------------------------------------------
 
@@ -1268,21 +1965,35 @@ export async function getJobsSummary(): Promise<JobsSummary> {
     return count ?? 0
   }
 
-  const [pending, failed, deadLetter, delivered, paymentEvents, provisioning] =
-    await Promise.all([
-      countStatus("PENDING"),
-      countStatus("FAILED"),
-      countStatus("DEAD_LETTER"),
-      countStatus("DELIVERED"),
-      supabase
-        .from("payment_events")
-        .select("id", { count: "exact", head: true })
-        .is("processed_at", null),
-      supabase
-        .from("tenant_databases")
-        .select("workspace_id", { count: "exact", head: true })
-        .eq("provisioning_status", "FAILED"),
-    ])
+  const [
+    pending,
+    failed,
+    deadLetter,
+    delivered,
+    paymentEvents,
+    provisioningDatabases,
+    provisioningOperations,
+  ] = await Promise.all([
+    countStatus("PENDING"),
+    countStatus("FAILED"),
+    countStatus("DEAD_LETTER"),
+    countStatus("DELIVERED"),
+    supabase
+      .from("payment_events")
+      .select("id", { count: "exact", head: true })
+      .is("processed_at", null),
+    // Two failure sources: a registry row marked FAILED, and a queued tenant
+    // operation that stopped. Both are unwritten until a provisioning worker
+    // exists, so this card reads zero until then — it is not a health signal yet.
+    supabase
+      .from("tenant_databases")
+      .select("workspace_id", { count: "exact", head: true })
+      .eq("provisioning_status", "FAILED"),
+    supabase
+      .from("tenant_operations")
+      .select("id", { count: "exact", head: true })
+      .eq("state", "FAILED"),
+  ])
 
   return {
     pending,
@@ -1290,7 +2001,8 @@ export async function getJobsSummary(): Promise<JobsSummary> {
     deadLetter,
     delivered,
     unprocessedPaymentEvents: paymentEvents.count ?? 0,
-    failedProvisioning: provisioning.count ?? 0,
+    failedProvisioning:
+      (provisioningDatabases.count ?? 0) + (provisioningOperations.count ?? 0),
   }
 }
 

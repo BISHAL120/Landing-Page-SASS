@@ -11,9 +11,9 @@ import { Button } from "@/components/ui/button"
  * loop to guard against and the URL they were on still works once they are back.
  *
  * Requirement 9.3 asks that a suspended workspace keeps access to billing and
- * support while everything else closes. Billing does not exist yet, so the route
- * forward is support - and saying so plainly is better than a button that leads
- * nowhere.
+ * support while everything else closes. Billing lives at `/billing/[slug]`,
+ * outside this shell, which is what lets that link work while this screen is the
+ * one being rendered.
  *
  * The storefront is deliberately not mentioned as a casualty: public stores stay
  * live while a merchant cannot get in, which is the whole reason this reads the
@@ -21,10 +21,15 @@ import { Button } from "@/components/ui/button"
  */
 export function SubscriptionBlocked({
   workspaceName,
+  workspaceSlug,
   planName,
+  canManageBilling,
 }: {
   workspaceName: string
+  workspaceSlug: string
   planName: string | null
+  /** Only an OWNER holds billing.manage; others would bounce back off /billing. */
+  canManageBilling: boolean
 }) {
   return (
     <main className="mx-auto flex w-full max-w-lg flex-col gap-6 px-5 py-16 lg:px-8">
@@ -48,25 +53,32 @@ export function SubscriptionBlocked({
       <div className="rounded-xl border border-white/10 bg-[#121212] px-4 py-3">
         <p className="text-sm text-white/50">What to do</p>
         <p className="mt-1 text-sm text-white/75">
-          Get in touch and we will reactivate the workspace. Self-serve billing
-          is not built yet, so support is the only route back for now.
+          {canManageBilling
+            ? "Check your billing for the amount due, then get in touch and we will record the payment and reactivate the workspace. Online card payment is not enabled yet, so support handles it for now."
+            : "Ask the workspace owner to check the billing and settle it, or contact support. Online card payment is not enabled yet."}
         </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          asChild
-          className="h-10 rounded-lg bg-[#FF5C00] px-5 text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A]"
-        >
-          <Link href="/support">Contact support</Link>
-        </Button>
+        {canManageBilling && (
+          <Button
+            asChild
+            className="h-10 rounded-lg bg-[#FF5C00] px-5 text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A]"
+          >
+            <Link href={`/billing/${workspaceSlug}`}>Check your billing</Link>
+          </Button>
+        )}
 
         <Button
           asChild
-          variant="outline"
-          className="h-10 rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+          variant={canManageBilling ? "outline" : "default"}
+          className={
+            canManageBilling
+              ? "h-10 rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+              : "h-10 rounded-lg bg-[#FF5C00] px-5 text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A]"
+          }
         >
-          <Link href="/">Back to the homepage</Link>
+          <Link href="/support">Contact support</Link>
         </Button>
       </div>
 

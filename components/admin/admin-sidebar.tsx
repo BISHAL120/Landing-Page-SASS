@@ -8,7 +8,11 @@ import {
   Clock01Icon,
   Coins01Icon,
   DashboardSquare01Icon,
+  GlobeIcon,
+  Invoice01Icon,
+  ReceiptTextIcon,
   RefreshIcon,
+  ServerStack01Icon,
   Shield01Icon,
   ShoppingBag01Icon,
   Store01Icon,
@@ -44,7 +48,9 @@ const NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { title: "Overview", url: "/admin", icon: DashboardSquare01Icon },
       { title: "Workspaces", url: "/admin/workspaces", icon: Building01Icon },
+      { title: "Tenants", url: "/admin/tenants", icon: ServerStack01Icon },
       { title: "Stores", url: "/admin/stores", icon: Store01Icon },
+      { title: "Domains", url: "/admin/domains", icon: GlobeIcon },
       { title: "Accounts", url: "/admin/users", icon: UserIcon },
     ],
   },
@@ -52,6 +58,7 @@ const NAV_GROUPS: AdminNavGroup[] = [
     label: "Operations",
     items: [
       { title: "Jobs", url: "/admin/jobs", icon: RefreshIcon },
+      { title: "Payments", url: "/admin/payments", icon: ReceiptTextIcon },
       { title: "Audit", url: "/admin/audit", icon: Clock01Icon },
     ],
   },
@@ -59,6 +66,11 @@ const NAV_GROUPS: AdminNavGroup[] = [
     label: "Commercial",
     items: [
       { title: "Plans", url: "/admin/plans", icon: Coins01Icon },
+      {
+        title: "Subscriptions",
+        url: "/admin/subscriptions",
+        icon: Invoice01Icon,
+      },
       { title: "Marketplace", url: "/admin/marketplace", icon: ShoppingBag01Icon },
     ],
   },

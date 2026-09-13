@@ -97,6 +97,12 @@ const Page = async ({
               {formatNumber(usage.length)} metered{" "}
               {usage.length === 1 ? "resource" : "resources"} this period
             </span>
+            <Link
+              href={`/admin/subscriptions/${plan.id}`}
+              className="text-[#FF5C00] transition-opacity hover:opacity-80"
+            >
+              Open billing
+            </Link>
           </div>
 
           {usage.length > 0 && (

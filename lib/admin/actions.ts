@@ -636,6 +636,340 @@ export async function revokeFeature(input: {
   return { ok: true }
 }
 
+// ---------------------------------------------------------------------------
+// Billing
+// ---------------------------------------------------------------------------
+
+/** Surfaces a billing change touches. */
+function revalidateBillingSurfaces(subscriptionId: string) {
+  revalidatePath("/admin/subscriptions")
+  revalidatePath(`/admin/subscriptions/${subscriptionId}`)
+  revalidatePath("/admin/payments")
+  revalidatePath("/dashboard", "layout")
+}
+
+/**
+ * Records an offline payment an operator has verified out of band.
+ *
+ * The amount is sent in minor units and must equal the invoice total — the
+ * database refuses a mismatch, so this cannot quietly write off a difference.
+ */
+export async function recordManualPayment(input: {
+  subscriptionId: string
+  invoiceId: string
+  amountMinor: number
+  reference: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (!Number.isInteger(input.amountMinor) || input.amountMinor < 0) {
+    return { ok: false, error: "Enter the amount in minor units." }
+  }
+
+  if (input.reference.trim().length === 0) {
+    return { ok: false, error: "A payment reference is required." }
+  }
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_record_manual_payment", {
+    p_invoice_id: input.invoiceId,
+    p_amount_minor: input.amountMinor,
+    p_reference: input.reference.trim(),
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "record the payment")
+  }
+
+  revalidateBillingSurfaces(input.subscriptionId)
+
+  return { ok: true }
+}
+
+export async function issueInvoice(input: {
+  subscriptionId: string
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  if (input.reason.trim().length > 500) {
+    return { ok: false, error: "Keep the reason under 500 characters." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_issue_invoice", {
+    p_workspace_id: input.workspaceId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "issue the invoice")
+  }
+
+  revalidateBillingSurfaces(input.subscriptionId)
+
+  return { ok: true }
+}
+
+export async function cancelSubscription(input: {
+  subscriptionId: string
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  if (input.reason.trim().length > 500) {
+    return { ok: false, error: "Keep the reason under 500 characters." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_cancel_subscription", {
+    p_workspace_id: input.workspaceId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "cancel the subscription")
+  }
+
+  revalidateBillingSurfaces(input.subscriptionId)
+
+  return { ok: true }
+}
+
+export async function reactivateSubscription(input: {
+  subscriptionId: string
+  workspaceId: string
+  periodEnd: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  if (input.reason.trim().length > 500) {
+    return { ok: false, error: "Keep the reason under 500 characters." }
+  }
+
+  // A date input gives "YYYY-MM-DD", which `new Date` reads as UTC midnight — so
+  // choosing today would be "in the past" by the afternoon, and access would end
+  // at the start of the chosen day. The chosen day ends at 23:59:59Z.
+  const periodEnd = new Date(
+    /^\d{4}-\d{2}-\d{2}$/.test(input.periodEnd)
+      ? `${input.periodEnd}T23:59:59.999Z`
+      : input.periodEnd
+  )
+
+  if (Number.isNaN(periodEnd.getTime())) {
+    return { ok: false, error: "Enter the date access should run to." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_reactivate_subscription", {
+    p_workspace_id: input.workspaceId,
+    p_period_end: periodEnd.toISOString(),
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "reactivate the subscription")
+  }
+
+  revalidateBillingSurfaces(input.subscriptionId)
+
+  return { ok: true }
+}
+
+// ---------------------------------------------------------------------------
+// Tenant operations
+// ---------------------------------------------------------------------------
+
+/** The surfaces a tenant-operation change touches. */
+function revalidateTenantSurfaces(workspaceId: string) {
+  revalidatePath("/admin/tenants")
+  revalidatePath(`/admin/tenants/${workspaceId}`)
+  revalidatePath("/admin/jobs")
+}
+
+/**
+ * Queues a provisioning or schema-migration request.
+ *
+ * It asks; it does not migrate. Nothing moves a tenant between databases yet —
+ * that needs the Supabase Management API and a master key for the connection
+ * reference. The row is durable and audited so a worker can pick it up, and the
+ * registry's storage mode is untouched until a real cutover completes.
+ */
+export async function requestTenantOperation(input: {
+  workspaceId: string
+  kind: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  if (
+    input.kind !== "PROVISION_DEDICATED" &&
+    input.kind !== "MIGRATE_SCHEMA"
+  ) {
+    return { ok: false, error: "Unsupported operation." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_request_tenant_operation", {
+    p_workspace_id: input.workspaceId,
+    p_kind: input.kind,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "queue the operation")
+  }
+
+  revalidateTenantSurfaces(input.workspaceId)
+
+  return { ok: true }
+}
+
+export async function retryTenantOperation(input: {
+  operationId: string
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_retry_tenant_operation", {
+    p_operation_id: input.operationId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "retry the operation")
+  }
+
+  revalidateTenantSurfaces(input.workspaceId)
+
+  return { ok: true }
+}
+
+/**
+ * Records an offline marketplace purchase an operator has confirmed.
+ *
+ * The database requires the amount to equal the section's price (when the
+ * catalogue prices it) and writes the PURCHASE library row the install gate
+ * reads, so this is the whole of "the workspace now owns it" until online
+ * checkout exists.
+ */
+export async function recordMarketplacePurchase(input: {
+  workspaceId: string
+  variantId: string
+  amountMinor: number
+  currency: string
+  reference: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (!Number.isInteger(input.amountMinor) || input.amountMinor < 0) {
+    return { ok: false, error: "Enter the amount in minor units." }
+  }
+
+  if (input.reference.trim().length === 0) {
+    return { ok: false, error: "A payment reference is required." }
+  }
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  if (input.reason.trim().length > 500) {
+    return { ok: false, error: "Keep the reason under 500 characters." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_record_marketplace_purchase", {
+    p_workspace_id: input.workspaceId,
+    p_variant_id: input.variantId,
+    p_amount_minor: input.amountMinor,
+    p_currency: input.currency.trim().toUpperCase(),
+    p_reference: input.reference.trim(),
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "record the purchase")
+  }
+
+  revalidatePath("/admin/marketplace")
+  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
+  revalidatePath("/dashboard", "layout")
+
+  return { ok: true }
+}
+
+/** Withdraws a queued tenant operation that was requested by mistake. */
+export async function cancelTenantOperation(input: {
+  operationId: string
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  if (input.reason.trim().length > 500) {
+    return { ok: false, error: "Keep the reason under 500 characters." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_cancel_tenant_operation", {
+    p_operation_id: input.operationId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "cancel the operation")
+  }
+
+  revalidateTenantSurfaces(input.workspaceId)
+
+  return { ok: true }
+}
+
 export async function retryOutboxEvent(input: {
   eventId: string
   reason: string

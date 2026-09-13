@@ -17,6 +17,9 @@ import { createServiceClient } from "@/lib/supabase/service"
  *   `create_order` runs it on demand when a limit is actually in the way, so this
  *   is tidiness: without traffic there is nothing to notice, and with traffic the
  *   on-demand sweep is what matters.
+ * - `ensure_renewal_invoices` opens the next invoice for each paid workspace, so
+ *   there is something to pay before the plan lapses rather than a dashboard that
+ *   simply closes one day.
  * - `drainOutbox` delivers the notifications every payment and refund queues.
  *   This one is not tidiness: without a caller, a merchant is never told they
  *   made a sale.
@@ -73,24 +76,26 @@ export async function POST(request: NextRequest) {
 
   const supabase = createServiceClient()
 
-  const [expiry, abandoned, outbox] = await Promise.all([
+  const [expiry, renewal, abandoned, outbox] = await Promise.all([
     supabase.rpc("enforce_subscription_expiry"),
+    supabase.rpc("ensure_renewal_invoices"),
     supabase.rpc("expire_abandoned_orders"),
     // Never throws: a failed delivery is recorded against its event and retried
     // with backoff, and one provider outage must not stop the other sweeps.
     drainOutbox(),
   ])
 
-  if (expiry.error || abandoned.error) {
+  if (expiry.error || renewal.error || abandoned.error) {
     console.error(
       "[maintenance] sweep failed:",
-      expiry.error?.message ?? abandoned.error?.message
+      expiry.error?.message ?? renewal.error?.message ?? abandoned.error?.message
     )
 
     return NextResponse.json(
       {
         error: "A sweep failed",
         subscriptions: expiry.error?.message ?? null,
+        invoices: renewal.error?.message ?? null,
         orders: abandoned.error?.message ?? null,
       },
       { status: 500 }
@@ -99,6 +104,7 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     suspendedSubscriptions: expiry.data ?? 0,
+    preparedInvoices: renewal.data ?? 0,
     cancelledOrders: abandoned.data ?? 0,
     outbox,
   })

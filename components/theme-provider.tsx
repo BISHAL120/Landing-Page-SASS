@@ -13,6 +13,19 @@ function ThemeProvider({
       defaultTheme="system"
       enableSystem
       disableTransitionOnChange
+      scriptProps={{
+        // next-themes renders an inline <script> to set the theme before the
+        // first paint. On the server that has to be a real script so the browser
+        // runs it while parsing the HTML. On the client React 19 refuses to
+        // execute a script it renders, and logs "Encountered a script tag while
+        // rendering React component" — so there it is rendered as an inert data
+        // block (`text/plain`) instead, which React accepts silently. next-themes
+        // already marks the element `suppressHydrationWarning`, which covers the
+        // server/client attribute difference. This is the remedy the Next.js
+        // "preventing flash before hydration" guide documents for this warning.
+        type:
+          typeof window === "undefined" ? "text/javascript" : "text/plain",
+      }}
       {...props}
     >
       <ThemeHotkey />

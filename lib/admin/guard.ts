@@ -28,6 +28,14 @@ export async function requirePlatformAdmin(): Promise<SessionUser> {
   }
 
   if (data !== true) {
+    // Logged, because the answer to the browser is deliberately a 404. Without
+    // this line, "your account is not an operator" and "the panel is missing"
+    // are indistinguishable from the outside — and the first one is the usual
+    // cause, most often because the grant was never made against *this*
+    // database (`.env` and the local stack are different projects).
+    console.warn(
+      `[admin] ${user.email ?? user.id} is not a platform operator in this project`
+    )
     notFound()
   }
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache"
 
 import { requirePlatformAdmin } from "@/lib/admin/guard"
+import { escapeLike } from "@/lib/admin/queries"
 import { registryCatalogPayload } from "@/lib/marketplace/catalog"
 import { createClient } from "@/lib/supabase/server"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -27,8 +28,14 @@ export type PlanPriceInput = {
   amountMinor: number
 }
 
-/** Feature key to value. `null` is unlimited; omitting a key revokes it. */
-export type PlanEntitlementsInput = Record<string, number | boolean | null>
+/**
+ * Feature key to value. `null` is unlimited and an omitted key revokes it; a
+ * string carries an ENUM feature's named value.
+ */
+export type PlanEntitlementsInput = Record<
+  string,
+  number | boolean | string | null
+>
 
 export async function savePlan(input: {
   planId: string
@@ -60,8 +67,8 @@ export async function savePlan(input: {
     p_name: input.name.trim(),
     p_description: input.description.trim(),
     p_sort_order: input.sortOrder,
-    p_prices: input.prices as never,
-    p_entitlements: input.entitlements as never,
+    p_prices: input.prices,
+    p_entitlements: input.entitlements,
     p_apply_to_subscribers: input.applyToSubscribers,
   })
 
@@ -114,7 +121,9 @@ export async function saveFeature(input: {
       return { ok: false, error: error.message }
     }
 
-    if (error.code === "23505" || error.code === "23514") {
+    // 23505 is the unique key. 23514 also covers the key-format and
+    // metered-needs-a-unit checks, so it is not "already taken".
+    if (error.code === "23505") {
       return { ok: false, error: "That feature key is already taken." }
     }
 
@@ -151,7 +160,7 @@ export async function syncMarketplaceCatalog(): Promise<AdminSyncResult> {
   const supabase = await createClient()
 
   const { data, error } = await supabase.rpc("admin_sync_marketplace_catalog", {
-    p_variants: registryCatalogPayload() as never,
+    p_variants: registryCatalogPayload(),
   })
 
   if (error) {
@@ -319,9 +328,8 @@ export async function searchWorkspaces(
   }
 
   // `%` and `_` are ILIKE wildcards. Escaped so a search for a literal character
-  // matches it, and so an operator cannot widen a lookup by accident. The
-  // backslash is escaped first, or it would escape the escapes.
-  const pattern = `%${trimmed.replace(/[\\%_]/g, (character) => `\\${character}`)}%`
+  // matches it, and so an operator cannot widen a lookup by accident.
+  const pattern = `%${escapeLike(trimmed)}%`
 
   const supabase = createServiceClient()
 
@@ -345,4 +353,297 @@ export async function searchWorkspaces(
   }
 
   return [...merged.values()].slice(0, 10)
+}
+
+// ---------------------------------------------------------------------------
+// Suspension and grants
+// ---------------------------------------------------------------------------
+// Every one of these calls a SECURITY DEFINER function that re-checks
+// is_platform_admin() and writes an audit row. This layer is the panel's side of
+// the conversation, not the control: it maps the database's error codes to
+// something an operator can act on.
+
+/** The shared error mapping for the operator actions below. */
+function mapAdminError(
+  error: { code?: string; message: string },
+  what: string
+): AdminResult {
+  if (error.code === "22023") {
+    return { ok: false, error: error.message }
+  }
+
+  if (error.code === "42501") {
+    return { ok: false, error: "You are not authorized to do that." }
+  }
+
+  console.error(`[admin] could not ${what}:`, error.message)
+  return { ok: false, error: `Could not ${what}. Try again.` }
+}
+
+export async function suspendWorkspace(input: {
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A suspension needs a reason." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_suspend_workspace", {
+    p_workspace_id: input.workspaceId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "suspend the workspace")
+  }
+
+  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
+  revalidatePath("/admin/workspaces")
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export async function reactivateWorkspace(input: {
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reactivation needs a reason." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_reactivate_workspace", {
+    p_workspace_id: input.workspaceId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "reactivate the workspace")
+  }
+
+  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
+  revalidatePath("/admin/workspaces")
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export async function suspendProfile(input: {
+  userId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A suspension needs a reason." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_suspend_profile", {
+    p_user_id: input.userId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "suspend the account")
+  }
+
+  revalidatePath(`/admin/users/${input.userId}`)
+  revalidatePath("/admin/users")
+  revalidatePath("/admin")
+
+  return { ok: true }
+}
+
+export async function reactivateProfile(input: {
+  userId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reactivation needs a reason." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_reactivate_profile", {
+    p_user_id: input.userId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "reactivate the account")
+  }
+
+  revalidatePath(`/admin/users/${input.userId}`)
+  revalidatePath("/admin/users")
+  revalidatePath("/admin")
+
+  return { ok: true }
+}
+
+export async function suspendStore(input: {
+  storeId: string
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A suspension needs a reason." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_suspend_store", {
+    p_store_id: input.storeId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "suspend the store")
+  }
+
+  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export async function reactivateStore(input: {
+  storeId: string
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reactivation needs a reason." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_reactivate_store", {
+    p_store_id: input.storeId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "reactivate the store")
+  }
+
+  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export async function grantFeature(input: {
+  workspaceId: string
+  featureKey: string
+  /** `null` is how the database spells "unlimited" for a numeric feature. */
+  value: boolean | number | string | null
+  reason: string
+  endsAt?: string | null
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.featureKey.trim().length === 0) {
+    return { ok: false, error: "Pick a feature to grant." }
+  }
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A grant needs a reason." }
+  }
+
+  // `NaN` serialises to JSON null, which the database reads as "unlimited" for a
+  // numeric feature — a typo would silently grant an unbounded limit. `null` is
+  // the only value that is allowed to mean unlimited.
+  if (typeof input.value === "number" && !Number.isFinite(input.value)) {
+    return { ok: false, error: "That feature takes a number." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_grant_feature", {
+    p_workspace_id: input.workspaceId,
+    p_feature_key: input.featureKey.trim(),
+    p_value: input.value,
+    p_reason: input.reason.trim(),
+    p_ends_at: input.endsAt ?? undefined,
+  })
+
+  if (error) {
+    return mapAdminError(error, "grant the feature")
+  }
+
+  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export async function revokeFeature(input: {
+  workspaceId: string
+  featureKey: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A revocation needs a reason." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_revoke_feature", {
+    p_workspace_id: input.workspaceId,
+    p_feature_key: input.featureKey.trim(),
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "revoke the feature")
+  }
+
+  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export async function retryOutboxEvent(input: {
+  eventId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A retry needs a reason." }
+  }
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_retry_outbox_event", {
+    p_event_id: input.eventId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    return mapAdminError(error, "retry the job")
+  }
+
+  revalidatePath("/admin/jobs")
+
+  return { ok: true }
 }

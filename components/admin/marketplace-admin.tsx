@@ -64,6 +64,19 @@ export function MarketplaceAdmin({
   grants: AdminMarketplaceGrant[]
 }) {
   const router = useRouter()
+  // A soft refresh can change the server rows under the table (a sync adds
+  // variants; the database normalises a saved value). Keying the draft state off
+  // a signature of those rows means the table never keeps pre-refresh values, and
+  // a variant that has just appeared gets a complete draft instead of a partial
+  // one that would save `undefined` fields.
+  const signature = variants
+    .map(
+      (variant) =>
+        `${variant.id}:${variant.lifecycle}:${variant.entitlementType}:${variant.currency}:${variant.amountMinor}`
+    )
+    .join("|")
+
+  const [syncedSignature, setSyncedSignature] = useState(signature)
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() =>
     Object.fromEntries(variants.map((variant) => [variant.id, draftFor(variant)]))
   )
@@ -77,6 +90,17 @@ export function MarketplaceAdmin({
     useState<AdminWorkspaceOption | null>(null)
   const [grantVariantId, setGrantVariantId] = useState(variants[0]?.id ?? "")
   const [reason, setReason] = useState("")
+
+  if (signature !== syncedSignature) {
+    setSyncedSignature(signature)
+    setDrafts(
+      Object.fromEntries(variants.map((variant) => [variant.id, draftFor(variant)]))
+    )
+
+    if (!variants.some((variant) => variant.id === grantVariantId)) {
+      setGrantVariantId(variants[0]?.id ?? "")
+    }
+  }
 
   const drift = variants.filter((variant) => !variant.inRegistry)
 
@@ -176,11 +200,13 @@ export function MarketplaceAdmin({
           <table className="w-full text-left text-sm">
             <thead className="border-b border-white/10 text-xs text-white/40">
               <tr>
-                <th className="px-4 py-3 font-medium">Section</th>
-                <th className="px-4 py-3 font-medium">Lifecycle</th>
-                <th className="px-4 py-3 font-medium">Access</th>
-                <th className="px-4 py-3 font-medium">In use</th>
-                <th className="px-4 py-3 font-medium"></th>
+                <th scope="col" className="px-4 py-3 font-medium">Section</th>
+                <th scope="col" className="px-4 py-3 font-medium">Lifecycle</th>
+                <th scope="col" className="px-4 py-3 font-medium">Access</th>
+                <th scope="col" className="px-4 py-3 font-medium">In use</th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
 

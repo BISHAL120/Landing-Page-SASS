@@ -1597,6 +1597,8 @@ export type Database = {
           full_name: string | null
           id: string
           status: Database["public"]["Enums"]["profile_status"]
+          suspended_at: string | null
+          suspended_reason: string | null
           updated_at: string
         }
         Insert: {
@@ -1606,6 +1608,8 @@ export type Database = {
           full_name?: string | null
           id: string
           status?: Database["public"]["Enums"]["profile_status"]
+          suspended_at?: string | null
+          suspended_reason?: string | null
           updated_at?: string
         }
         Update: {
@@ -1615,6 +1619,8 @@ export type Database = {
           full_name?: string | null
           id?: string
           status?: Database["public"]["Enums"]["profile_status"]
+          suspended_at?: string | null
+          suspended_reason?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -2370,6 +2376,8 @@ export type Database = {
           name: string
           slug: string
           status: Database["public"]["Enums"]["workspace_status"]
+          suspended_at: string | null
+          suspended_reason: string | null
           timezone: string
           updated_at: string
         }
@@ -2380,6 +2388,8 @@ export type Database = {
           name: string
           slug: string
           status?: Database["public"]["Enums"]["workspace_status"]
+          suspended_at?: string | null
+          suspended_reason?: string | null
           timezone?: string
           updated_at?: string
         }
@@ -2390,6 +2400,8 @@ export type Database = {
           name?: string
           slug?: string
           status?: Database["public"]["Enums"]["workspace_status"]
+          suspended_at?: string | null
+          suspended_reason?: string | null
           timezone?: string
           updated_at?: string
         }
@@ -2416,6 +2428,16 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: string
       }
+      admin_grant_feature: {
+        Args: {
+          p_ends_at?: string
+          p_feature_key: string
+          p_reason: string
+          p_value: Json
+          p_workspace_id: string
+        }
+        Returns: string
+      }
       admin_grant_marketplace_variant: {
         Args: { p_reason: string; p_variant_id: string; p_workspace_id: string }
         Returns: {
@@ -2436,6 +2458,30 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      admin_reactivate_profile: {
+        Args: { p_reason: string; p_user_id: string }
+        Returns: undefined
+      }
+      admin_reactivate_store: {
+        Args: { p_reason: string; p_store_id: string }
+        Returns: undefined
+      }
+      admin_reactivate_workspace: {
+        Args: { p_reason: string; p_workspace_id: string }
+        Returns: undefined
+      }
+      admin_retry_outbox_event: {
+        Args: { p_event_id: string; p_reason: string }
+        Returns: undefined
+      }
+      admin_revoke_feature: {
+        Args: {
+          p_feature_key: string
+          p_reason: string
+          p_workspace_id: string
+        }
+        Returns: undefined
       }
       admin_revoke_marketplace_variant: {
         Args: { p_reason: string; p_variant_id: string; p_workspace_id: string }
@@ -2473,6 +2519,18 @@ export type Database = {
           p_sort_order: number
         }
         Returns: string
+      }
+      admin_suspend_profile: {
+        Args: { p_reason: string; p_user_id: string }
+        Returns: undefined
+      }
+      admin_suspend_store: {
+        Args: { p_reason: string; p_store_id: string }
+        Returns: undefined
+      }
+      admin_suspend_workspace: {
+        Args: { p_reason: string; p_workspace_id: string }
+        Returns: undefined
       }
       admin_sync_marketplace_catalog: {
         Args: { p_variants: Json }
@@ -2670,6 +2728,8 @@ export type Database = {
           name: string
           slug: string
           status: Database["public"]["Enums"]["workspace_status"]
+          suspended_at: string | null
+          suspended_reason: string | null
           timezone: string
           updated_at: string
         }
@@ -2833,6 +2893,15 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      record_platform_audit: {
+        Args: {
+          p_action: string
+          p_details?: Json
+          p_target_id: string
+          p_target_type: string
+        }
+        Returns: undefined
       }
       release_usage: { Args: { reservation_id: string }; Returns: undefined }
       request_order_refund: {
@@ -3072,6 +3141,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      workspace_access_state: {
+        Args: { p_slug: string }
+        Returns: {
+          status: string
+          suspended_reason: string | null
+          workspace_id: string
+        }[]
+      }
       workspace_commerce_summary: {
         Args: { target_workspace_id: string }
         Returns: {
@@ -3109,6 +3186,13 @@ export type Database = {
       workspace_storage_bytes: {
         Args: { target_workspace_id: string }
         Returns: number
+      }
+      workspace_suspensions: {
+        Args: never
+        Returns: {
+          slug: string
+          suspended_reason: string | null
+        }[]
       }
     }
     Enums: {

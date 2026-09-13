@@ -32,6 +32,30 @@ const AdminLayout = async ({ children }: { children: React.ReactNode }) => {
                 Overview
               </Link>
               <Link
+                href="/admin/workspaces"
+                className="text-white/60 transition-colors hover:text-white"
+              >
+                Workspaces
+              </Link>
+              <Link
+                href="/admin/users"
+                className="text-white/60 transition-colors hover:text-white"
+              >
+                Accounts
+              </Link>
+              <Link
+                href="/admin/jobs"
+                className="text-white/60 transition-colors hover:text-white"
+              >
+                Jobs
+              </Link>
+              <Link
+                href="/admin/audit"
+                className="text-white/60 transition-colors hover:text-white"
+              >
+                Audit
+              </Link>
+              <Link
                 href="/admin/plans"
                 className="text-white/60 transition-colors hover:text-white"
               >

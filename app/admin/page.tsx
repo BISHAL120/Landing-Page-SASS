@@ -1,3 +1,5 @@
+import Link from "next/link"
+
 import { getAdminOverview } from "@/lib/admin/queries"
 import { formatNumber } from "@/lib/format"
 
@@ -57,6 +59,40 @@ const Page = async () => {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section className="flex flex-wrap gap-3">
+        {[
+          {
+            href: "/admin/workspaces",
+            label: "Find a workspace",
+            hint: "Suspend, reactivate, grant a feature",
+          },
+          {
+            href: "/admin/users",
+            label: "Find an account",
+            hint: "Suspend or reactivate access",
+          },
+          {
+            href: "/admin/jobs",
+            label: "Check the jobs",
+            hint: "Stuck side effects and retries",
+          },
+          {
+            href: "/admin/audit",
+            label: "Read the audit log",
+            hint: "Everything operators have done",
+          },
+        ].map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-[#121212] px-4 py-3 transition-colors hover:border-[#FF5C00]/40 hover:bg-white/[0.03]"
+          >
+            <span className="text-sm font-medium text-white">{link.label}</span>
+            <span className="text-xs text-white/40">{link.hint}</span>
+          </Link>
+        ))}
       </section>
     </div>
   )

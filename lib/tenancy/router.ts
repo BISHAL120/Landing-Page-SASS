@@ -8,6 +8,7 @@ import {
 } from "@/lib/permissions"
 import { createClient } from "@/lib/supabase/server"
 import type { Database } from "@/lib/supabase/types"
+import { getWorkspaceAccessState } from "@/lib/workspaces/suspension"
 
 export type Workspace = Database["public"]["Tables"]["workspaces"]["Row"]
 
@@ -142,7 +143,9 @@ export async function getWorkspaceBySlug(
 
   const { data, error } = await supabase
     .from("workspaces")
-    .select("id, name, slug, status, timezone, created_by, created_at, updated_at")
+    .select(
+      "id, name, slug, status, suspended_at, suspended_reason, timezone, created_by, created_at, updated_at"
+    )
     .eq("slug", slug.trim().toLowerCase())
     .maybeSingle()
 
@@ -256,6 +259,17 @@ export async function requireWorkspaceBySlug(
   const workspace = await getWorkspaceBySlug(slug)
 
   if (!workspace) {
+    // A suspended workspace is invisible to its own members: that is the
+    // containment clause in is_workspace_member doing its job. So the row cannot
+    // explain itself, and the merchant would be sent to onboarding as though the
+    // workspace had never existed. Ask the one door that requires only
+    // membership, and say what happened.
+    const state = await getWorkspaceAccessState(slug)
+
+    if (state?.status === "SUSPENDED") {
+      redirect(`/workspace-suspended/${slug}`)
+    }
+
     redirect("/onboarding")
   }
 

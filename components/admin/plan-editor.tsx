@@ -42,7 +42,12 @@ function toDraft(plan: AdminPlan, features: AdminFeature[]): Record<string, Enti
     draft[feature.key] = {
       granted: has,
       unlimited: has && raw === null,
-      value: typeof raw === "number" || typeof raw === "boolean" ? String(raw) : "",
+      value:
+        typeof raw === "string"
+          ? raw
+          : typeof raw === "number" || typeof raw === "boolean"
+            ? String(raw)
+            : "",
     }
   }
 
@@ -68,7 +73,9 @@ export function PlanEditor({
   )
   const [applyToSubscribers, setApplyToSubscribers] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
+  // Snapshotted at submit time. Reading it back off `plan.version` after
+  // `router.refresh()` reports the version *after* the one just written.
+  const [savedVersion, setSavedVersion] = useState<number | null>(null)
   const [isPending, startTransition] = useTransition()
 
   const update = (key: string, patch: Partial<EntitlementDraft>) => {
@@ -95,6 +102,13 @@ export function PlanEditor({
         continue
       }
 
+      // An ENUM entitlement is a name, not a number. `Number("pro")` would write
+      // 0 over the stored value and silently change what the plan grants.
+      if (feature.valueType === "ENUM") {
+        payload[feature.key] = entry.value.trim()
+        continue
+      }
+
       const parsed = Number(entry.value)
       payload[feature.key] = Number.isFinite(parsed) ? parsed : 0
     }
@@ -104,7 +118,9 @@ export function PlanEditor({
 
   const submit = () => {
     setError(null)
-    setSaved(false)
+    setSavedVersion(null)
+
+    const nextVersion = (plan.version ?? 0) + 1
 
     startTransition(async () => {
       const result = await savePlan({
@@ -122,7 +138,7 @@ export function PlanEditor({
         return
       }
 
-      setSaved(true)
+      setSavedVersion(nextVersion)
       router.refresh()
     })
   }
@@ -298,9 +314,9 @@ export function PlanEditor({
           </p>
         )}
 
-        {saved && !error && (
+        {savedVersion !== null && !error && (
           <p className="text-sm text-emerald-400">
-            Saved as version {(plan.version ?? 0) + 1}.
+            Saved as version {savedVersion}.
           </p>
         )}
 
@@ -362,11 +378,20 @@ function EntitlementRow({
             <select
               value={entry.value === "true" ? "true" : "false"}
               onChange={(event) => onChange({ value: event.target.value })}
+              aria-label={`Value for ${feature.name}`}
               className="h-9 rounded-lg border border-white/15 bg-[#0a0a0a] px-3 text-sm text-white focus-visible:border-[#FF5C00] focus-visible:outline-none"
             >
               <option value="true">Included</option>
               <option value="false">Not included</option>
             </select>
+          ) : feature.valueType === "ENUM" ? (
+            <input
+              value={entry.value}
+              onChange={(event) => onChange({ value: event.target.value })}
+              placeholder="Value"
+              aria-label={`Value for ${feature.name}`}
+              className="h-9 w-40 rounded-lg border border-white/15 bg-white/[0.03] px-3 text-sm text-white placeholder:text-white/30 focus-visible:border-[#FF5C00] focus-visible:outline-none"
+            />
           ) : (
             <>
               <input
@@ -374,6 +399,7 @@ function EntitlementRow({
                 onChange={(event) => onChange({ value: event.target.value })}
                 disabled={entry.unlimited}
                 inputMode="numeric"
+                aria-label={`Value for ${feature.name}`}
                 className="h-9 w-32 rounded-lg border border-white/15 bg-white/[0.03] px-3 text-sm text-white disabled:opacity-40 focus-visible:border-[#FF5C00] focus-visible:outline-none"
               />
               <label className="flex items-center gap-2 text-xs text-white/50">

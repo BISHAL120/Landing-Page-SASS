@@ -134,6 +134,29 @@ async function main() {
       afterStatus
     )
 
+    // Suspension is enforced, not merely recorded: a suspended account has no
+    // workspace access at all. Asserted here because this is the only suite that
+    // holds an account suspended, and then put back — the rest of the checks
+    // below are about privilege escalation, not about containment.
+    const {
+      data: membershipsWhileSuspended,
+      error: membershipsWhileSuspendedError,
+    } = await owner.client.from("workspace_memberships").select("workspace_id")
+
+    // No error as well as no rows: a query that failed with 42501 also returns
+    // no rows, and must not be allowed to pass as proof of containment.
+    check(
+      "a suspended account loses its workspace access",
+      !membershipsWhileSuspendedError &&
+        (membershipsWhileSuspended ?? []).length === 0,
+      { error: membershipsWhileSuspendedError?.message, membershipsWhileSuspended }
+    )
+
+    await admin
+      .from("profiles")
+      .update({ status: "ACTIVE", suspended_at: null, suspended_reason: null })
+      .eq("id", owner.userId)
+
     // 2. Changing a profile's email would desynchronise it from auth.users,
     //    which is the authoritative identity record.
     await owner.client

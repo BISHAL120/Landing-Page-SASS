@@ -58,6 +58,34 @@ export const isMfaStepUpRequired = cache(async (): Promise<boolean> => {
 })
 
 /**
+ * True when an operator has suspended this account.
+ *
+ * Supabase Auth owns sign-in, so a suspended account can still authenticate — it
+ * gets a perfectly valid session. The database predicates
+ * (`is_workspace_member`, `is_platform_admin`) are what actually contain it; this
+ * is how the application tells the person, instead of showing them a dashboard
+ * that returns nothing.
+ */
+export const isProfileSuspended = cache(async (userId: string): Promise<boolean> => {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("status")
+    .eq("id", userId)
+    .maybeSingle()
+
+  if (error || !data) {
+    // Fails open. A profile read that cannot be made is not evidence of a
+    // suspension, and locking every merchant out over a transient error is the
+    // worse failure; the database predicates still deny them data.
+    return false
+  }
+
+  return data.status === "SUSPENDED"
+})
+
+/**
  * Requires a fully authenticated user, redirecting otherwise.
  *
  * Called from Server Components and Server Actions. Never rely on the proxy for
@@ -68,6 +96,12 @@ export async function requireUser(): Promise<SessionUser> {
 
   if (!user) {
     redirect("/login")
+  }
+
+  // Checked before the MFA step-up: a suspended account must not be able to
+  // complete a second factor into a session it cannot use anyway.
+  if (await isProfileSuspended(user.id)) {
+    redirect("/account-suspended")
   }
 
   if (await isMfaStepUpRequired()) {

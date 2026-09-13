@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -28,8 +29,17 @@ const SLUG_DOMAIN = PLATFORM_DOMAIN
 
 const CreateWorkspace = ({
   workspaceCount = 0,
+  canCreate = true,
+  maxWorkspaces = null,
+  upgradeSlug = null,
 }: {
   workspaceCount?: number
+  /** False when the account has already used its plan's workspace allowance. */
+  canCreate?: boolean
+  /** Null means unlimited. */
+  maxWorkspaces?: number | null
+  /** A workspace to reach billing from, when the limit is reached. */
+  upgradeSlug?: string | null
 }) => {
   const router = useRouter()
   const [serverError, setServerError] = useState<string | null>(null)
@@ -108,6 +118,57 @@ const CreateWorkspace = ({
     }
 
     router.push(`/dashboard/${result.slug}`)
+  }
+
+  if (!canCreate) {
+    return (
+      <div className="flex min-h-svh items-center justify-center bg-[#0a0a0a] px-4 py-10">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute top-[62%] left-1/2 h-[520px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-[50%] bg-[#FF5C00]/25 blur-[110px]"
+        />
+
+        <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
+          <div className="mb-8 flex flex-col items-center text-center">
+            <div className="mb-6 flex size-14 items-center justify-center rounded-full border border-[#FF5C00]/40 bg-[#FF5C00]/10">
+              <HugeiconsIcon
+                icon={Store01Icon}
+                className="size-6 text-[#FF5C00]"
+              />
+            </div>
+            <h1 className="font-heading text-2xl font-semibold tracking-tight text-white">
+              Workspace limit reached
+            </h1>
+            <p className="mt-1.5 text-sm text-white/50">
+              Your plan includes{" "}
+              {maxWorkspaces === null ? "unlimited" : maxWorkspaces} workspace
+              {maxWorkspaces === 1 ? "" : "s"}. Upgrade your plan to add more.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {upgradeSlug && (
+              <Button
+                asChild
+                className="h-11 w-full rounded-lg bg-[#FF5C00] text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A]"
+              >
+                <Link href={`/billing/${upgradeSlug}`}>
+                  See plans and billing
+                </Link>
+              </Button>
+            )}
+
+            <Button
+              asChild
+              variant="outline"
+              className="h-10 w-full rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+            >
+              <Link href="/dashboard">Back to your dashboard</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -220,7 +281,11 @@ const CreateWorkspace = ({
         </form>
 
         <p className="mt-6 text-center text-xs text-white/40">
-          You start on the Free plan. You can change it later.
+          {maxWorkspaces === null
+            ? "Your plan includes unlimited workspaces."
+            : `Your plan includes ${maxWorkspaces} workspace${
+                maxWorkspaces === 1 ? "" : "s"
+              }.`}
         </p>
       </div>
     </div>

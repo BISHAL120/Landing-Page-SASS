@@ -165,10 +165,14 @@ async function main() {
   let owner: Fixture | undefined
   let outsider: Fixture | undefined
   let staffUserId: string | undefined
+  // A dedicated account for the abandoned-order block: a Free account may own
+  // only one workspace, so a test that needs its own workspace needs a user.
+  let abandonOwner: Fixture | undefined
 
   try {
     owner = await createFixture("owner")
     outsider = await createFixture("outsider")
+    abandonOwner = await createFixture("abandon")
 
     const workspaceId = owner.workspaceId
 
@@ -1695,28 +1699,20 @@ async function main() {
   // plan slot that nothing ever resolves. Left alone, a merchant's allowance
   // shrinks with every abandoned cart and they cannot reclaim it.
   {
-    const { data: abandonWorkspace } = await outsider!.client.rpc(
-      "create_workspace",
-      {
-        workspace_name: "Abandon Workspace",
-        workspace_slug: `abandon-${RUN_ID}`,
-      }
-    )
-
     const { data: abandonStore } = await admin
       .from("stores")
       .insert({
-        workspace_id: abandonWorkspace!.id,
+        workspace_id: abandonOwner!.workspaceId,
         name: "Abandon Store",
         subdomain: `abandon-${RUN_ID}`,
-        created_by: outsider!.userId,
+        created_by: abandonOwner!.userId,
         status: "PUBLISHED",
       })
       .select("id")
       .single()
 
     await admin.from("products").insert({
-      workspace_id: abandonWorkspace!.id,
+      workspace_id: abandonOwner!.workspaceId,
       store_id: abandonStore?.id,
       title: "Abandon Product",
       price_minor: 1000,
@@ -1725,8 +1721,7 @@ async function main() {
     })
 
     const abandonedFixture: Fixture = {
-      ...outsider!,
-      workspaceId: abandonWorkspace!.id,
+      ...abandonOwner!,
       storeId: abandonStore!.id,
     }
 
@@ -1807,7 +1802,7 @@ async function main() {
     const { data: abandonCounter } = await admin
       .from("usage_counters")
       .select("id")
-      .eq("workspace_id", abandonWorkspace!.id)
+      .eq("workspace_id", abandonOwner!.workspaceId)
       .eq("resource_key", "orders.monthly")
       .gte("period_end", new Date().toISOString())
       .single()
@@ -1838,7 +1833,7 @@ async function main() {
   }
 
   } finally {
-    for (const fixture of [owner, outsider]) {
+    for (const fixture of [owner, outsider, abandonOwner]) {
       if (fixture) {
         const { data: workspaces } = await admin
           .from("workspaces")

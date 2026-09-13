@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
-  }
   graphql_public: {
     Tables: {
       [_ in never]: never
@@ -3599,6 +3594,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      user_workspace_limit: {
+        Args: { target_user_id: string }
+        Returns: number
+      }
       workspace_access_state: {
         Args: { p_slug: string }
         Returns: {
@@ -3616,6 +3615,16 @@ export type Database = {
           orders_total: number
           orders_withheld: number
           revenue_by_currency: Json
+        }[]
+      }
+      workspace_creation_allowance: {
+        Args: never
+        Returns: {
+          can_create: boolean
+          // Hand-narrowed: null means unlimited, which the generator types as a
+          // plain number. Re-check after `db:types`.
+          max_workspaces: number | null
+          workspaces_used: number
         }[]
       }
       workspace_invoices: {
@@ -3953,3 +3962,4 @@ export const Constants = {
     },
   },
 } as const
+

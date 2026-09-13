@@ -59,6 +59,43 @@ export async function getPlanSummary(
   }
 }
 
+export type WorkspaceAllowance = {
+  /** Null means unlimited. */
+  maxWorkspaces: number | null
+  used: number
+  canCreate: boolean
+}
+
+/**
+ * How many workspaces the signed-in account may still create.
+ *
+ * Self-scoped in the database (`auth.uid()`), so it answers only for the caller.
+ * On failure it falls back to "allowed": the create function re-checks
+ * server-side, and a dropped read must not tell a merchant they have hit a limit
+ * they have not.
+ */
+export async function getWorkspaceAllowance(): Promise<WorkspaceAllowance> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc("workspace_creation_allowance")
+  const row = data?.[0]
+
+  if (error || !row) {
+    console.error(
+      "[workspaces] could not read the creation allowance:",
+      error?.message ?? "no rows returned"
+    )
+
+    return { maxWorkspaces: null, used: 0, canCreate: true }
+  }
+
+  return {
+    maxWorkspaces: row.max_workspaces,
+    used: row.workspaces_used,
+    canCreate: row.can_create === true,
+  }
+}
+
 /**
  * Everyone in the workspace.
  *

@@ -7,6 +7,7 @@ import {
   SidebarToggle,
 } from "@/components/dashboard/dashboard-shell"
 import { SubscriptionBlocked } from "@/components/dashboard/subscription-blocked"
+import { WorkspaceSwitcher } from "@/components/dashboard/workspace-switcher"
 import { Button } from "@/components/ui/button"
 import { signOut } from "@/lib/auth/actions"
 import {
@@ -17,8 +18,8 @@ import {
 import { canUseFeature } from "@/lib/entitlements/service"
 import { hasPermission, ROLE_LABELS } from "@/lib/permissions"
 import { createClient } from "@/lib/supabase/server"
-import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
-import { getPlanSummary } from "@/lib/workspaces/queries"
+import { listWorkspacesForUser, requireWorkspaceBySlug } from "@/lib/tenancy/router"
+import { getPlanSummary, getWorkspaceAllowance } from "@/lib/workspaces/queries"
 
 /**
  * Workspace shell.
@@ -66,6 +67,13 @@ const DashboardLayout = async ({
     SIDEBAR_FEATURE_KEYS.map((key, index) => [key, featureFlags[index] === true])
   )
 
+  // For the switcher: every workspace this account can open, and whether another
+  // may still be created.
+  const [workspaces, allowance] = await Promise.all([
+    listWorkspacesForUser(user.id),
+    getWorkspaceAllowance(),
+  ])
+
   if (blocked.error) {
     // Failing open, deliberately: refusing every merchant their dashboard because
     // one query failed is a worse outage than a lapsed plan keeping access for
@@ -94,10 +102,19 @@ const DashboardLayout = async ({
 
               <Link
                 href="/"
-                className="font-heading text-sm font-semibold tracking-tight text-white/80 transition-colors hover:text-white"
+                className="hidden font-heading text-sm font-semibold tracking-tight text-white/80 transition-colors hover:text-white sm:inline"
               >
                 Bikry
               </Link>
+
+              <WorkspaceSwitcher
+                workspaces={workspaces.map((workspace) => ({
+                  slug: workspace.slug,
+                  name: workspace.name,
+                }))}
+                currentSlug={workspaceSlug}
+                canCreate={allowance.canCreate}
+              />
             </div>
 
             <div className="flex items-center gap-3">

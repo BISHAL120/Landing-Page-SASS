@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import CreateWorkspace from "@/components/onboarding/create-workspace"
 import { requireUser } from "@/lib/auth/session"
 import { listWorkspacesForUser } from "@/lib/tenancy/router"
+import { getWorkspaceAllowance } from "@/lib/workspaces/queries"
 
 /**
  * Onboarding entry point.
@@ -19,13 +20,23 @@ const Page = async ({
   const user = await requireUser()
   const { new: forceNew } = await searchParams
 
-  const workspaces = await listWorkspacesForUser(user.id)
+  const [workspaces, allowance] = await Promise.all([
+    listWorkspacesForUser(user.id),
+    getWorkspaceAllowance(),
+  ])
 
   if (workspaces.length > 0 && forceNew !== "1") {
     redirect(`/dashboard/${workspaces[0].slug}`)
   }
 
-  return <CreateWorkspace workspaceCount={workspaces.length} />
+  return (
+    <CreateWorkspace
+      workspaceCount={workspaces.length}
+      canCreate={allowance.canCreate}
+      maxWorkspaces={allowance.maxWorkspaces}
+      upgradeSlug={workspaces[0]?.slug ?? null}
+    />
+  )
 }
 
 export default Page

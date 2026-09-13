@@ -98,11 +98,15 @@ async function main() {
   let owner: Fixture | undefined
   let staff: Fixture | undefined
   let outsider: Fixture | undefined
+  // Its own account: a Free account may own only one workspace, so a test that
+  // needs a second one needs a second user.
+  let slotOwner: Fixture | undefined
 
   try {
     owner = await createFixture("owner")
     staff = await createFixture("staff")
     outsider = await createFixture("outsider")
+    slotOwner = await createFixture("slot")
 
     const workspaceId = owner.workspaceId
 
@@ -313,20 +317,12 @@ async function main() {
     // Concurrency: the last slot cannot be handed out twice
     // -----------------------------------------------------------------------
 
-    // Give `outsider` a fresh workspace so it has exactly one slot available,
-    // then race two creations at it.
-    const { data: raceWorkspace } = await outsider.client.rpc(
-      "create_workspace",
-      {
-        workspace_name: "Race Workspace",
-        workspace_slug: `race-${RUN_ID}`,
-      }
-    )
-
+    // The outsider's own workspace still has its single Free slot free (its only
+    // attempt was refused for a taken subdomain), so race two creations at it.
     const raceResults = await Promise.all(
       ["a", "b"].map((suffix) =>
         outsider!.client.rpc("create_store", {
-          target_workspace_id: raceWorkspace!.id,
+          target_workspace_id: outsider!.workspaceId,
           store_name: `Race ${suffix}`,
           store_subdomain: `race-${suffix}-${RUN_ID}`,
         })
@@ -345,7 +341,7 @@ async function main() {
     )
 
     const { data: raceUsage } = await outsider.client.rpc("get_usage", {
-      target_workspace_id: raceWorkspace!.id,
+      target_workspace_id: outsider!.workspaceId,
       target_resource_key: "stores.max",
     })
 
@@ -400,7 +396,7 @@ async function main() {
     const { error: directInsertError } = await outsider.client
       .from("stores")
       .insert({
-        workspace_id: raceWorkspace!.id,
+        workspace_id: outsider.workspaceId,
         name: "Sneaky",
         subdomain: `sneaky-${RUN_ID}`,
         created_by: outsider.userId,
@@ -475,24 +471,7 @@ async function main() {
     // `stores.max` is a gauge metered as a counter. `used` only ever increased
     // before the trigger in 20260914000002, so a workspace that deleted its
     // only store could never create another one.
-    const { data: slotWorkspace, error: slotWorkspaceError } =
-      await outsider.client.rpc("create_workspace", {
-        workspace_name: `Slot Workspace ${RUN_ID}`,
-        workspace_slug: `slot-${RUN_ID}`,
-      })
-
-    check(
-      "a workspace for the slot check was created",
-      !slotWorkspaceError && Boolean(slotWorkspace),
-      slotWorkspaceError?.message
-    )
-
-    const firstStore = await createStore(
-      outsider,
-      `slot-one-${RUN_ID}`,
-      "Slot One",
-      slotWorkspace?.id
-    )
+    const firstStore = await createStore(slotOwner!, `slot-one-${RUN_ID}`, "Slot One")
 
     check(
       "the first store uses the only slot",
@@ -500,12 +479,7 @@ async function main() {
       firstStore.error?.message
     )
 
-    const refusedStore = await createStore(
-      outsider,
-      `slot-two-${RUN_ID}`,
-      "Slot Two",
-      slotWorkspace?.id
-    )
+    const refusedStore = await createStore(slotOwner!, `slot-two-${RUN_ID}`, "Slot Two")
 
     check(
       "a second store is refused on a one-store plan",
@@ -513,7 +487,7 @@ async function main() {
       refusedStore.error?.message
     )
 
-    const { error: deleteStoreError } = await outsider.client
+    const { error: deleteStoreError } = await slotOwner!.client
       .from("stores")
       .delete()
       .eq("id", firstStore.data?.id ?? "")
@@ -521,10 +495,9 @@ async function main() {
     check("the store can be deleted", !deleteStoreError, deleteStoreError?.message)
 
     const replacementStore = await createStore(
-      outsider,
+      slotOwner!,
       `slot-three-${RUN_ID}`,
-      "Slot Three",
-      slotWorkspace?.id
+      "Slot Three"
     )
 
     check(
@@ -533,7 +506,7 @@ async function main() {
       replacementStore.error?.message
     )
   } finally {
-    for (const fixture of [owner, staff, outsider]) {
+    for (const fixture of [owner, staff, outsider, slotOwner]) {
       if (fixture) {
         // Stores cascade from the workspace.
         const { data: workspaces } = await admin

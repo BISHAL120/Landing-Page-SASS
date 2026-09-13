@@ -608,10 +608,91 @@ async function main() {
       revokedAnalytics === false,
       revokedAnalytics
     )
+
+    // -----------------------------------------------------------------------
+    // Workspace count is limited per account
+    // -----------------------------------------------------------------------
+    // Last, because it moves the account onto a paid plan: every workspace is
+    // its own FREE tenant, so an uncapped account could mint unlimited tenants.
+
+    const { data: allowance } = await client.rpc("workspace_creation_allowance")
+
+    check(
+      "a Free account is allowed exactly one workspace",
+      allowance?.[0]?.max_workspaces === 1 &&
+        allowance?.[0]?.workspaces_used === 1 &&
+        allowance?.[0]?.can_create === false,
+      allowance
+    )
+
+    const { error: secondWorkspaceError } = await client.rpc(
+      "create_workspace",
+      {
+        workspace_name: "Owner Second",
+        workspace_slug: `owner-second-${RUN_ID}`,
+      }
+    )
+
+    check(
+      "a Free account cannot create a second workspace",
+      secondWorkspaceError?.code === "22023",
+      {
+        code: secondWorkspaceError?.code,
+        message: secondWorkspaceError?.message,
+      }
+    )
+
+    // Upgrading the existing workspace raises the account's ceiling with it.
+    const { data: standardPlan } = await admin
+      .from("plans")
+      .select("id")
+      .eq("key", "STANDARD")
+      .single()
+
+    const { data: standardVersion } = await admin
+      .from("plan_versions")
+      .select("id")
+      .eq("plan_id", standardPlan?.id ?? "")
+      .order("version", { ascending: false })
+      .limit(1)
+      .single()
+
+    if (!standardVersion) {
+      throw new Error("no Standard plan version to test with")
+    }
+
+    await admin
+      .from("subscriptions")
+      .update({ plan_version_id: standardVersion.id })
+      .eq("workspace_id", workspaceId)
+
+    const { data: secondWorkspace, error: upgradedError } = await client.rpc(
+      "create_workspace",
+      {
+        workspace_name: "Owner Second",
+        workspace_slug: `owner-second-${RUN_ID}`,
+      }
+    )
+
+    check(
+      "a paid account can create a second workspace",
+      !upgradedError && typeof secondWorkspace?.slug === "string",
+      { error: upgradedError?.message, workspace: secondWorkspace }
+    )
   } finally {
     for (const fixture of [owner, outsider]) {
       if (fixture) {
-        await admin.from("workspaces").delete().eq("id", fixture.workspaceId)
+        // Every workspace the fixture created, not just its first: the
+        // account-limit test above may have made a second one.
+        const { data: workspaces } = await admin
+          .from("workspaces")
+          .select("id")
+          .eq("created_by", fixture.userId)
+
+        for (const workspace of workspaces ?? []) {
+          await admin.from("workspaces").delete().eq("id", workspace.id)
+        }
+
         await admin.auth.admin.deleteUser(fixture.userId)
       }
     }

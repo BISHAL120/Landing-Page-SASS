@@ -16,6 +16,9 @@ export type CreateWorkspaceResult =
 /** Postgres unique-violation. */
 const UNIQUE_VIOLATION = "23505"
 
+/** The plan-limit refusal raised by `create_workspace`. */
+const PLAN_LIMIT = "22023"
+
 /**
  * Creates a workspace and provisions everything that hangs off it.
  *
@@ -56,6 +59,12 @@ export async function createWorkspace(
         error: "That web address is already taken. Try another.",
         field: "slug",
       }
+    }
+
+    // The plan limit. The database writes this message for a merchant, so it is
+    // passed through rather than replaced with something vaguer.
+    if (error.code === PLAN_LIMIT) {
+      return { ok: false, error: error.message }
     }
 
     return { ok: false, error: "Could not create the workspace. Try again." }

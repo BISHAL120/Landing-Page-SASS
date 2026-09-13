@@ -256,6 +256,143 @@ export type Database = {
         }
         Relationships: []
       }
+      marketplace_items: {
+        Row: {
+          category: string
+          created_at: string
+          description: string | null
+          id: string
+          lifecycle: Database["public"]["Enums"]["marketplace_lifecycle"]
+          name: string
+          slug: string
+          sort_order: number
+          tags: string[]
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          lifecycle?: Database["public"]["Enums"]["marketplace_lifecycle"]
+          name: string
+          slug: string
+          sort_order?: number
+          tags?: string[]
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          lifecycle?: Database["public"]["Enums"]["marketplace_lifecycle"]
+          name?: string
+          slug?: string
+          sort_order?: number
+          tags?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      marketplace_prices: {
+        Row: {
+          active: boolean
+          active_from: string
+          active_to: string | null
+          amount_minor: number
+          created_at: string
+          currency: string
+          entitlement_type: Database["public"]["Enums"]["marketplace_entitlement_type"]
+          id: string
+          variant_id: string
+        }
+        Insert: {
+          active?: boolean
+          active_from?: string
+          active_to?: string | null
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          entitlement_type: Database["public"]["Enums"]["marketplace_entitlement_type"]
+          id?: string
+          variant_id: string
+        }
+        Update: {
+          active?: boolean
+          active_from?: string
+          active_to?: string | null
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          entitlement_type?: Database["public"]["Enums"]["marketplace_entitlement_type"]
+          id?: string
+          variant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_prices_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      marketplace_variants: {
+        Row: {
+          component: string
+          created_at: string
+          id: string
+          item_id: string
+          lifecycle: Database["public"]["Enums"]["marketplace_lifecycle"]
+          registry_key: string | null
+          replaced_by_variant_id: string | null
+          updated_at: string
+          variant: string
+          version: number
+        }
+        Insert: {
+          component: string
+          created_at?: string
+          id?: string
+          item_id: string
+          lifecycle?: Database["public"]["Enums"]["marketplace_lifecycle"]
+          registry_key?: string | null
+          replaced_by_variant_id?: string | null
+          updated_at?: string
+          variant: string
+          version: number
+        }
+        Update: {
+          component?: string
+          created_at?: string
+          id?: string
+          item_id?: string
+          lifecycle?: Database["public"]["Enums"]["marketplace_lifecycle"]
+          registry_key?: string | null
+          replaced_by_variant_id?: string | null
+          updated_at?: string
+          variant?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_variants_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_variants_replaced_by_variant_id_fkey"
+            columns: ["replaced_by_variant_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       order_items: {
         Row: {
           created_at: string
@@ -1557,6 +1694,65 @@ export type Database = {
           },
         ]
       }
+      section_installations: {
+        Row: {
+          id: string
+          installed_at: string
+          installed_by: string | null
+          removed_at: string | null
+          store_id: string
+          variant_id: string
+          workspace_id: string
+        }
+        Insert: {
+          id?: string
+          installed_at?: string
+          installed_by?: string | null
+          removed_at?: string | null
+          store_id: string
+          variant_id: string
+          workspace_id: string
+        }
+        Update: {
+          id?: string
+          installed_at?: string
+          installed_by?: string | null
+          removed_at?: string | null
+          store_id?: string
+          variant_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "section_installations_installed_by_fkey"
+            columns: ["installed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "section_installations_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "section_installations_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_variants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "section_installations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       store_settings: {
         Row: {
           branding: Json
@@ -2060,6 +2256,67 @@ export type Database = {
           },
         ]
       }
+      workspace_library_items: {
+        Row: {
+          acquired_at: string
+          granted_by: string | null
+          id: string
+          reason: string | null
+          revoked_at: string | null
+          source: Database["public"]["Enums"]["library_source"]
+          source_id: string | null
+          status: Database["public"]["Enums"]["library_status"]
+          variant_id: string
+          workspace_id: string
+        }
+        Insert: {
+          acquired_at?: string
+          granted_by?: string | null
+          id?: string
+          reason?: string | null
+          revoked_at?: string | null
+          source: Database["public"]["Enums"]["library_source"]
+          source_id?: string | null
+          status?: Database["public"]["Enums"]["library_status"]
+          variant_id: string
+          workspace_id: string
+        }
+        Update: {
+          acquired_at?: string
+          granted_by?: string | null
+          id?: string
+          reason?: string | null
+          revoked_at?: string | null
+          source?: Database["public"]["Enums"]["library_source"]
+          source_id?: string | null
+          status?: Database["public"]["Enums"]["library_status"]
+          variant_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspace_library_items_granted_by_fkey"
+            columns: ["granted_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_library_items_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "marketplace_variants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workspace_library_items_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workspace_memberships: {
         Row: {
           created_at: string
@@ -2159,6 +2416,31 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: string
       }
+      admin_grant_marketplace_variant: {
+        Args: { p_reason: string; p_variant_id: string; p_workspace_id: string }
+        Returns: {
+          acquired_at: string
+          granted_by: string | null
+          id: string
+          reason: string | null
+          revoked_at: string | null
+          source: Database["public"]["Enums"]["library_source"]
+          source_id: string | null
+          status: Database["public"]["Enums"]["library_status"]
+          variant_id: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "workspace_library_items"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      admin_revoke_marketplace_variant: {
+        Args: { p_reason: string; p_variant_id: string; p_workspace_id: string }
+        Returns: undefined
+      }
       admin_save_feature: {
         Args: {
           p_description: string
@@ -2167,6 +2449,16 @@ export type Database = {
           p_name: string
           p_unit?: string
           p_value_type: string
+        }
+        Returns: string
+      }
+      admin_save_marketplace_variant: {
+        Args: {
+          p_amount_minor?: number
+          p_currency?: string
+          p_entitlement_type: string
+          p_lifecycle: string
+          p_variant_id: string
         }
         Returns: string
       }
@@ -2181,6 +2473,10 @@ export type Database = {
           p_sort_order: number
         }
         Returns: string
+      }
+      admin_sync_marketplace_catalog: {
+        Args: { p_variants: Json }
+        Returns: number
       }
       apply_payment_result: {
         Args: {
@@ -2204,6 +2500,23 @@ export type Database = {
       assert_usage_access: {
         Args: { target_workspace_id: string }
         Returns: undefined
+      }
+      can_install_section: {
+        Args: { target_variant_id: string; target_workspace_id: string }
+        Returns: {
+          allowed: boolean
+          reason: string
+          source: string
+        }[]
+      }
+      can_install_sections: {
+        Args: { target_registry_keys: string[]; target_workspace_id: string }
+        Returns: {
+          allowed: boolean
+          reason: string
+          registry_key: string
+          source: string
+        }[]
       }
       can_use_feature: {
         Args: { target_feature_key: string; target_workspace_id: string }
@@ -2703,6 +3016,20 @@ export type Database = {
         Returns: boolean
       }
       subscription_grace_interval: { Args: never; Returns: string }
+      sync_section_installations: {
+        Args: {
+          target_new_registry_keys: string[]
+          target_registry_keys: string[]
+          target_store_id: string
+          target_workspace_id: string
+        }
+        Returns: {
+          allowed: boolean
+          reason: string
+          registry_key: string
+          source: string
+        }[]
+      }
       unpublish_page: {
         Args: { target_store_id: string; target_workspace_id: string }
         Returns: undefined
@@ -2756,6 +3083,14 @@ export type Database = {
           revenue_by_currency: Json
         }[]
       }
+      workspace_marketplace_allowance: {
+        Args: { target_workspace_id: string }
+        Returns: {
+          hard_limit: number
+          remaining: number
+          used: number
+        }[]
+      }
       workspace_notification_recipients: {
         Args: { target_workspace_id: string }
         Returns: {
@@ -2781,6 +3116,10 @@ export type Database = {
       domain_type: "SUBDOMAIN" | "CUSTOM"
       enforcement_behavior: "BLOCK" | "GRACE" | "OVERAGE"
       feature_value_type: "BOOLEAN" | "INTEGER" | "DECIMAL" | "ENUM"
+      library_source: "FREE" | "PLAN" | "PURCHASE" | "GRANT"
+      library_status: "ACTIVE" | "REVOKED"
+      marketplace_entitlement_type: "FREE" | "PLAN" | "PURCHASE"
+      marketplace_lifecycle: "DRAFT" | "PUBLISHED" | "RETIRED"
       membership_status: "ACTIVE" | "INVITED" | "SUSPENDED"
       order_status:
         | "DRAFT"
@@ -2968,6 +3307,10 @@ export const Constants = {
       domain_type: ["SUBDOMAIN", "CUSTOM"],
       enforcement_behavior: ["BLOCK", "GRACE", "OVERAGE"],
       feature_value_type: ["BOOLEAN", "INTEGER", "DECIMAL", "ENUM"],
+      library_source: ["FREE", "PLAN", "PURCHASE", "GRANT"],
+      library_status: ["ACTIVE", "REVOKED"],
+      marketplace_entitlement_type: ["FREE", "PLAN", "PURCHASE"],
+      marketplace_lifecycle: ["DRAFT", "PUBLISHED", "RETIRED"],
       membership_status: ["ACTIVE", "INVITED", "SUSPENDED"],
       order_status: [
         "DRAFT",

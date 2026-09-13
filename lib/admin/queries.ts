@@ -1,3 +1,4 @@
+import { registryKeys } from "@/lib/marketplace/catalog"
 import { createServiceClient } from "@/lib/supabase/service"
 
 /**
@@ -190,4 +191,161 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     withheldOrders: typeof withheld.data === "number" ? withheld.data : 0,
     ordersThisMonth: orders.count ?? 0,
   }
+}
+
+// ---------------------------------------------------------------------------
+// Marketplace
+// ---------------------------------------------------------------------------
+
+export type AdminMarketplaceVariant = {
+  id: string
+  registryKey: string
+  component: string
+  variant: string
+  version: number
+  itemName: string
+  category: string
+  lifecycle: string
+  entitlementType: string
+  amountMinor: number
+  currency: string
+  /** False when the compiled registry no longer has this key. */
+  inRegistry: boolean
+  /** Stores currently using it, and workspaces holding a grant. */
+  installations: number
+  grants: number
+}
+
+export type AdminMarketplaceGrant = {
+  workspaceId: string
+  workspaceName: string
+  workspaceSlug: string
+  variantId: string
+  registryKey: string
+  source: string
+  reason: string | null
+  acquiredAt: string
+}
+
+function countBy(values: (string | null)[]): Map<string, number> {
+  const counts = new Map<string, number>()
+
+  for (const value of values) {
+    if (!value) continue
+    counts.set(value, (counts.get(value) ?? 0) + 1)
+  }
+
+  return counts
+}
+
+/**
+ * The catalogue, with whether each entry still exists in the compiled registry.
+ *
+ * `inRegistry` is the drift signal: a row whose key this build cannot resolve
+ * came from a section that was removed from the code and is not offered to
+ * anyone, but stays visible here so an operator can retire it deliberately
+ * rather than discovering it by accident.
+ */
+export async function listMarketplaceCatalog(): Promise<AdminMarketplaceVariant[]> {
+  const supabase = createServiceClient()
+
+  const [items, variants, prices, installs, grants] = await Promise.all([
+    supabase.from("marketplace_items").select("id, name, category"),
+    supabase
+      .from("marketplace_variants")
+      .select("id, item_id, component, variant, version, registry_key, lifecycle"),
+    supabase
+      .from("marketplace_prices")
+      .select("variant_id, entitlement_type, currency, amount_minor")
+      .eq("active", true)
+      .is("active_to", null),
+    supabase
+      .from("section_installations")
+      .select("variant_id")
+      .is("removed_at", null),
+    supabase
+      .from("workspace_library_items")
+      .select("variant_id")
+      .eq("status", "ACTIVE")
+      .eq("source", "GRANT"),
+  ])
+
+  const itemById = new Map((items.data ?? []).map((item) => [item.id, item]))
+  const priceByVariant = new Map(
+    (prices.data ?? []).map((price) => [price.variant_id, price])
+  )
+  const known = new Set(registryKeys())
+  const installCounts = countBy(
+    (installs.data ?? []).map((row) => row.variant_id)
+  )
+  const grantCounts = countBy((grants.data ?? []).map((row) => row.variant_id))
+
+  return (variants.data ?? [])
+    .map((variant) => {
+      const item = itemById.get(variant.item_id)
+      const price = priceByVariant.get(variant.id)
+      const registryKey = variant.registry_key ?? ""
+
+      return {
+        id: variant.id,
+        registryKey,
+        component: variant.component,
+        variant: variant.variant,
+        version: variant.version,
+        itemName: item?.name ?? registryKey,
+        category: item?.category ?? "OTHER",
+        lifecycle: variant.lifecycle,
+        entitlementType: price?.entitlement_type ?? "FREE",
+        amountMinor: price?.amount_minor ?? 0,
+        currency: price?.currency ?? "USD",
+        inRegistry: known.has(registryKey),
+        installations: installCounts.get(variant.id) ?? 0,
+        grants: grantCounts.get(variant.id) ?? 0,
+      }
+    })
+    .sort((a, b) => a.registryKey.localeCompare(b.registryKey))
+}
+
+/** Grants and purchases, so an operator can see and undo what they handed out. */
+export async function listMarketplaceGrants(): Promise<AdminMarketplaceGrant[]> {
+  const supabase = createServiceClient()
+
+  const [library, workspaces, variants] = await Promise.all([
+    supabase
+      .from("workspace_library_items")
+      .select("workspace_id, variant_id, source, reason, acquired_at")
+      .eq("status", "ACTIVE")
+      .in("source", ["GRANT", "PURCHASE"])
+      .order("acquired_at", { ascending: false }),
+    supabase.from("workspaces").select("id, name, slug"),
+    supabase.from("marketplace_variants").select("id, registry_key"),
+  ])
+
+  const workspaceById = new Map(
+    (workspaces.data ?? []).map((workspace) => [workspace.id, workspace])
+  )
+  const keyByVariant = new Map(
+    (variants.data ?? []).map((variant) => [variant.id, variant.registry_key])
+  )
+
+  return (library.data ?? []).flatMap((row) => {
+    const workspace = workspaceById.get(row.workspace_id)
+
+    if (!workspace) {
+      return []
+    }
+
+    return [
+      {
+        workspaceId: workspace.id,
+        workspaceName: workspace.name,
+        workspaceSlug: workspace.slug,
+        variantId: row.variant_id,
+        registryKey: keyByVariant.get(row.variant_id) ?? "removed",
+        source: row.source,
+        reason: row.reason,
+        acquiredAt: row.acquired_at,
+      },
+    ]
+  })
 }

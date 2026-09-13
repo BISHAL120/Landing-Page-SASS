@@ -7,11 +7,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Alert02Icon, MagicWand01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
+import type { SectionAccess } from "@/lib/marketplace/queries"
 import {
   publishPage,
   rollbackPage,
   savePageDraft,
   unpublishPage,
+  type UnownedSection,
 } from "@/lib/pages/actions"
 import { PAGE_PUBLISHED_FLAG, PAGE_PUBLISHED_VALUE } from "@/lib/pages/flash"
 import type { PublicationSummary } from "@/lib/pages/schema"
@@ -43,6 +45,7 @@ export function PageEditor({
   initialRevision,
   initialPublications,
   isPublished,
+  sectionAccess,
   data,
 }: {
   workspaceId: string
@@ -53,6 +56,8 @@ export function PageEditor({
   initialRevision: number
   initialPublications: PublicationSummary[]
   isPublished: boolean
+  /** Marketplace install state per registry key, resolved on the server. */
+  sectionAccess: Record<string, SectionAccess>
   data: StorefrontData
 }) {
   const router = useRouter()
@@ -62,21 +67,53 @@ export function PageEditor({
     initialDocument.sections[0]?.instanceId ?? null
   )
   const [busy, setBusy] = useState(false)
-  // The initial validation is computed rather than fetched, so the editor opens
-  // already showing whatever needs attention.
-  const initialIssues = useMemo(
-    () => validateDocument(initialDocument).issues,
-    [initialDocument]
-  )
+
+  /**
+   * Takes back the sections a save refused.
+   *
+   * A refused section cannot be left in the local document: every later autosave
+   * would fail the same way and the editor would look broken. Removing it is what
+   * makes the next save succeed, so the toast explains why rather than only
+   * complaining.
+   */
+  const removeUnowned = useCallback((sections: UnownedSection[]) => {
+    const ids = new Set(sections.map((section) => section.instanceId))
+    const first = sections[0]
+    const name = first?.name ?? first?.registryKey ?? "A section"
+
+    setDocument((current) => ({
+      ...current,
+      sections: current.sections.filter(
+        (section) => !ids.has(section.instanceId)
+      ),
+    }))
+    setSelectedId((current) =>
+      current !== null && ids.has(current) ? null : current
+    )
+
+    const why =
+      first?.reason === "PURCHASE_REQUIRED"
+        ? "Paid sections are not available yet."
+        : first?.reason === "NOT_PUBLISHED"
+          ? "It is no longer available."
+          : "It is not included in your plan."
+
+    toast.error(
+      sections.length === 1
+        ? `${name} was removed`
+        : `${sections.length} sections were removed`,
+      { description: `${why} It has been taken off this page.` }
+    )
+  }, [])
 
   const autosave = useAutosave<PageDocument>({
     value: document,
     initialRevision,
-    initialIssues,
     save: (value, revision) =>
       savePageDraft(workspaceId, storeId, value, revision),
     onMessage: (message) =>
       toast.error("Could not save", { description: message }),
+    onUnowned: removeUnowned,
   })
 
   const validation = useMemo(() => validateDocument(document), [document])
@@ -346,6 +383,7 @@ export function PageEditor({
               Sections
             </h2>
             <SectionPicker
+              catalog={sectionAccess}
               onAdd={addSection}
               disabled={autosave.state === "conflict"}
             />

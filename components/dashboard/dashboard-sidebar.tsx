@@ -85,7 +85,7 @@ const NAV_ITEMS: NavItem[] = [
     label: "Marketplace",
     href: "/marketplace",
     icon: Package01Icon,
-    available: false,
+    available: true,
   },
   { label: "Billing", href: "/billing", icon: Invoice01Icon, available: false },
   { label: "Team", href: "/team", icon: Megaphone01Icon, available: false },

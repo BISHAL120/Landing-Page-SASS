@@ -274,3 +274,75 @@ export async function getUsageOverview(
 
   return Object.fromEntries(entries)
 }
+
+// ---------------------------------------------------------------------------
+// Marketplace sections (requirement 8.3)
+// ---------------------------------------------------------------------------
+// The rule itself — `can_install_section` / `can_install_sections` — lives in the
+// database, beside the ownership, entitlement and allowance data it needs. This
+// module is the typed boundary server code calls, so nothing in the application
+// re-derives "may this workspace use this section".
+
+/**
+ * Why a section was allowed or refused. `reason` is a machine-readable code —
+ * `PLAN_LIMIT_REACHED`, `PURCHASE_REQUIRED`, `NOT_PUBLISHED` — which the UI
+ * turns into copy.
+ */
+export type SectionInstallDecision = {
+  allowed: boolean
+  /** `FREE`, `PLAN`, `GRANT` or `PURCHASE` when allowed. */
+  source: string | null
+  reason: string | null
+}
+
+/**
+ * The batched install decision, used by the catalogue to render what a workspace
+ * can and cannot use — one round trip for the whole catalogue — and by the save
+ * path to gate the sections a save is adding.
+ *
+ * The save path does not write through this: `sync_section_installations` decides
+ * *and* writes in one transaction, so a document cannot be half-installed. Both
+ * go through the same SQL rule, which is why the answer the catalogue shows and
+ * the answer a save enforces cannot drift apart.
+ *
+ * **A missing entry means "could not ask", never "refused".** On any failure this
+ * returns an empty map rather than a denial for every key, because the save path
+ * treats a refusal as "remove this section from the page". Turning a transient
+ * read failure into that would delete a merchant's work over a dropped request.
+ * Callers on a write path must check that every key they asked about is present.
+ */
+export async function checkSectionOwnership(
+  workspaceId: string,
+  registryKeys: readonly string[]
+): Promise<Record<string, SectionInstallDecision>> {
+  if (registryKeys.length === 0) {
+    return {}
+  }
+
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc("can_install_sections", {
+    target_workspace_id: workspaceId,
+    target_registry_keys: [...registryKeys],
+  })
+
+  if (error || !data) {
+    console.error(
+      "[marketplace] could not read the install gate:",
+      error?.message ?? "no rows returned"
+    )
+
+    return {}
+  }
+
+  return Object.fromEntries(
+    data.map((row) => [
+      row.registry_key,
+      {
+        allowed: row.allowed === true,
+        source: row.source ?? null,
+        reason: row.reason ?? null,
+      } satisfies SectionInstallDecision,
+    ])
+  )
+}

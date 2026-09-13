@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache"
 
 import { requirePlatformAdmin } from "@/lib/admin/guard"
+import { registryCatalogPayload } from "@/lib/marketplace/catalog"
 import { createClient } from "@/lib/supabase/server"
+import { createServiceClient } from "@/lib/supabase/service"
 
 /**
  * Admin writes.
@@ -127,4 +129,220 @@ export async function saveFeature(input: {
   revalidatePath("/admin/plans")
 
   return { ok: true }
+}
+
+// ---------------------------------------------------------------------------
+// Marketplace
+// ---------------------------------------------------------------------------
+
+export type AdminSyncResult =
+  | { ok: true; synced: number }
+  | { ok: false; error: string }
+
+/**
+ * Publishes anything the catalogue is missing from the compiled registry.
+ *
+ * Insert-only on the database side, so running it again is harmless and cannot
+ * undo an operator's edits.
+ */
+export async function syncMarketplaceCatalog(): Promise<AdminSyncResult> {
+  await requirePlatformAdmin()
+
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc("admin_sync_marketplace_catalog", {
+    p_variants: registryCatalogPayload() as never,
+  })
+
+  if (error) {
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "You are not authorized to edit the catalogue.",
+      }
+    }
+
+    if (error.code === "22023") {
+      return { ok: false, error: error.message }
+    }
+
+    console.error(
+      "[admin] could not sync the marketplace catalogue:",
+      error.message
+    )
+    return { ok: false, error: "Could not sync the catalogue. Try again." }
+  }
+
+  revalidatePath("/admin/marketplace")
+
+  return { ok: true, synced: typeof data === "number" ? data : 0 }
+}
+
+/**
+ * Sets a variant's lifecycle and how it may be obtained. Promoting a variant to
+ * PLAN is the action that makes a section premium.
+ */
+export async function saveMarketplaceVariant(input: {
+  variantId: string
+  lifecycle: string
+  entitlementType: string
+  currency: string
+  amountMinor: number
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_save_marketplace_variant", {
+    p_variant_id: input.variantId,
+    p_lifecycle: input.lifecycle,
+    p_entitlement_type: input.entitlementType,
+    p_currency: input.currency.trim(),
+    p_amount_minor: input.amountMinor,
+  })
+
+  if (error) {
+    if (error.code === "22023") {
+      return { ok: false, error: error.message }
+    }
+
+    if (error.code === "42501") {
+      return {
+        ok: false,
+        error: "You are not authorized to edit the catalogue.",
+      }
+    }
+
+    console.error(
+      "[admin] could not save the marketplace variant:",
+      error.message
+    )
+    return { ok: false, error: "Could not save the section. Try again." }
+  }
+
+  revalidatePath("/admin/marketplace")
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export async function grantMarketplaceVariant(input: {
+  workspaceId: string
+  variantId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_grant_marketplace_variant", {
+    p_workspace_id: input.workspaceId,
+    p_variant_id: input.variantId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    if (error.code === "22023") {
+      return { ok: false, error: error.message }
+    }
+
+    if (error.code === "42501") {
+      return { ok: false, error: "You are not authorized to grant sections." }
+    }
+
+    console.error("[admin] could not grant the section:", error.message)
+    return { ok: false, error: "Could not grant the section. Try again." }
+  }
+
+  revalidatePath("/admin/marketplace")
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export async function revokeMarketplaceVariant(input: {
+  workspaceId: string
+  variantId: string
+  reason: string
+}): Promise<AdminResult> {
+  await requirePlatformAdmin()
+
+  const supabase = await createClient()
+
+  const { error } = await supabase.rpc("admin_revoke_marketplace_variant", {
+    p_workspace_id: input.workspaceId,
+    p_variant_id: input.variantId,
+    p_reason: input.reason.trim(),
+  })
+
+  if (error) {
+    if (error.code === "22023") {
+      return { ok: false, error: error.message }
+    }
+
+    if (error.code === "42501") {
+      return { ok: false, error: "You are not authorized to revoke sections." }
+    }
+
+    console.error("[admin] could not revoke the section:", error.message)
+    return { ok: false, error: "Could not revoke the section. Try again." }
+  }
+
+  revalidatePath("/admin/marketplace")
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+export type AdminWorkspaceOption = {
+  id: string
+  name: string
+  slug: string
+}
+
+/**
+ * Workspace lookup for the grant screen.
+ *
+ * Two lookups rather than one `.or()` filter: a comma or a bracket in the search
+ * text would otherwise be parsed as PostgREST filter syntax rather than searched
+ * for. The operator guard is what makes the service client appropriate here.
+ */
+export async function searchWorkspaces(
+  query: string
+): Promise<AdminWorkspaceOption[]> {
+  await requirePlatformAdmin()
+
+  const trimmed = query.trim()
+
+  if (trimmed.length === 0) {
+    return []
+  }
+
+  // `%` and `_` are ILIKE wildcards. Escaped so a search for a literal character
+  // matches it, and so an operator cannot widen a lookup by accident. The
+  // backslash is escaped first, or it would escape the escapes.
+  const pattern = `%${trimmed.replace(/[\\%_]/g, (character) => `\\${character}`)}%`
+
+  const supabase = createServiceClient()
+
+  const [bySlug, byName] = await Promise.all([
+    supabase
+      .from("workspaces")
+      .select("id, name, slug")
+      .ilike("slug", pattern)
+      .limit(10),
+    supabase
+      .from("workspaces")
+      .select("id, name, slug")
+      .ilike("name", pattern)
+      .limit(10),
+  ])
+
+  const merged = new Map<string, AdminWorkspaceOption>()
+
+  for (const row of [...(bySlug.data ?? []), ...(byName.data ?? [])]) {
+    merged.set(row.id, { id: row.id, name: row.name, slug: row.slug })
+  }
+
+  return [...merged.values()].slice(0, 10)
 }

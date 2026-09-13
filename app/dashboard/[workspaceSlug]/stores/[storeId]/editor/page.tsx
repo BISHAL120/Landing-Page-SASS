@@ -2,6 +2,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 
 import { PageEditor } from "@/components/pages/page-editor"
+import { getCatalog, sectionAccessMap } from "@/lib/marketplace/queries"
 import { storefrontUrl } from "@/lib/storefront/host"
 import { PLATFORM_DOMAIN } from "@/lib/stores/schema"
 import { getStoreDetail } from "@/lib/stores/queries"
@@ -25,9 +26,12 @@ const Page = async ({
 
   const { workspace } = await requireWorkspaceBySlug(workspaceSlug, "page.edit")
 
-  const [detail, pageState] = await Promise.all([
+  const [detail, pageState, catalog] = await Promise.all([
     getStoreDetail(workspace.id, storeId),
     getPageEditorState(workspace.id, storeId),
+    // Resolved on the server so the picker knows what this workspace may add
+    // without asking the database per section.
+    getCatalog(workspace.id),
   ])
 
   if (!detail) {
@@ -83,6 +87,7 @@ const Page = async ({
         initialRevision={pageState.draft.revision}
         initialPublications={pageState.publications}
         isPublished={store.status === "PUBLISHED"}
+        sectionAccess={sectionAccessMap(catalog.entries)}
         data={toStorefrontData(detail, storefrontUrlValue)}
       />
     </div>

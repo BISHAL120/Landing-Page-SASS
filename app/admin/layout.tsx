@@ -37,6 +37,12 @@ const AdminLayout = async ({ children }: { children: React.ReactNode }) => {
               >
                 Plans
               </Link>
+              <Link
+                href="/admin/marketplace"
+                className="text-white/60 transition-colors hover:text-white"
+              >
+                Marketplace
+              </Link>
             </nav>
           </div>
 

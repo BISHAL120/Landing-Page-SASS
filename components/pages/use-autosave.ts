@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import type { ValidationIssue } from "@/lib/sections/validate"
-import type { DraftSaveResult } from "@/lib/pages/actions"
+import type { DraftSaveResult, UnownedSection } from "@/lib/pages/actions"
 
 /**
  * Debounced autosave with optimistic-concurrency handling.
@@ -32,7 +31,6 @@ export type SaveState = "saved" | "dirty" | "saving" | "conflict"
 
 export type Autosave = {
   state: SaveState
-  issues: ValidationIssue[]
   /**
    * Saves now, waiting for a save already in flight first.
    *
@@ -57,18 +55,22 @@ const MAX_SAVE_RETRIES = 3
 export function useAutosave<T>(input: {
   value: T
   initialRevision: number
-  initialIssues: ValidationIssue[]
   delay?: number
   save: (value: T, revision: number) => Promise<DraftSaveResult>
   onMessage: (message: string) => void
+  /**
+   * Called when a save was refused because it added a marketplace section the
+   * workspace does not own. The caller removes those instances; that edit is
+   * what makes the next save succeed, so this path is not retried as-is.
+   */
+  onUnowned?: (sections: UnownedSection[]) => void
 }): Autosave {
-  const { value, delay = 1200, save, onMessage } = input
+  const { value, delay = 1200, save, onMessage, onUnowned } = input
 
   // The value the server last accepted. Held in state so "dirty" can be computed
   // during render, and in a ref so async callbacks can read it without a stale
   // closure.
   const [savedValue, setSavedValue] = useState<T>(value)
-  const [issues, setIssues] = useState<ValidationIssue[]>(input.initialIssues)
   const [saving, setSaving] = useState(false)
   const [conflictRevision, setConflictRevision] = useState<number | null>(null)
   // Incremented after every completed save, so the scheduling effect re-runs for
@@ -87,6 +89,7 @@ export function useAutosave<T>(input: {
   const previousValue = useRef(value)
   const saveRef = useRef(save)
   const onMessageRef = useRef(onMessage)
+  const onUnownedRef = useRef(onUnowned)
 
   // Synced after render rather than during it: writing a ref while rendering is
   // not allowed, and these are only read from callbacks and timers, which run
@@ -103,6 +106,7 @@ export function useAutosave<T>(input: {
     latestValue.current = value
     saveRef.current = save
     onMessageRef.current = onMessage
+    onUnownedRef.current = onUnowned
   })
 
   /**
@@ -158,6 +162,21 @@ export function useAutosave<T>(input: {
         return false
       }
 
+      // A section the workspace does not own. The caller removes it, and that
+      // edit is the fix — retrying the same document would fail identically, so
+      // this is handed over rather than retried.
+      if (result.unowned && result.unowned.length > 0) {
+        // The draft may already have been stored at a new revision before the
+        // refusal surfaced. Adopting it keeps the next save (the one that drops
+        // the section) from looking like a conflict.
+        if (result.revision !== undefined) {
+          latestRevision.current = result.revision
+        }
+
+        onUnownedRef.current?.(result.unowned)
+        return false
+      }
+
       return handleFailure(result.error)
     }
 
@@ -166,7 +185,6 @@ export function useAutosave<T>(input: {
     retries.current = 0
 
     setSavedValue(snapshot)
-    setIssues(result.issues)
     setSavedTick((tick) => tick + 1)
 
     return true
@@ -294,5 +312,5 @@ export function useAutosave<T>(input: {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload)
   }, [unsaved])
 
-  return { state, issues, saveNow, acknowledgeConflict }
+  return { state, saveNow, acknowledgeConflict }
 }

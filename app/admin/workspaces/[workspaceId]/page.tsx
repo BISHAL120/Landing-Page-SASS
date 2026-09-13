@@ -167,7 +167,12 @@ const Page = async ({
               <li key={store.id} className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#121212] px-4 py-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm text-white/85">{store.name}</p>
+                    <Link
+                      href={`/admin/stores/${store.id}`}
+                      className="block truncate text-sm text-white/85 transition-colors hover:text-[#FF5C00]"
+                    >
+                      {store.name}
+                    </Link>
                     <p className="mt-0.5 font-mono text-xs text-white/40">
                       {store.subdomain} · created {formatDate(store.createdAt)}
                     </p>

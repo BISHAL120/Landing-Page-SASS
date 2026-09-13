@@ -632,7 +632,7 @@ export async function getWorkspaceDetail(
 ): Promise<AdminWorkspaceDetail | null> {
   const supabase = createServiceClient()
 
-  const [workspace, memberships, stores, subscriptions, grants, usage, audit] =
+  const [workspace, memberships, stores, subscriptions, grants, usage] =
     await Promise.all([
       supabase
         .from("workspaces")
@@ -666,17 +666,23 @@ export async function getWorkspaceDetail(
         .select("resource_key, used, reserved, hard_limit, period_end")
         .eq("workspace_id", workspaceId)
         .gt("period_end", new Date().toISOString()),
-      supabase
-        .from("platform_audit_log")
-        .select("id, action, actor_email, target_type, target_id, details, created_at")
-        .eq("target_id", workspaceId)
-        .order("created_at", { ascending: false })
-        .limit(20),
     ])
 
   if (!workspace.data) {
     return null
   }
+
+  // A store suspension targets the store id, not the workspace id, so filtering
+  // on the workspace alone would hide it from this workspace's activity. The
+  // store ids are only known after the read above, hence the second query.
+  const storeIds = (stores.data ?? []).map((row) => row.id)
+
+  const { data: auditRows } = await supabase
+    .from("platform_audit_log")
+    .select("id, action, actor_email, target_type, target_id, details, created_at")
+    .in("target_id", [workspaceId, ...storeIds])
+    .order("created_at", { ascending: false })
+    .limit(20)
 
   let plan: AdminWorkspaceDetail["plan"] = null
 
@@ -738,6 +744,253 @@ export async function getWorkspaceDetail(
       used: row.used,
       reserved: row.reserved,
       hardLimit: row.hard_limit,
+    })),
+    audit: (auditRows ?? []).map((row) => ({
+      id: row.id,
+      action: row.action,
+      actorEmail: row.actor_email,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      details: (row.details ?? {}) as Record<string, unknown>,
+      createdAt: row.created_at,
+    })),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stores
+// ---------------------------------------------------------------------------
+
+/** The `store_status` enum, in the order an operator would scan them. */
+export const ADMIN_STORE_STATUSES = [
+  "DRAFT",
+  "PUBLISHED",
+  "UNPUBLISHED",
+  "SUSPENDED",
+] as const
+
+export type AdminStoreStatus = (typeof ADMIN_STORE_STATUSES)[number]
+
+export type AdminStoreRow = {
+  id: string
+  name: string
+  subdomain: string
+  status: string
+  workspaceId: string
+  workspaceName: string
+  workspaceSlug: string
+  createdAt: string
+}
+
+export type AdminStorePublication = {
+  id: string
+  kind: string
+  sequence: number
+  publishedAt: string
+  retiredAt: string | null
+}
+
+export type AdminStoreDomain = {
+  id: string
+  hostname: string
+  type: string
+  status: string
+  isCanonical: boolean
+  verifiedAt: string | null
+  lastError: string | null
+}
+
+export type AdminStoreDetail = {
+  store: {
+    id: string
+    name: string
+    subdomain: string
+    status: string
+    currency: string
+    locale: string
+    timezone: string
+    workspaceId: string
+    createdAt: string
+  }
+  workspace: { id: string; name: string; slug: string; status: string } | null
+  page: { id: string; key: string } | null
+  publication: AdminStorePublication | null
+  domains: AdminStoreDomain[]
+  audit: AdminAuditEntry[]
+}
+
+/**
+ * Every store on the platform, newest first.
+ *
+ * Search is over the store's own name and subdomain — the two things an operator
+ * has from a support ticket. The owning workspace is looked up for the returned
+ * page only, so a list of twenty-five does not fan out per row.
+ */
+export async function listStores(input: {
+  query?: string
+  status?: string
+  offset?: number
+}): Promise<{ stores: AdminStoreRow[]; total: number }> {
+  const supabase = createServiceClient()
+  const offset = Math.max(0, input.offset ?? 0)
+  const query = input.query?.trim() ?? ""
+  const requested = input.status?.trim() ?? ""
+
+  // A status that is not one of the enum values is ignored rather than passed
+  // through, so a hand-edited query string cannot produce a PostgREST type error.
+  const status: AdminStoreStatus | null = (
+    ADMIN_STORE_STATUSES as readonly string[]
+  ).includes(requested)
+    ? (requested as AdminStoreStatus)
+    : null
+
+  let filtered = supabase
+    .from("stores")
+    .select("id, name, subdomain, status, workspace_id, created_at", {
+      count: "exact",
+    })
+    .order("created_at", { ascending: false })
+
+  if (status) {
+    filtered = filtered.eq("status", status)
+  }
+
+  if (query.length > 0) {
+    filtered = filtered.or(
+      `name.ilike.${escapeOrValue(query)},subdomain.ilike.${escapeOrValue(query)}`
+    )
+  }
+
+  const { data, count } = await filtered.range(
+    offset,
+    offset + ADMIN_PAGE_SIZE - 1
+  )
+
+  const rows = data ?? []
+  const workspaceIds = [...new Set(rows.map((row) => row.workspace_id))]
+
+  const { data: workspaces } =
+    workspaceIds.length === 0
+      ? { data: [] }
+      : await supabase
+          .from("workspaces")
+          .select("id, name, slug")
+          .in("id", workspaceIds)
+
+  const workspaceById = new Map(
+    (workspaces ?? []).map((workspace) => [workspace.id, workspace])
+  )
+
+  return {
+    stores: rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      subdomain: row.subdomain,
+      status: row.status,
+      workspaceId: row.workspace_id,
+      workspaceName:
+        workspaceById.get(row.workspace_id)?.name ?? "Unknown workspace",
+      workspaceSlug: workspaceById.get(row.workspace_id)?.slug ?? "",
+      createdAt: row.created_at,
+    })),
+    total: count ?? rows.length,
+  }
+}
+
+/** One store: how it is addressed, whether it is live, and what it has been done to. */
+export async function getStoreDetail(
+  storeId: string
+): Promise<AdminStoreDetail | null> {
+  const supabase = createServiceClient()
+
+  const { data: store } = await supabase
+    .from("stores")
+    .select(
+      "id, name, subdomain, status, currency, locale, timezone, workspace_id, created_at"
+    )
+    .eq("id", storeId)
+    .maybeSingle()
+
+  if (!store) {
+    return null
+  }
+
+  const [workspace, page, domains, audit] = await Promise.all([
+    supabase
+      .from("workspaces")
+      .select("id, name, slug, status")
+      .eq("id", store.workspace_id)
+      .maybeSingle(),
+    supabase
+      .from("pages")
+      .select("id, key, current_publication_id")
+      .eq("store_id", storeId)
+      .eq("key", "main")
+      .maybeSingle(),
+    supabase
+      .from("domains")
+      .select("id, hostname, type, status, is_canonical, verified_at, last_error")
+      .eq("store_id", storeId)
+      .order("is_canonical", { ascending: false })
+      .order("hostname"),
+    supabase
+      .from("platform_audit_log")
+      .select("id, action, actor_email, target_type, target_id, details, created_at")
+      .eq("target_id", storeId)
+      .order("created_at", { ascending: false })
+      .limit(20),
+  ])
+
+  let publication: AdminStorePublication | null = null
+
+  if (page.data?.current_publication_id) {
+    const { data } = await supabase
+      .from("publications")
+      .select("id, kind, sequence, published_at, retired_at")
+      .eq("id", page.data.current_publication_id)
+      .maybeSingle()
+
+    if (data) {
+      publication = {
+        id: data.id,
+        kind: data.kind,
+        sequence: data.sequence,
+        publishedAt: data.published_at,
+        retiredAt: data.retired_at,
+      }
+    }
+  }
+
+  return {
+    store: {
+      id: store.id,
+      name: store.name,
+      subdomain: store.subdomain,
+      status: store.status,
+      currency: store.currency,
+      locale: store.locale,
+      timezone: store.timezone,
+      workspaceId: store.workspace_id,
+      createdAt: store.created_at,
+    },
+    workspace: workspace.data
+      ? {
+          id: workspace.data.id,
+          name: workspace.data.name,
+          slug: workspace.data.slug,
+          status: workspace.data.status,
+        }
+      : null,
+    page: page.data ? { id: page.data.id, key: page.data.key } : null,
+    publication,
+    domains: (domains.data ?? []).map((row) => ({
+      id: row.id,
+      hostname: row.hostname,
+      type: row.type,
+      status: row.status,
+      isCanonical: row.is_canonical,
+      verifiedAt: row.verified_at,
+      lastError: row.last_error,
     })),
     audit: (audit.data ?? []).map((row) => ({
       id: row.id,

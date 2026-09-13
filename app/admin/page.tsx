@@ -69,6 +69,11 @@ const Page = async () => {
             hint: "Suspend, reactivate, grant a feature",
           },
           {
+            href: "/admin/stores",
+            label: "Find a store",
+            hint: "Subdomain, publication, suspension",
+          },
+          {
             href: "/admin/users",
             label: "Find an account",
             hint: "Suspend or reactivate access",

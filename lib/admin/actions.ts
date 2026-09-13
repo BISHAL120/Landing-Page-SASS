@@ -380,6 +380,26 @@ function mapAdminError(
   return { ok: false, error: `Could not ${what}. Try again.` }
 }
 
+/**
+ * Every surface a workspace's or store's access change touches.
+ *
+ * The dashboard and storefront are addressed by slug/host, not by the id these
+ * actions receive, so the layout scope is used to cover their descendants rather
+ * than trying to reconstruct each concrete path here.
+ */
+function revalidateWorkspaceSurfaces(workspaceId: string) {
+  revalidatePath(`/admin/workspaces/${workspaceId}`)
+  revalidatePath("/admin/workspaces")
+  revalidatePath("/dashboard", "layout")
+  revalidatePath("/storefront", "layout")
+}
+
+/** The store detail page and its list, when only the store changed. */
+function revalidateStoreSurfaces(storeId: string) {
+  revalidatePath(`/admin/stores/${storeId}`)
+  revalidatePath("/admin/stores")
+}
+
 export async function suspendWorkspace(input: {
   workspaceId: string
   reason: string
@@ -401,9 +421,7 @@ export async function suspendWorkspace(input: {
     return mapAdminError(error, "suspend the workspace")
   }
 
-  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
-  revalidatePath("/admin/workspaces")
-  revalidatePath("/dashboard")
+  revalidateWorkspaceSurfaces(input.workspaceId)
 
   return { ok: true }
 }
@@ -429,9 +447,7 @@ export async function reactivateWorkspace(input: {
     return mapAdminError(error, "reactivate the workspace")
   }
 
-  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
-  revalidatePath("/admin/workspaces")
-  revalidatePath("/dashboard")
+  revalidateWorkspaceSurfaces(input.workspaceId)
 
   return { ok: true }
 }
@@ -514,8 +530,8 @@ export async function suspendStore(input: {
     return mapAdminError(error, "suspend the store")
   }
 
-  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
-  revalidatePath("/dashboard")
+  revalidateStoreSurfaces(input.storeId)
+  revalidateWorkspaceSurfaces(input.workspaceId)
 
   return { ok: true }
 }
@@ -542,8 +558,8 @@ export async function reactivateStore(input: {
     return mapAdminError(error, "reactivate the store")
   }
 
-  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
-  revalidatePath("/dashboard")
+  revalidateStoreSurfaces(input.storeId)
+  revalidateWorkspaceSurfaces(input.workspaceId)
 
   return { ok: true }
 }
@@ -587,8 +603,7 @@ export async function grantFeature(input: {
     return mapAdminError(error, "grant the feature")
   }
 
-  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
-  revalidatePath("/dashboard")
+  revalidateWorkspaceSurfaces(input.workspaceId)
 
   return { ok: true }
 }
@@ -616,8 +631,7 @@ export async function revokeFeature(input: {
     return mapAdminError(error, "revoke the feature")
   }
 
-  revalidatePath(`/admin/workspaces/${input.workspaceId}`)
-  revalidatePath("/dashboard")
+  revalidateWorkspaceSurfaces(input.workspaceId)
 
   return { ok: true }
 }

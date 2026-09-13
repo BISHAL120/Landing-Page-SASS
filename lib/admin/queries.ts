@@ -302,7 +302,12 @@ export async function listMarketplaceCatalog(): Promise<AdminMarketplaceVariant[
       .from("marketplace_prices")
       .select("variant_id, entitlement_type, currency, amount_minor")
       .eq("active", true)
-      .is("active_to", null),
+      .is("active_to", null)
+      // Ordered so that if a variant somehow has more than one active price, the
+      // one shown is stable rather than whichever row Postgres happened to return.
+      .order("variant_id")
+      .order("entitlement_type")
+      .order("currency"),
     supabase
       .from("section_installations")
       .select("variant_id")
@@ -315,9 +320,23 @@ export async function listMarketplaceCatalog(): Promise<AdminMarketplaceVariant[
   ])
 
   const itemById = new Map((items.data ?? []).map((item) => [item.id, item]))
-  const priceByVariant = new Map(
-    (prices.data ?? []).map((price) => [price.variant_id, price])
-  )
+  const priceByVariant = new Map<
+    string,
+    {
+      variant_id: string
+      entitlement_type: string
+      currency: string
+      amount_minor: number
+    }
+  >()
+
+  // The first row per variant wins; the query ordered them, so which one that is
+  // does not depend on the planner.
+  for (const price of prices.data ?? []) {
+    if (!priceByVariant.has(price.variant_id)) {
+      priceByVariant.set(price.variant_id, price)
+    }
+  }
   const known = new Set(registryKeys())
   const installCounts = countBy(
     (installs.data ?? []).map((row) => row.variant_id)

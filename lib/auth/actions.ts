@@ -12,12 +12,15 @@ import {
   signInSchema,
   signUpSchema,
   verifyCodeSchema,
+  verifyEnrollmentSchema,
 } from "@/lib/auth/schema"
+import { getMfaState } from "@/lib/auth/session"
 import {
   REMEMBER_ME_COOKIE,
   SIGNUP_EMAIL_COOKIE,
 } from "@/lib/supabase/cookies"
 import { createClient } from "@/lib/supabase/server"
+import { createServiceClient } from "@/lib/supabase/service"
 
 export type ActionResult<T = null> =
   { ok: true; data: T } | { ok: false; error: string }
@@ -320,6 +323,13 @@ export async function updatePassword(input: unknown): Promise<ActionResult> {
 }
 
 export async function enrollMfa(): Promise<ActionResult<MfaEnrollment>> {
+  if (await mfaManagementBlocked()) {
+    return {
+      ok: false,
+      error: "Verify your two-factor code before managing authenticators.",
+    }
+  }
+
   const supabase = await createClient()
 
   // Abandoned enrollments accumulate and block re-enrollment, so clear any
@@ -362,6 +372,34 @@ export async function enrollMfa(): Promise<ActionResult<MfaEnrollment>> {
  */
 const MFA_ATTEMPT_LIMIT = 5
 const MFA_ATTEMPT_WINDOW_SECONDS = 15 * 60
+
+/**
+ * Clears the MFA attempt budget after a successful verification.
+ *
+ * Through the service client because `clear_auth_attempts` is no longer granted
+ * to `authenticated`: if the browser could clear its own budget, the cap above
+ * would stop nothing.
+ */
+async function clearMfaAttempts(userId: string) {
+  const service = createServiceClient()
+
+  await service.rpc("clear_auth_attempts", { p_key: `mfa:${userId}` })
+}
+
+/**
+ * True when this session may not manage authenticators yet.
+ *
+ * Adding, verifying or removing a factor is a credential change, so it needs a
+ * fully stepped-up session. Without this an aal1 session (a password alone) could
+ * enroll the attacker's own authenticator and reach aal2. GoTrue enforces the
+ * same rule on hosted, but the boundary is the application's to hold rather than
+ * the provider's — the local stack historically did not enforce it.
+ */
+async function mfaManagementBlocked(): Promise<boolean> {
+  const mfa = await getMfaState()
+
+  return mfa.hasVerifiedFactor && mfa.currentLevel !== "aal2"
+}
 
 export async function verifyMfa(input: unknown): Promise<ActionResult> {
   const parsed = verifyCodeSchema.safeParse(input)
@@ -442,7 +480,7 @@ export async function verifyMfa(input: unknown): Promise<ActionResult> {
 
   // A correct code clears the budget, so a later slip cannot lock somebody out
   // of their own account.
-  await supabase.rpc("clear_auth_attempts", { p_key: `mfa:${userId}` })
+  await clearMfaAttempts(userId)
 
   // mfa.verify re-issues the auth cookies with the library's default expiry,
   // which would otherwise reinstate a persistent session after the user
@@ -451,6 +489,155 @@ export async function verifyMfa(input: unknown): Promise<ActionResult> {
 
   if (cookieStore.get(REMEMBER_ME_COOKIE)?.value === "0") {
     await stripSessionCookiePersistence()
+  }
+
+  return { ok: true, data: null }
+}
+
+/**
+ * Completes a fresh authenticator enrollment.
+ *
+ * `verifyMfa` deliberately challenges only an already-verified factor, so it
+ * cannot finish an enrollment — the factor it would need to challenge is still
+ * `unverified`. This challenges the factor named by the caller instead, which is
+ * what promotes it to verified. The factor must belong to the caller and the
+ * same attempt budget applies, because a six-digit code is only safe if the
+ * number of guesses is capped.
+ */
+export async function verifyEnrollment(input: unknown): Promise<ActionResult> {
+  if (await mfaManagementBlocked()) {
+    return {
+      ok: false,
+      error: "Verify your two-factor code before managing authenticators.",
+    }
+  }
+
+  const parsed = verifyEnrollmentSchema.safeParse(input)
+
+  if (!parsed.success) {
+    return { ok: false, error: "Enter the 6-digit code." }
+  }
+
+  const supabase = await createClient()
+
+  const { data: claims } = await supabase.auth.getClaims()
+  const userId = claims?.claims?.sub
+
+  if (!userId) {
+    return { ok: false, error: "Your session has expired. Sign in again." }
+  }
+
+  const { data: allowed, error: throttleError } = await supabase.rpc(
+    "consume_auth_attempt",
+    {
+      p_key: `mfa:${userId}`,
+      p_limit: MFA_ATTEMPT_LIMIT,
+      p_window_seconds: MFA_ATTEMPT_WINDOW_SECONDS,
+    }
+  )
+
+  if (throttleError) {
+    // Fail closed: without the check there is no cap at all.
+    return {
+      ok: false,
+      error: "Could not verify the code right now. Please try again.",
+    }
+  }
+
+  if (!allowed) {
+    return {
+      ok: false,
+      error: "Too many incorrect codes. Wait 15 minutes and try again.",
+    }
+  }
+
+  const { data: factors, error: factorsError } =
+    await supabase.auth.mfa.listFactors()
+
+  if (factorsError) {
+    return { ok: false, error: authErrorMessage(factorsError) }
+  }
+
+  // The id came from the browser, so it is checked against this account's own
+  // factors rather than trusted.
+  const factor = factors?.all.find(
+    (candidate) => candidate.id === parsed.data.factorId
+  )
+
+  if (!factor) {
+    return {
+      ok: false,
+      error: "That authenticator is no longer available. Start again.",
+    }
+  }
+
+  const { data: challenge, error: challengeError } =
+    await supabase.auth.mfa.challenge({ factorId: factor.id })
+
+  if (challengeError) {
+    return { ok: false, error: authErrorMessage(challengeError) }
+  }
+
+  const { error } = await supabase.auth.mfa.verify({
+    factorId: factor.id,
+    challengeId: challenge.id,
+    code: parsed.data.code,
+  })
+
+  if (error) {
+    return { ok: false, error: authErrorMessage(error) }
+  }
+
+  await clearMfaAttempts(userId)
+
+  // Same cookie rule as the step-up path: verifying re-issues the auth cookies.
+  const cookieStore = await cookies()
+
+  if (cookieStore.get(REMEMBER_ME_COOKIE)?.value === "0") {
+    await stripSessionCookiePersistence()
+  }
+
+  return { ok: true, data: null }
+}
+
+/**
+ * Removes an authenticator.
+ *
+ * Supabase will not let the browser remove a factor it is not fully stepped up
+ * for, so an aal1 session is refused server-side. Removing the last factor drops
+ * the account back to a password-only sign-in — for a platform operator that
+ * means the admin guard will route them straight back here to enroll again,
+ * which is the intended posture rather than an accident.
+ */
+export async function removeMfaFactor(input: {
+  factorId: string
+}): Promise<ActionResult> {
+  if (await mfaManagementBlocked()) {
+    return {
+      ok: false,
+      error: "Verify your two-factor code before managing authenticators.",
+    }
+  }
+
+  const factorId =
+    typeof input?.factorId === "string" ? input.factorId.trim() : ""
+
+  if (factorId.length === 0) {
+    return { ok: false, error: "That authenticator is no longer available." }
+  }
+
+  const supabase = await createClient()
+
+  const { data: claims } = await supabase.auth.getClaims()
+
+  if (!claims?.claims?.sub) {
+    return { ok: false, error: "Your session has expired. Sign in again." }
+  }
+
+  const { error } = await supabase.auth.mfa.unenroll({ factorId })
+
+  if (error) {
+    return { ok: false, error: authErrorMessage(error) }
   }
 
   return { ok: true, data: null }

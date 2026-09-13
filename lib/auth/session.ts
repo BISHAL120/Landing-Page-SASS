@@ -1,6 +1,7 @@
 import { cache } from "react"
 import { redirect } from "next/navigation"
 
+import { isSafeRelativePath } from "@/lib/auth/redirect"
 import { createClient } from "@/lib/supabase/server"
 
 export type SessionUser = {
@@ -51,10 +52,67 @@ export const isMfaStepUpRequired = cache(async (): Promise<boolean> => {
     await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
 
   if (error || !data) {
+    // Logged, and still false. Failing closed here would redirect a factor-less
+    // user to a challenge they cannot pass (a dead end); the admin area, which
+    // genuinely needs the stronger posture, fails closed in its own guard.
+    console.warn(
+      "[auth] could not read the MFA assurance level:",
+      error?.message ?? "no data"
+    )
+
     return false
   }
 
   return data.nextLevel === "aal2" && data.currentLevel !== data.nextLevel
+})
+
+export type MfaFactor = {
+  id: string
+  name: string
+  status: string
+  createdAt: string
+}
+
+export type MfaState = {
+  /** `aal1` or `aal2` for this session, or null if it could not be read. */
+  currentLevel: string | null
+  /** What the account could reach; `aal2` once a verified factor exists. */
+  nextLevel: string | null
+  hasVerifiedFactor: boolean
+  factors: MfaFactor[]
+}
+
+/**
+ * The account's second-factor state.
+ *
+ * Reads the assurance level *and* the factor list, because they answer different
+ * questions: the level says whether this session has stepped up, the list says
+ * whether the account can. An operator with no verified factor can never reach
+ * aal2, so the guard needs both to tell "has not stepped up yet" from "has
+ * nothing to step up with" — the first sends them to the challenge, the second
+ * to enrollment.
+ */
+export const getMfaState = cache(async (): Promise<MfaState> => {
+  const supabase = await createClient()
+
+  const [{ data: assurance }, { data: factors }] = await Promise.all([
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+    supabase.auth.mfa.listFactors(),
+  ])
+
+  const all = factors?.all ?? []
+
+  return {
+    currentLevel: assurance?.currentLevel ?? null,
+    nextLevel: assurance?.nextLevel ?? null,
+    hasVerifiedFactor: all.some((factor) => factor.status === "verified"),
+    factors: all.map((factor) => ({
+      id: factor.id,
+      name: factor.friendly_name ?? "Authenticator",
+      status: factor.status,
+      createdAt: factor.created_at,
+    })),
+  }
 })
 
 /**
@@ -91,7 +149,7 @@ export const isProfileSuspended = cache(async (userId: string): Promise<boolean>
  * Called from Server Components and Server Actions. Never rely on the proxy for
  * this - a matcher change can silently remove its coverage.
  */
-export async function requireUser(): Promise<SessionUser> {
+export async function requireUser(next?: string): Promise<SessionUser> {
   const user = await getCurrentUser()
 
   if (!user) {
@@ -105,7 +163,13 @@ export async function requireUser(): Promise<SessionUser> {
   }
 
   if (await isMfaStepUpRequired()) {
-    redirect("/two-factor-authentication")
+    // Carry the destination through the challenge, or the caller (an operator
+    // opening /admin, say) lands on the 2FA page's default and never returns.
+    redirect(
+      next && isSafeRelativePath(next)
+        ? `/two-factor-authentication?next=${encodeURIComponent(next)}`
+        : "/two-factor-authentication"
+    )
   }
 
   return user

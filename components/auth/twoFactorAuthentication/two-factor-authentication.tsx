@@ -89,6 +89,7 @@ const TwoFactorAuthentication = ({
               onChange={(value) =>
                 setValue("code", value, { shouldValidate: true })
               }
+              aria-label="Six-digit authentication code"
               aria-invalid={Boolean(errors.code)}
               containerClassName="justify-center"
             >

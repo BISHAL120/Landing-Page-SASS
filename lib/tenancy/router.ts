@@ -230,7 +230,7 @@ export async function requireWorkspaceAccess(
   workspaceId: string,
   permission?: Permission
 ): Promise<{ user: SessionUser; membership: Membership }> {
-  const user = await requireUser()
+  const user = await requireUser("/dashboard")
   const membership = await getMembership(workspaceId, user.id)
 
   if (!membership) {
@@ -255,7 +255,7 @@ export async function requireWorkspaceBySlug(
   membership: Membership
   workspace: Workspace
 }> {
-  const user = await requireUser()
+  const user = await requireUser(`/dashboard/${slug}`)
   const workspace = await getWorkspaceBySlug(slug)
 
   if (!workspace) {

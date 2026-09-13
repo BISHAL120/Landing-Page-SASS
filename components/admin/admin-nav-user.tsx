@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ChevronDownIcon,
   Home01Icon,
+  LockIcon,
   Logout01Icon,
 } from "@hugeicons/core-free-icons"
 
@@ -95,6 +96,13 @@ export function AdminNavUser({ email }: { email: string }) {
               <Link href="/dashboard">
                 <HugeiconsIcon icon={Home01Icon} strokeWidth={2} />
                 Back to the app
+              </Link>
+            </DropdownMenuItem>
+
+            <DropdownMenuItem asChild>
+              <Link href="/account/security">
+                <HugeiconsIcon icon={LockIcon} strokeWidth={2} />
+                Security
               </Link>
             </DropdownMenuItem>
 

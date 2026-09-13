@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
-import { requireUser, type SessionUser } from "@/lib/auth/session"
+import { getMfaState, requireUser, type SessionUser } from "@/lib/auth/session"
 import { createClient } from "@/lib/supabase/server"
 
 /**
@@ -14,7 +14,9 @@ import { createClient } from "@/lib/supabase/server"
  * question. Workspace roles cannot express it.
  */
 export async function requirePlatformAdmin(): Promise<SessionUser> {
-  const user = await requireUser()
+  // `next` is the destination the operator was after, so a step-up returns them
+  // to the console rather than the 2FA page's default.
+  const user = await requireUser("/admin")
   const supabase = await createClient()
 
   const { data, error } = await supabase.rpc("is_platform_admin")
@@ -37,6 +39,18 @@ export async function requirePlatformAdmin(): Promise<SessionUser> {
       `[admin] ${user.email ?? user.id} is not a platform operator in this project`
     )
     notFound()
+  }
+
+  // A platform operator must be fully stepped up. `requireUser` has already sent
+  // an account with a verified factor to the two-factor challenge, so reaching
+  // here below aal2 means the operator has no factor to challenge — send them to
+  // enroll. The target is outside `app/admin/**` on purpose: an in-admin route
+  // would run this guard again and loop. Fails closed: an unreadable MFA state
+  // is not treated as stepped up.
+  const mfa = await getMfaState()
+
+  if (mfa.currentLevel !== "aal2") {
+    redirect("/account/security?next=/admin")
   }
 
   return user

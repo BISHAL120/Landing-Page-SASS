@@ -311,6 +311,20 @@ async function main() {
       newEntitlement
     )
 
+    // And it has to reach the workspaces already on the plan. Their counters
+    // were snapshotted from the old version, so without a refresh the operator
+    // sees the new limit while the merchant stays capped at the old one.
+    const { data: refreshedLimit } = await outsider.client.rpc("get_usage", {
+      target_workspace_id: outsider.workspaceId,
+      target_resource_key: "stores.max",
+    })
+
+    check(
+      "a plan change reaches an existing workspace's limit",
+      refreshedLimit?.[0]?.hard_limit === 2,
+      refreshedLimit?.[0]
+    )
+
     const { data: movedSubscription } = await admin
       .from("subscriptions")
       .select("plan_version_id")

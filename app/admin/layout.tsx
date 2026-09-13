@@ -1,5 +1,11 @@
-import Link from "next/link"
-
+import { AdminBreadcrumb } from "@/components/admin/admin-breadcrumb"
+import { AdminSidebar } from "@/components/admin/admin-sidebar"
+import { Separator } from "@/components/ui/separator"
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar"
 import { requirePlatformAdmin } from "@/lib/admin/guard"
 
 /**
@@ -8,80 +14,64 @@ import { requirePlatformAdmin } from "@/lib/admin/guard"
  * Deliberately not the dashboard shell: it belongs to nobody's workspace, and
  * reusing that chrome would put a workspace name above a page that ignores
  * workspaces entirely.
+ *
+ * Built on the shadcn `sidebar-07` block: a sidebar that collapses to icons,
+ * grouped navigation, and a breadcrumb header. The palette is pinned on this
+ * wrapper rather than in `globals.css`, so the admin area is dark with the
+ * product's orange whatever the visitor's theme is, and every merchant-facing
+ * surface is left untouched.
  */
+const ADMIN_THEME = {
+  "--background": "#0a0a0a",
+  "--foreground": "#ffffff",
+  "--card": "#121212",
+  "--card-foreground": "#ffffff",
+  "--popover": "#121212",
+  "--popover-foreground": "#ffffff",
+  "--primary": "#FF5C00",
+  "--primary-foreground": "#ffffff",
+  "--secondary": "rgba(255, 255, 255, 0.06)",
+  "--secondary-foreground": "#ffffff",
+  "--muted": "rgba(255, 255, 255, 0.06)",
+  "--muted-foreground": "rgba(255, 255, 255, 0.5)",
+  "--accent": "rgba(255, 255, 255, 0.06)",
+  "--accent-foreground": "#ffffff",
+  "--border": "rgba(255, 255, 255, 0.1)",
+  "--input": "rgba(255, 255, 255, 0.12)",
+  "--ring": "rgba(255, 92, 0, 0.4)",
+  "--sidebar": "#0f0f0f",
+  "--sidebar-foreground": "rgba(255, 255, 255, 0.65)",
+  "--sidebar-primary": "#FF5C00",
+  "--sidebar-primary-foreground": "#ffffff",
+  "--sidebar-accent": "rgba(255, 255, 255, 0.07)",
+  "--sidebar-accent-foreground": "#ffffff",
+  "--sidebar-border": "rgba(255, 255, 255, 0.08)",
+  "--sidebar-ring": "#FF5C00",
+} as React.CSSProperties
+
 const AdminLayout = async ({ children }: { children: React.ReactNode }) => {
-  await requirePlatformAdmin()
+  const operator = await requirePlatformAdmin()
 
   return (
-    <div className="min-h-svh bg-[#0a0a0a] text-white">
-      <header className="sticky top-0 z-40 h-[var(--dashboard-header)] border-b border-white/10 bg-[#0a0a0a]/90 backdrop-blur">
-        <div className="mx-auto flex h-full max-w-[1400px] items-center justify-between px-5 lg:px-8">
-          <div className="flex items-center gap-6">
-            <Link
-              href="/admin"
-              className="font-heading text-sm font-semibold tracking-tight"
-            >
-              Bikry <span className="text-white/40">operator</span>
-            </Link>
+    <div className="dark bg-background text-foreground" style={ADMIN_THEME}>
+      <SidebarProvider>
+        <AdminSidebar email={operator.email ?? "operator"} />
 
-            <nav className="flex items-center gap-4 text-sm">
-              <Link
-                href="/admin"
-                className="text-white/60 transition-colors hover:text-white"
-              >
-                Overview
-              </Link>
-              <Link
-                href="/admin/workspaces"
-                className="text-white/60 transition-colors hover:text-white"
-              >
-                Workspaces
-              </Link>
-              <Link
-                href="/admin/users"
-                className="text-white/60 transition-colors hover:text-white"
-              >
-                Accounts
-              </Link>
-              <Link
-                href="/admin/jobs"
-                className="text-white/60 transition-colors hover:text-white"
-              >
-                Jobs
-              </Link>
-              <Link
-                href="/admin/audit"
-                className="text-white/60 transition-colors hover:text-white"
-              >
-                Audit
-              </Link>
-              <Link
-                href="/admin/plans"
-                className="text-white/60 transition-colors hover:text-white"
-              >
-                Plans
-              </Link>
-              <Link
-                href="/admin/marketplace"
-                className="text-white/60 transition-colors hover:text-white"
-              >
-                Marketplace
-              </Link>
-            </nav>
+        <SidebarInset className="bg-background">
+          <header className="sticky top-0 z-30 flex h-[var(--dashboard-header)] shrink-0 items-center gap-2 border-b border-white/10 bg-[#0a0a0a]/90 px-4 backdrop-blur">
+            <SidebarTrigger className="-ml-1 text-white/60 hover:bg-white/5 hover:text-white" />
+            <Separator
+              orientation="vertical"
+              className="mr-2 data-[orientation=vertical]:h-4"
+            />
+            <AdminBreadcrumb />
+          </header>
+
+          <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-8 px-5 py-8 lg:px-8">
+            {children}
           </div>
-
-          <Link
-            href="/dashboard"
-            className="text-xs text-white/40 transition-colors hover:text-white"
-          >
-            Back to the app
-          </Link>
-        </div>
-      </header>
-
-      <main className="mx-auto flex max-w-[1400px] flex-col gap-8 px-5 py-8 lg:px-8">
-        {children}
-      </main>
+        </SidebarInset>
+      </SidebarProvider>
     </div>
   )
 }

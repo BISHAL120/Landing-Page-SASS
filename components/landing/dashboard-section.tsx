@@ -143,7 +143,7 @@ function DashboardWindow() {
               <HugeiconsIcon icon={GridIcon} className="size-3.5 text-white" strokeWidth={2} />
             </span>
             <span className="text-sm font-semibold tracking-tight text-white">
-              Launch<span className="text-[#FF5C00]">Layer</span>
+              Bikry
             </span>
           </div>
 

@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
   graphql_public: {
     Tables: {
       [_ in never]: never
@@ -3526,16 +3531,14 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: {
           billing_interval: Database["public"]["Enums"]["plan_interval"]
-          // Hand-narrowed: the plan and invoice columns come from LEFT JOINs, so
-          // they are nullable even though the generator types them non-null.
-          cancels_at: string | null
+          cancels_at: string
           current_period_end: string
-          next_amount_minor: number | null
-          next_currency: string | null
-          next_due_at: string | null
-          next_invoice_id: string | null
-          next_invoice_number: string | null
-          plan_name: string | null
+          next_amount_minor: number
+          next_currency: string
+          next_due_at: string
+          next_invoice_id: string
+          next_invoice_number: string
+          plan_name: string
           status: Database["public"]["Enums"]["subscription_status"]
         }[]
       }
@@ -3600,10 +3603,7 @@ export type Database = {
         Args: { p_slug: string }
         Returns: {
           status: string
-          // Hand-corrected: the column is nullable and the SQL carries no
-          // `not null`; the generator types every RETURNS TABLE column as
-          // non-null. Re-check after `db:types`.
-          suspended_reason: string | null
+          suspended_reason: string
           workspace_id: string
         }[]
       }
@@ -3622,12 +3622,11 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: {
           currency: string
-          // Hand-narrowed: these columns are nullable in the table.
-          due_at: string | null
+          due_at: string
           id: string
           issued_at: string
           number: string
-          paid_at: string | null
+          paid_at: string
           period_end: string
           period_start: string
           status: Database["public"]["Enums"]["invoice_status"]
@@ -3665,8 +3664,7 @@ export type Database = {
         Args: never
         Returns: {
           slug: string
-          // Hand-corrected, as above: the column is nullable.
-          suspended_reason: string | null
+          suspended_reason: string
         }[]
       }
     }
@@ -3955,4 +3953,3 @@ export const Constants = {
     },
   },
 } as const
-

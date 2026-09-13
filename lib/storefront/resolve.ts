@@ -196,7 +196,7 @@ async function resolveUncached(
  *
  * The request host is translated to the platform hostname the registry stores
  * before the lookup, so a local `alpha-mart.localhost` and a production
- * `alpha-mart.launchpage.store` share one cache entry. That translation is done
+ * `alpha-mart.bikry.store` share one cache entry. That translation is done
  * outside the cached function so the cache key is the value actually queried.
  */
 const resolveCached = unstable_cache(

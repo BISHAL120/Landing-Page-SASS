@@ -79,7 +79,7 @@ function Logo() {
         className="size-8 rounded-lg bg-[#FF5C00] shadow-[0_0_20px_rgba(255,92,0,0.4)]"
       />
       <span className="text-lg font-semibold tracking-tight text-white">
-        Launch<span className="text-[#FF5C00]">Layer</span>
+        Bikry
       </span>
     </Link>
   )

@@ -171,6 +171,25 @@ To exercise it locally, `pnpm cf:dev:consumer` runs it under `wrangler dev` with
 Miniflare's queue emulation; plain `pnpm dev` has no queue binding and the
 dispatcher delivers in-process instead, so both paths work.
 
+## Custom domains
+
+A merchant can attach their own hostname to a store from the dashboard. They
+prove ownership with a TXT record and routing with a CNAME, and verification
+checks both over DNS-over-HTTPS.
+
+Two things have to be true for that to actually serve traffic:
+
+- `DOMAIN_CNAME_TARGET` (a Worker var in `wrangler.jsonc`) must be a hostname the
+  Worker answers on. With Cloudflare for SaaS that is the custom-hostname
+  fallback origin.
+- The custom hostname and its certificate must be created through the Cloudflare
+  for SaaS API. **That step is deferred**: adding a domain records a
+  `domain_operations` row rather than calling Cloudflare, because doing it needs
+  an API token the deployment does not yet hold. Until a worker fulfils those
+  requests, a verified domain resolves in the registry and can be made canonical,
+  but Cloudflare will not have issued it a certificate — so the hostname will not
+  complete a TLS handshake for a shopper.
+
 ## Deploy
 
 ```bash

@@ -347,10 +347,12 @@ const Page = async ({
             ))}
           </ul>
 
-          <p className="text-xs text-white/40">
-            Custom domains are available on eligible plans, and arrive with the
-            domains phase.
-          </p>
+          <Link
+            href={`${base}/domains`}
+            className="text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+          >
+            Manage web addresses &rarr;
+          </Link>
         </section>
       </div>
 

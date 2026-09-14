@@ -244,8 +244,77 @@ export type Database = {
           },
         ]
       }
+      domain_operations: {
+        Row: {
+          attempts: number
+          created_at: string
+          domain_id: string
+          id: string
+          kind: string
+          last_error: string | null
+          provider_reference: string | null
+          reason: string | null
+          requested_by: string | null
+          state: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          attempts?: number
+          created_at?: string
+          domain_id: string
+          id?: string
+          kind: string
+          last_error?: string | null
+          provider_reference?: string | null
+          reason?: string | null
+          requested_by?: string | null
+          state?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          attempts?: number
+          created_at?: string
+          domain_id?: string
+          id?: string
+          kind?: string
+          last_error?: string | null
+          provider_reference?: string | null
+          reason?: string | null
+          requested_by?: string | null
+          state?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "domain_operations_domain_id_fkey"
+            columns: ["domain_id"]
+            isOneToOne: false
+            referencedRelation: "domains"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "domain_operations_requested_by_fkey"
+            columns: ["requested_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "domain_operations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       domains: {
         Row: {
+          activated_at: string | null
+          certificate_status: string
           created_at: string
           hostname: string
           id: string
@@ -257,10 +326,13 @@ export type Database = {
           store_id: string
           type: Database["public"]["Enums"]["domain_type"]
           updated_at: string
+          verification_token: string | null
           verified_at: string | null
           workspace_id: string
         }
         Insert: {
+          activated_at?: string | null
+          certificate_status?: string
           created_at?: string
           hostname: string
           id?: string
@@ -272,10 +344,13 @@ export type Database = {
           store_id: string
           type: Database["public"]["Enums"]["domain_type"]
           updated_at?: string
+          verification_token?: string | null
           verified_at?: string | null
           workspace_id: string
         }
         Update: {
+          activated_at?: string | null
+          certificate_status?: string
           created_at?: string
           hostname?: string
           id?: string
@@ -287,6 +362,7 @@ export type Database = {
           store_id?: string
           type?: Database["public"]["Enums"]["domain_type"]
           updated_at?: string
+          verification_token?: string | null
           verified_at?: string | null
           workspace_id?: string
         }
@@ -3290,6 +3366,14 @@ export type Database = {
         Args: { target_workspace_id: string }
         Returns: string
       }
+      add_custom_domain: {
+        Args: { p_hostname: string; target_store_id: string }
+        Returns: {
+          domain_id: string
+          hostname: string
+          verification_token: string
+        }[]
+      }
       admin_cancel_subscription: {
         Args: { p_reason: string; p_workspace_id: string }
         Returns: undefined
@@ -4020,6 +4104,14 @@ export type Database = {
         }
         Returns: string
       }
+      record_custom_domain_check: {
+        Args: {
+          p_detail?: string
+          p_verified: boolean
+          target_domain_id: string
+        }
+        Returns: undefined
+      }
       record_platform_audit: {
         Args: {
           p_action: string
@@ -4038,6 +4130,10 @@ export type Database = {
         Returns: undefined
       }
       release_usage: { Args: { reservation_id: string }; Returns: undefined }
+      remove_custom_domain: {
+        Args: { p_reason: string; target_domain_id: string }
+        Returns: undefined
+      }
       remove_store_conversion_integration: {
         Args: { target_store_id: string }
         Returns: undefined
@@ -4183,6 +4279,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      set_canonical_domain: {
+        Args: { target_domain_id: string }
+        Returns: undefined
+      }
       set_subscription_invoice: {
         Args: {
           target_interval: Database["public"]["Enums"]["plan_interval"]
@@ -4199,6 +4299,15 @@ export type Database = {
           p_delivery_id: string
           p_error?: string
           p_response?: Json
+        }
+        Returns: undefined
+      }
+      settle_domain_operation: {
+        Args: {
+          p_error?: string
+          p_operation_id: string
+          p_provider_reference?: string
+          p_state: string
         }
         Returns: undefined
       }
@@ -4350,6 +4459,7 @@ export type Database = {
         Args: { target_user_id: string }
         Returns: number
       }
+      valid_custom_hostname: { Args: { p_hostname: string }; Returns: boolean }
       void_open_subscription_invoice: {
         Args: { target_subscription_id: string }
         Returns: undefined

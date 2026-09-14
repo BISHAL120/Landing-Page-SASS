@@ -74,9 +74,10 @@ export function TenantControls({
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-[#121212] p-4">
       <p className="text-xs text-white/45">
-        A request is recorded and audited, and a worker performs it later.
-        Nothing is migrated yet, so the storage mode stays {storageMode} until a
-        cutover completes.
+        A request is recorded and audited, but <strong className="font-medium text-white/60">no worker is deployed
+        to perform it yet</strong> — creating a dedicated project needs the Supabase
+        Management API and a key for the connection reference. Nothing is
+        migrated, so the storage mode stays {storageMode}.
       </p>
 
       {(message || error) && (

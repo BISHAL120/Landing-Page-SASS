@@ -4,8 +4,7 @@ import { notFound } from "next/navigation"
 import { PageEditor } from "@/components/pages/page-editor"
 import { getCatalog, sectionAccessMap } from "@/lib/marketplace/queries"
 import { storefrontUrl } from "@/lib/storefront/host"
-import { PLATFORM_DOMAIN } from "@/lib/stores/schema"
-import { getStoreDetail } from "@/lib/stores/queries"
+import { canonicalHostname, getStoreDetail } from "@/lib/stores/queries"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { getPageEditorState, toStorefrontData } from "@/lib/pages/queries"
 import { PAGE_SCHEMA_VERSION, type PageDocument } from "@/lib/sections/types"
@@ -40,10 +39,13 @@ const Page = async ({
 
   const { store } = detail
 
-  // The platform subdomain is always present and ACTIVE; a custom domain would
-  // take precedence once the domains phase lands. storefrontUrl() translates
-  // the stored hostname into the address this environment actually serves.
-  const storefrontUrlValue = storefrontUrl(`${store.subdomain}.${PLATFORM_DOMAIN}`)
+  // The canonical hostname, so the editor previews the address a shopper is
+  // actually sent to: a custom domain takes precedence over the platform
+  // subdomain once it is canonical. storefrontUrl() translates the stored
+  // hostname into the address this environment actually serves.
+  const storefrontUrlValue = storefrontUrl(
+    canonicalHostname(store, detail.domains)
+  )
 
   const document = (pageState.draft.document as PageDocument | undefined) ?? {
     schemaVersion: PAGE_SCHEMA_VERSION,

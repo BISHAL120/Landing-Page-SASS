@@ -456,9 +456,8 @@ const Page = async ({
 
         {commerce.ordersTotal === 0 && (
           <p className="text-xs text-white/40">
-            Orders and customers appear here as shoppers check out. Publishing a
-            store makes its page public, and the checkout flow that takes the
-            order is still being built.
+            Orders and customers appear here as shoppers check out. Publish a
+            store to make its page and its checkout public.
           </p>
         )}
       </section>
@@ -526,8 +525,8 @@ const Page = async ({
 
           {features.some((feature) => !feature.enabled) && (
             <p className="text-xs text-white/40">
-              Locked features stay disabled on this plan. Changing plan is
-              arranged with support.
+              Locked features stay disabled on this plan. You can change plan at
+              any time from Billing.
             </p>
           )}
         </section>

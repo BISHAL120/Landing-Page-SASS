@@ -50,6 +50,13 @@ export type StorefrontResolution = {
     pixelId: string | null
     consentMode: string
   }
+  /**
+   * The store's consent mode, serving the banner.
+   *
+   * Separate from `conversion.consentMode`, which is only resolved when a Meta
+   * integration is enabled: consent governs the analytics beacon too.
+   */
+  consentMode: string
 }
 
 function toProduct(
@@ -190,6 +197,12 @@ async function resolveUncached(
     request_hostname: registryHostname,
   })
 
+  // Served unconditionally, because it governs the analytics beacon as well as
+  // the Pixel, and the banner has to be able to ask before either sends.
+  const { data: consentMode } = await supabase.rpc("resolve_storefront_consent", {
+    request_hostname: registryHostname,
+  })
+
   return {
     storeId: row.store_id,
     workspaceId: row.workspace_id,
@@ -200,6 +213,7 @@ async function resolveUncached(
       pixelId: conversion?.[0]?.pixel_id ?? null,
       consentMode: conversion?.[0]?.consent_mode ?? "OPTIONAL",
     },
+    consentMode: consentMode ?? "OPTIONAL",
     data: {
       storeName: row.store_name ?? "",
       storeSubdomain: row.store_subdomain ?? "",

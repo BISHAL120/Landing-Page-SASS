@@ -1,11 +1,12 @@
 "use server"
 
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 import { z } from "zod"
 
 import { getLimit } from "@/lib/entitlements/service"
 import { requireUser } from "@/lib/auth/session"
 import { hasPermission } from "@/lib/permissions"
+import { STOREFRONT_CACHE_TAG } from "@/lib/storefront/resolve"
 import {
   PRODUCT_IMAGES_BUCKET,
   effectiveImageLimit,
@@ -23,10 +24,12 @@ import {
   createStoreSchema,
   imageUploadRequestSchema,
   productSchema,
+  storeSettingsSchema,
   storeSubdomainSchema,
+  type StoreSettingsValues,
 } from "@/lib/stores/schema"
 import { createClient } from "@/lib/supabase/server"
-import { getMembership } from "@/lib/tenancy/router"
+import { getMembership, requireWorkspaceBySlug } from "@/lib/tenancy/router"
 
 export type CreateStoreResult =
   | { ok: true; storeId: string; subdomain: string }
@@ -50,6 +53,73 @@ const EXTENSION_BY_TYPE: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/webp": "webp",
   "image/avif": "avif",
+}
+
+export type SaveStoreSettingsResult = { ok: true } | { ok: false; error: string }
+
+/**
+ * Saves a store's public-facing settings (requirement 11.3).
+ *
+ * The storefront reads these - the footer's contact block, the page's SEO
+ * metadata and tagline - so the change has to invalidate the cached storefront
+ * resolution, not only the dashboard page.
+ *
+ * Authorization is `requireWorkspaceBySlug(slug, "store.manage")`, and the
+ * update is scoped to the workspace as well as the store so RLS is a backstop
+ * rather than the only check.
+ */
+export async function saveStoreSettings(input: {
+  workspaceSlug: string
+  storeId: string
+  values: StoreSettingsValues
+}): Promise<SaveStoreSettingsResult> {
+  const { workspace } = await requireWorkspaceBySlug(
+    input.workspaceSlug,
+    "store.manage"
+  )
+
+  const parsed = storeSettingsSchema.safeParse(input.values)
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Check the form and try again.",
+    }
+  }
+
+  // An empty input means "nothing set", not the empty string - the columns are
+  // nullable and the storefront treats null and "" differently for `||`.
+  const blankToNull = (value: string | undefined) =>
+    value && value.trim().length > 0 ? value.trim() : null
+
+  const supabase = await createClient()
+
+  const { error } = await supabase
+    .from("store_settings")
+    .update({
+      tagline: blankToNull(parsed.data.tagline),
+      description: blankToNull(parsed.data.description),
+      contact_email: blankToNull(parsed.data.contactEmail),
+      support_url: blankToNull(parsed.data.supportUrl),
+      seo_title: blankToNull(parsed.data.seoTitle),
+      seo_description: blankToNull(parsed.data.seoDescription),
+      analytics_consent_mode: parsed.data.analyticsConsentMode,
+    })
+    .eq("store_id", input.storeId)
+    .eq("workspace_id", workspace.id)
+
+  if (error) {
+    console.error("[stores] could not save the settings:", error.message)
+    return { ok: false, error: "Could not save the settings. Try again." }
+  }
+
+  revalidatePath(
+    `/dashboard/${input.workspaceSlug}/stores/${input.storeId}/settings`
+  )
+  revalidatePath(`/dashboard/${input.workspaceSlug}/stores/${input.storeId}`)
+  revalidateTag(STOREFRONT_CACHE_TAG, { expire: 0 })
+
+  return { ok: true }
 }
 
 /**

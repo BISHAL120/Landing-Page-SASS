@@ -80,7 +80,7 @@ const Page = async ({
           <p className="max-w-md text-sm text-white/50">
             {active
               ? "Nothing recorded in this context."
-              : "No platform payment has been recorded yet. Online collection arrives with a payment gateway."}
+              : "No platform payment has been recorded yet."}
           </p>
         </div>
       ) : (

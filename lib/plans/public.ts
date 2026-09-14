@@ -98,11 +98,19 @@ function describeLimit(
 export async function listPublicPlans(): Promise<PublicPlan[]> {
   const supabase = createPublicClient()
 
-  const { data: plans } = await supabase
+  const { data: plans, error } = await supabase
     .from("plans")
     .select("id, key, name, description, sort_order, plan_versions(id, version, lifecycle)")
     .eq("lifecycle", "PUBLISHED")
     .order("sort_order")
+
+  if (error) {
+    // Logged rather than silently rendered as an empty section: a failed read
+    // and a catalogue with no published plans look identical on the page, and
+    // only one of them is somebody's problem to fix.
+    console.error("[plans] could not read the public catalogue:", error.message)
+    return []
+  }
 
   if (!plans || plans.length === 0) {
     // Better an empty section than a page advertising prices nobody can be

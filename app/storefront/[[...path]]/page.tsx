@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
-import { notFound, redirect } from "next/navigation"
+import { notFound, permanentRedirect, redirect } from "next/navigation"
 
 import { StorefrontAnalytics } from "@/components/storefront/analytics-beacon"
+import { StorefrontConsentBanner } from "@/components/storefront/consent-banner"
 import { StorefrontMetaPixel } from "@/components/storefront/meta-pixel"
 import {
   StorefrontDataProvider,
@@ -9,6 +10,7 @@ import {
 } from "@/components/storefront/context"
 import { StorefrontDocument } from "@/components/storefront/section-renderer"
 import { currentStorefrontHost } from "@/lib/storefront/current-host"
+import { registryHostnameFor, storefrontUrl } from "@/lib/storefront/host"
 import { resolveStorefront } from "@/lib/storefront/resolve"
 import { productImageUrl } from "@/lib/stores/images"
 
@@ -70,13 +72,35 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const Page = async ({ params }: { params: Promise<{ path?: string[] }> }) => {
   const { path } = await params
-  const resolved = await resolveStorefront(await currentStorefrontHost())
+  const host = await currentStorefrontHost()
+  const resolved = await resolveStorefront(host)
 
   if (!resolved) {
     // Also the case for a store that exists but has never been published, which
     // is why this is a 404 rather than an explanation: the page is genuinely not
     // there, and search engines should not keep it.
     notFound()
+  }
+
+  // Requirement 14.3 and decision 37.8: one canonical address per store. A
+  // request on any other host that resolves to the same store is sent there
+  // permanently, so a shopper and a crawler see one site rather than several.
+  //
+  // Compared in registry form, not raw: in development the request host is
+  // `alpha.localhost` while the registry holds `alpha.bikry.store`, and
+  // comparing the two directly would redirect every local request to production.
+  //
+  // `/api` and `/.well-known/` never reach this route - proxy.ts rewrites
+  // neither - so the exclusions the decision asks for are structural rather than
+  // a check that could be forgotten here. `STORE_CANONICAL_REDIRECTS=off`
+  // switches the whole policy to serving both hosts, for a deployment that
+  // would rather not redirect.
+  if (
+    process.env.STORE_CANONICAL_REDIRECTS !== "off" &&
+    resolved.canonicalHostname &&
+    registryHostnameFor(host) !== resolved.canonicalHostname
+  ) {
+    permanentRedirect(storefrontUrl(resolved.canonicalHostname))
   }
 
   // The order form is a section on this page rather than a route of its own, and
@@ -109,6 +133,10 @@ const Page = async ({ params }: { params: Promise<{ path?: string[] }> }) => {
               consentMode={resolved.conversion.consentMode}
             />
           )}
+          {/* Only renders when the store is set to REQUIRED and no choice has
+              been recorded. It sits above the page so a visitor can answer
+              before the beacon or the Pixel decides whether to send. */}
+          <StorefrontConsentBanner mode={resolved.consentMode} />
           <StorefrontDocument document={resolved.document} />
         </main>
       </StorefrontDataProvider>

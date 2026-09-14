@@ -210,6 +210,43 @@ const optionalText = (label: string, max: number) =>
     .or(z.literal(""))
 
 /**
+ * The store's public-facing settings (requirement 11.3).
+ *
+ * These are read by the storefront (the footer's contact block, the page's
+ * metadata) and were previously un-editable, so a merchant could never fill
+ * them. Validation lives here so the form and the server action agree.
+ */
+export const storeSettingsSchema = z.object({
+  tagline: optionalText("Tagline", 200),
+  description: optionalText("Description", 1000),
+  contactEmail: z
+    .string()
+    .max(320, "Contact email must be 320 characters or fewer")
+    .optional()
+    .or(z.literal(""))
+    .refine(
+      (value) => !value || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value),
+      "Enter a valid email address"
+    ),
+  supportUrl: optionalText("Support URL", 300).refine(
+    (value) => !value || /^https?:\/\//.test(value),
+    "Use a link starting with https://"
+  ),
+  seoTitle: optionalText("SEO title", 70),
+  seoDescription: optionalText("SEO description", 320),
+  /**
+   * Whether the storefront asks before recording or dispatching an event.
+   *
+   * `REQUIRED` shows the consent banner and records nothing without a grant, so
+   * a store should only choose it where the law demands opt-in. Open decision
+   * 37.14 governs the eventual default.
+   */
+  analyticsConsentMode: z.enum(["OPTIONAL", "REQUIRED"]),
+})
+
+export type StoreSettingsValues = z.infer<typeof storeSettingsSchema>
+
+/**
  * Shape of an object key in the product-images bucket:
  * `{workspaceId}/{storeId}/{uuid}.{ext}`.
  *

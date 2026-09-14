@@ -438,9 +438,13 @@ export const sslcommerz: PaymentProvider = {
 
     // Their wording for `success` is "refund request is initiated", and their
     // separate status query is what reports `refunded` once the money has
-    // actually moved. Treated as REFUNDED here because the provider has accepted
-    // it and the alternative - leaving every refund at PROCESSING with nothing
-    // to settle it - would strand the order in REFUND_PENDING forever.
+    // actually moved. `success` is treated as REFUNDED because the provider has
+    // accepted it and the alternative - leaving every refund at PROCESSING with
+    // nothing to settle it - would strand the order in REFUND_PENDING forever.
+    //
+    // `processing` is a refund they have not begun, so it is reported as
+    // PROCESSING rather than REFUNDED: marking the order REFUNDED before the
+    // money moved is a false statement a merchant would act on.
     //
     // `providerRefundId` is kept precisely so a reconciliation job can confirm
     // settlement later; that job is the follow-up this comment is owed.
@@ -449,7 +453,7 @@ export const sslcommerz: PaymentProvider = {
         typeof payload.refund_ref_id === "string"
           ? payload.refund_ref_id
           : null,
-      outcome: "REFUNDED",
+      outcome: status === "success" ? "REFUNDED" : "PROCESSING",
     }
   },
 }

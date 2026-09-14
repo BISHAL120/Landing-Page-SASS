@@ -3721,6 +3721,10 @@ export type Database = {
           token_ciphertext: string
         }[]
       }
+      count_lapsed_paid_subscriptions: {
+        Args: { p_grace?: string }
+        Returns: number
+      }
       count_withheld_orders: { Args: never; Returns: number }
       create_order: {
         Args: {
@@ -3916,6 +3920,7 @@ export type Database = {
         Args: { p_older_than?: string }
         Returns: number
       }
+      expire_dead_conversion_deliveries: { Args: never; Returns: number }
       get_entitlement: {
         Args: { target_feature_key: string; target_workspace_id: string }
         Returns: {
@@ -4269,6 +4274,10 @@ export type Database = {
           variants: Json
           workspace_id: string
         }[]
+      }
+      resolve_storefront_consent: {
+        Args: { request_hostname: string }
+        Returns: Database["public"]["Enums"]["analytics_consent_mode"]
       }
       resolve_storefront_conversion: {
         Args: { request_hostname: string }

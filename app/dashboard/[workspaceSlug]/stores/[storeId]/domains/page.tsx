@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 
 import { DomainManager } from "@/components/stores/domain-manager"
 import { listStoreDomains } from "@/lib/domains/queries"
+import { canUseFeature } from "@/lib/entitlements/service"
 import { getStoreDetail } from "@/lib/stores/queries"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 
@@ -21,7 +22,7 @@ const Page = async ({
 
   const { workspace } = await requireWorkspaceBySlug(
     workspaceSlug,
-    "store.manage"
+    "domain.manage"
   )
 
   const detail = await getStoreDetail(workspace.id, storeId)
@@ -30,7 +31,12 @@ const Page = async ({
     notFound()
   }
 
-  const domains = await listStoreDomains(detail.store.id)
+  // The plan is checked here as well as in the database, so a Free workspace is
+  // told rather than shown a form whose submit is refused.
+  const [domains, canAddDomains] = await Promise.all([
+    listStoreDomains(detail.store.id),
+    canUseFeature(workspace.id, "domains.custom"),
+  ])
 
   return (
     <div className="flex flex-col gap-8">
@@ -54,6 +60,7 @@ const Page = async ({
         workspaceSlug={workspaceSlug}
         storeId={detail.store.id}
         domains={domains}
+        canAddDomains={canAddDomains}
       />
     </div>
   )

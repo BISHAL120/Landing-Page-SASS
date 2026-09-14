@@ -124,3 +124,48 @@ export async function listWorkspaceMembers(
     joinedAt: row.joined_at,
   }))
 }
+
+export type WorkspaceInvitation = {
+  id: string
+  email: string
+  role: Database["public"]["Enums"]["workspace_role"]
+  expiresAt: string
+  createdAt: string
+}
+
+/**
+ * Invitations that are still outstanding.
+ *
+ * Accepted, revoked and expired rows are filtered out in the query: the team
+ * screen is a list of who has been asked and has not yet joined, and a lapsed
+ * invitation is one nobody can accept.
+ *
+ * The row-level policy restricts this to an ADMIN or OWNER of the workspace.
+ */
+export async function listPendingInvitations(
+  workspaceId: string
+): Promise<WorkspaceInvitation[]> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from("workspace_invitations")
+    .select("id, email, role, expires_at, created_at")
+    .eq("workspace_id", workspaceId)
+    .is("accepted_at", null)
+    .is("revoked_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false })
+
+  if (error) {
+    console.error("[workspaces] could not read invitations:", error.message)
+    return []
+  }
+
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    email: row.email,
+    role: row.role,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+  }))
+}

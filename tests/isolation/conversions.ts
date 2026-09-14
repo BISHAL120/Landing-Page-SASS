@@ -174,6 +174,52 @@ async function main() {
     })
 
     // -----------------------------------------------------------------------
+    // The plan gate
+    // -----------------------------------------------------------------------
+
+    // Checked against a workspace that has not been granted the feature: the
+    // catalogue seeds it as not included on Free, and this is what makes the
+    // matrix the merchant is shown match the behaviour.
+    const { data: outsiderStore } = await admin
+      .from("stores")
+      .select("id")
+      .eq("workspace_id", outsider.workspaceId)
+      .single()
+
+    const { error: planGateError } = await outsider.client.rpc(
+      "save_store_conversion_integration",
+      {
+        target_store_id: outsiderStore?.id,
+        p_pixel_id: "2222222222",
+        p_test_event_code: null,
+        p_enabled: true,
+      }
+    )
+
+    check(
+      "a plan without conversion tracking is refused",
+      planGateError?.code === "42501",
+      planGateError?.code ?? planGateError?.message
+    )
+
+    // The owner's workspace is put on a plan that includes it, so the rest of
+    // the suite exercises the pipeline rather than the gate.
+    const { error: conversionGrantError } = await admin
+      .from("entitlement_grants")
+      .insert({
+        workspace_id: owner.workspaceId,
+        feature_key: "integrations.meta_conversion",
+        value: true,
+        reason: "conversion test grant",
+      })
+
+    if (conversionGrantError) {
+      throw new Error(
+        `could not grant conversion tracking: ${conversionGrantError.message}`
+      )
+    }
+
+    // -----------------------------------------------------------------------
     // Configuring the integration
     // -----------------------------------------------------------------------
 

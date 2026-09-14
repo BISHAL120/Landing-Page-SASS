@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache"
 
+import { hashInvitationToken } from "@/lib/auth/invitation-token"
 import { requireUser } from "@/lib/auth/session"
 import { createClient } from "@/lib/supabase/server"
+import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import {
   createWorkspaceSchema,
   workspaceSlugSchema,
@@ -26,6 +28,205 @@ const PLAN_LIMIT = "22023"
  * the pricing page rendering and the form being submitted.
  */
 const NO_PLAN = "P0009"
+
+export type InviteResult = { ok: true } | { ok: false; error: string }
+
+/** A workspace has one owner, so an invitation can only offer these. */
+const INVITABLE_ROLES = ["ADMIN", "STAFF"] as const
+
+const INVITATION_TTL_DAYS = 7
+
+function siteUrl(): string {
+  return (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/+$/, "")
+}
+
+/**
+ * Sends the invitation email.
+ *
+ * Not routed through the outbox: an order notification is a side effect of a
+ * committed payment and must not fail it, whereas an invitation the merchant
+ * just asked for has to succeed or be reported - so the result is returned and
+ * the caller decides.
+ */
+async function sendInvitationEmail(input: {
+  to: string
+  workspaceName: string
+  acceptUrl: string
+  inviterEmail: string | null
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const apiKey = process.env.RESEND_API_KEY
+  const sender = process.env.EMAIL_SENDER
+  const senderName = process.env.EMAIL_SENDER_NAME ?? "Bikry"
+
+  if (!apiKey || !sender) {
+    return {
+      ok: false,
+      error: "Email is not configured on this deployment, so the invitation could not be sent.",
+    }
+  }
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: `${senderName} <${sender}>`,
+        to: input.to,
+        subject: `You have been invited to ${input.workspaceName}`,
+        text:
+          `${input.inviterEmail ?? "A workspace owner"} invited you to join ` +
+          `${input.workspaceName}.\n\n` +
+          `Accept the invitation:\n${input.acceptUrl}\n\n` +
+          `The link expires in ${INVITATION_TTL_DAYS} days.`,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    })
+
+    if (!response.ok) {
+      const detail = await response.text()
+
+      console.error(
+        "[workspaces] the invitation email was refused:",
+        detail.slice(0, 200)
+      )
+
+      return {
+        ok: false,
+        // The provider's words are logged, not shown: they often contain the
+        // sending domain, which means nothing to the person inviting somebody.
+        error: "The invitation email could not be sent. Check the address and try again.",
+      }
+    }
+
+    return { ok: true }
+  } catch {
+    return { ok: false, error: "The invitation email could not be sent. Try again." }
+  }
+}
+
+/**
+ * Invites somebody into the workspace (requirement 10.3).
+ *
+ * Gated on `team.manage`, which OWNER and ADMIN hold. The row-level policy on
+ * `workspace_invitations` enforces the same rule in the database.
+ *
+ * A failed send revokes the row: an invitation nobody received would otherwise
+ * sit in the pending list as a dead end.
+ */
+export async function inviteMember(input: {
+  workspaceSlug: string
+  email: string
+  role: string
+}): Promise<InviteResult> {
+  const user = await requireUser()
+  const { workspace } = await requireWorkspaceBySlug(
+    input.workspaceSlug,
+    "team.manage"
+  )
+
+  const email = input.email.trim().toLowerCase()
+
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    return { ok: false, error: "Enter a valid email address." }
+  }
+
+  const role = INVITABLE_ROLES.find((value) => value === input.role)
+
+  if (!role) {
+    return { ok: false, error: "Choose a role for the invitation." }
+  }
+
+  const origin = siteUrl()
+
+  if (!origin) {
+    return {
+      ok: false,
+      error: "This deployment has no site URL configured, so the link cannot be built.",
+    }
+  }
+
+  // The token is only ever emailed; the database stores its hash.
+  const token = `${crypto.randomUUID().replace(/-/g, "")}${crypto
+    .randomUUID()
+    .replace(/-/g, "")}`
+
+  const supabase = await createClient()
+
+  const { data: invitation, error } = await supabase
+    .from("workspace_invitations")
+    .insert({
+      workspace_id: workspace.id,
+      email,
+      role,
+      token_hash: hashInvitationToken(token),
+      invited_by: user.id,
+      expires_at: new Date(
+        Date.now() + INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000
+      ).toISOString(),
+    })
+    .select("id")
+    .single()
+
+  if (error || !invitation) {
+    if (error?.code === UNIQUE_VIOLATION) {
+      return {
+        ok: false,
+        error: "That address already has an outstanding invitation.",
+      }
+    }
+
+    console.error("[workspaces] could not create the invitation:", error?.message)
+
+    return { ok: false, error: "Could not send the invitation. Try again." }
+  }
+
+  const sent = await sendInvitationEmail({
+    to: email,
+    workspaceName: workspace.name,
+    acceptUrl: `${origin}/accept-invitation?token=${encodeURIComponent(token)}`,
+    inviterEmail: user.email,
+  })
+
+  if (!sent.ok) {
+    await supabase
+      .from("workspace_invitations")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("id", invitation.id)
+
+    return sent
+  }
+
+  revalidatePath(`/dashboard/${input.workspaceSlug}/team`)
+
+  return { ok: true }
+}
+
+/** Withdraws an outstanding invitation. */
+export async function revokeInvitation(input: {
+  workspaceSlug: string
+  invitationId: string
+}): Promise<InviteResult> {
+  await requireWorkspaceBySlug(input.workspaceSlug, "team.manage")
+
+  const supabase = await createClient()
+
+  const { error } = await supabase
+    .from("workspace_invitations")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("id", input.invitationId)
+
+  if (error) {
+    console.error("[workspaces] could not revoke the invitation:", error.message)
+    return { ok: false, error: "Could not revoke the invitation. Try again." }
+  }
+
+  revalidatePath(`/dashboard/${input.workspaceSlug}/team`)
+
+  return { ok: true }
+}
 
 /**
  * Creates a workspace and provisions everything that hangs off it.

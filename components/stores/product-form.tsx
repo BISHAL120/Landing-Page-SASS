@@ -181,6 +181,12 @@ const ProductForm = ({
   })
 
   const variants = useFieldArray({ control, name: "variants" })
+  // Add-ons are stored and validated, but the checkout form has no add-on
+  // selection and `create_order` does not price them - a shopper can never buy
+  // one. The editor is withdrawn until that is wired up, because offering it let
+  // a merchant configure something inert. Kept as a flag rather than deleted so
+  // any rows a merchant already saved still round-trip on the next save.
+  const addOnsPurchasable = false
   const addons = useFieldArray({ control, name: "addons" })
 
   const trackInventory = watch("trackInventory")
@@ -702,6 +708,7 @@ const ProductForm = ({
         )}
       </Section>
 
+      {addOnsPurchasable && (
       <Section
         title="Add-ons"
         description="Optional extras a shopper can attach to the order, like gift wrapping or an extended warranty."
@@ -824,6 +831,7 @@ const ProductForm = ({
           <FieldError message={errors.addons.message} />
         )}
       </Section>
+      )}
 
       <Section
         title="Shipping"

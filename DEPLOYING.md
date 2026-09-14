@@ -227,6 +227,12 @@ Two things have to be true for that to actually serve traffic:
   but Cloudflare will not have issued it a certificate — so the hostname will not
   complete a TLS handshake for a shopper.
 
+Once a domain is canonical, a request on any other host that resolves to the same
+store is redirected to it with a **308** (decision 37.8). `/api` and
+`/.well-known/` are never rewritten to the storefront route, so they are exempt
+structurally rather than by a check. Set `STORE_CANONICAL_REDIRECTS=off` in
+`wrangler.jsonc` to serve both hosts instead.
+
 ## Deploy
 
 ```bash

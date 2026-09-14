@@ -25,10 +25,13 @@ export function DomainManager({
   workspaceSlug,
   storeId,
   domains,
+  canAddDomains,
 }: {
   workspaceSlug: string
   storeId: string
   domains: StoreDomain[]
+  /** False when the plan does not include custom domains. */
+  canAddDomains: boolean
 }) {
   const [hostname, setHostname] = useState("")
   const [reason, setReason] = useState("")
@@ -50,33 +53,42 @@ export function DomainManager({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid max-w-lg gap-2">
-        <Label htmlFor="custom-hostname">Add a domain</Label>
-        <div className="flex items-center gap-2">
-          <Input
-            id="custom-hostname"
-            placeholder="shop.example.com"
-            value={hostname}
-            onChange={(event) => setHostname(event.target.value)}
-          />
-          <Button
-            disabled={pending || hostname.trim().length === 0}
-            onClick={() =>
-              run(
-                () => addCustomDomain({ workspaceSlug, storeId, hostname }),
-                "Domain added. Publish the DNS records below, then verify."
-              )
-            }
-            className="h-10 shrink-0 rounded-lg bg-[#FF5C00] px-5 text-sm font-semibold text-white hover:bg-[#FF6A1A] disabled:opacity-60"
-          >
-            Add
-          </Button>
+      {canAddDomains ? (
+        <div className="grid max-w-lg gap-2">
+          <Label htmlFor="custom-hostname">Add a domain</Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id="custom-hostname"
+              placeholder="shop.example.com"
+              value={hostname}
+              onChange={(event) => setHostname(event.target.value)}
+            />
+            <Button
+              disabled={pending || hostname.trim().length === 0}
+              onClick={() =>
+                run(
+                  () => addCustomDomain({ workspaceSlug, storeId, hostname }),
+                  "Domain added. Publish the DNS records below, then verify."
+                )
+              }
+              className="h-10 shrink-0 rounded-lg bg-[#FF5C00] px-5 text-sm font-semibold text-white hover:bg-[#FF6A1A] disabled:opacity-60"
+            >
+              Add
+            </Button>
+          </div>
+          <p className="text-xs text-white/40">
+            Enter a domain you control. You will be asked to prove ownership with
+            DNS before it goes live.
+          </p>
         </div>
-        <p className="text-xs text-white/40">
-          Enter a domain you control. You will be asked to prove ownership with
-          DNS before it goes live.
-        </p>
-      </div>
+      ) : (
+        <div className="max-w-lg rounded-xl border border-dashed border-white/15 p-5">
+          <p className="text-sm text-white/60">
+            Custom domains are not included in your current plan. You can add one
+            by upgrading from the billing page.
+          </p>
+        </div>
+      )}
 
       {message && (
         <p className={message.ok ? "text-sm text-emerald-400" : "text-sm text-red-400"}>
@@ -155,8 +167,6 @@ export function DomainManager({
                           workspaceSlug,
                           storeId,
                           domainId: domain.id,
-                          hostname: domain.hostname,
-                          token: domain.verificationToken ?? "",
                         }),
                       "Domain verified."
                     )

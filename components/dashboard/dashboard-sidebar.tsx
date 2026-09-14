@@ -103,7 +103,13 @@ const NAV_ITEMS: NavItem[] = [
     available: true,
     permission: "billing.manage",
   },
-  { label: "Team", href: "/team", icon: Megaphone01Icon, available: false },
+  {
+    label: "Team",
+    href: "/team",
+    icon: Megaphone01Icon,
+    available: true,
+    permission: "team.manage",
+  },
   {
     label: "Settings",
     href: "/settings",

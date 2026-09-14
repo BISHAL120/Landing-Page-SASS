@@ -54,8 +54,8 @@ export function SubscriptionBlocked({
         <p className="text-sm text-white/50">What to do</p>
         <p className="mt-1 text-sm text-white/75">
           {canManageBilling
-            ? "Check your billing for the amount due, then get in touch and we will record the payment and reactivate the workspace. Online card payment is not enabled yet, so support handles it for now."
-            : "Ask the workspace owner to check the billing and settle it, or contact support. Online card payment is not enabled yet."}
+            ? "Open your billing page for the amount due and pay it there - access comes back as soon as the payment is confirmed. If you would rather pay another way, contact support."
+            : "Ask the workspace owner to open the billing page and settle the amount due. Access comes back as soon as the payment is confirmed."}
         </p>
       </div>
 

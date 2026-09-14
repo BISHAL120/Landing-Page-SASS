@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 
 import { ConversionSettingsForm } from "@/components/stores/conversion-settings"
 import { getConversionIntegration } from "@/lib/conversions/queries"
+import { canUseFeature } from "@/lib/entitlements/service"
 import { getStoreDetail } from "@/lib/stores/queries"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 
@@ -23,7 +24,7 @@ const Page = async ({
 
   const { workspace } = await requireWorkspaceBySlug(
     workspaceSlug,
-    "store.manage"
+    "integration.manage"
   )
 
   // Confirms the store belongs to this workspace before anything is read for
@@ -35,7 +36,13 @@ const Page = async ({
     notFound()
   }
 
-  const settings = await getConversionIntegration(storeId)
+  // The entitlement is enforced in the database too; this only decides what the
+  // page offers, so a Free workspace is told rather than shown a form whose
+  // submit is guaranteed to be refused.
+  const [settings, canTrack] = await Promise.all([
+    getConversionIntegration(storeId),
+    canUseFeature(workspace.id, "integrations.meta_conversion"),
+  ])
 
   return (
     <div className="flex flex-col gap-8">
@@ -55,11 +62,26 @@ const Page = async ({
         </p>
       </div>
 
-      <ConversionSettingsForm
-        workspaceSlug={workspaceSlug}
-        storeId={detail.store.id}
-        settings={settings}
-      />
+      {settings.error && (
+        <p className="max-w-2xl rounded-lg border border-amber-500/30 bg-amber-500/[0.07] p-3 text-sm text-amber-200/90">
+          Your tracking configuration could not be read: {settings.error}
+        </p>
+      )}
+
+      {canTrack ? (
+        <ConversionSettingsForm
+          workspaceSlug={workspaceSlug}
+          storeId={detail.store.id}
+          settings={settings}
+        />
+      ) : (
+        <div className="max-w-2xl rounded-xl border border-dashed border-white/15 p-5">
+          <p className="text-sm text-white/60">
+            Meta conversion tracking is not included in your current plan. You can
+            add it by upgrading from the billing page.
+          </p>
+        </div>
+      )}
     </div>
   )
 }

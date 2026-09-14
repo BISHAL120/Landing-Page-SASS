@@ -13,6 +13,7 @@ import { PRODUCT_CREATED_VALUE } from "@/lib/stores/flash"
 import { StoreStatusBadge } from "@/components/stores/store-status-badge"
 import { Button } from "@/components/ui/button"
 import { formatPrice } from "@/lib/stores/schema"
+import { canUseFeature } from "@/lib/entitlements/service"
 import { hasPermission } from "@/lib/permissions"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { canonicalHostname, getStoreDetail } from "@/lib/stores/queries"
@@ -106,6 +107,10 @@ const Page = async ({
   const hostname = canonicalHostname(store, domains)
   const canManage = hasPermission(membership.role, "store.manage")
   const canEditPage = hasPermission(membership.role, "page.edit")
+  const canTrackConversions = await canUseFeature(
+    workspace.id,
+    "integrations.meta_conversion"
+  )
 
   const draftSections = (pageState.draft.document as PageDocument | undefined)
     ?.sections
@@ -245,6 +250,19 @@ const Page = async ({
                   : undefined
             }
           />
+
+          <SetupStep
+            done={Boolean(
+              detail.settings?.tagline || detail.settings?.contact_email
+            )}
+            title="Add your store details"
+            description="The tagline, contact email and SEO text that shoppers and search engines see."
+            action={
+              canManage
+                ? { label: "Store settings", href: `${base}/settings` }
+                : undefined
+            }
+          />
         </ul>
       </section>
 
@@ -372,7 +390,7 @@ const Page = async ({
               store keeps its own Pixel and token.
             </p>
           </div>
-          {canManage && (
+          {canManage && canTrackConversions && (
             <Button
               asChild
               variant="outline"
@@ -380,6 +398,11 @@ const Page = async ({
             >
               <Link href={`${base}/integrations`}>Configure</Link>
             </Button>
+          )}
+          {canManage && !canTrackConversions && (
+            <span className="shrink-0 text-xs text-white/40">
+              Not included in your plan
+            </span>
           )}
         </div>
       </section>

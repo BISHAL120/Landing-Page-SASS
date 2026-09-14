@@ -48,8 +48,10 @@
     "test:local": "SUPABASE_TARGET=local pnpm test",
     "test:sections": "node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/sections/registry.ts",
     "test:units": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/validation.ts && node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/analytics.ts && node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/events.ts && node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/plans.ts && node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/conversions.ts && node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/observability.ts && node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/alerts.ts && node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/cloudflare.ts && node --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/units/hardening.ts",
-    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "cf:deploy:consumer": "wrangler deploy -c workers/events-consumer/wrangler.jsonc",
+    "check:config": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types scripts/check-deploy-config.ts",
+    "check:config:consumer": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types scripts/check-deploy-config.ts --consumer",
+    "cf:deploy": "pnpm check:config && opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf:deploy:consumer": "pnpm check:config:consumer && wrangler deploy -c workers/events-consumer/wrangler.jsonc",
     "cf:dev:consumer": "wrangler dev -c workers/events-consumer/wrangler.jsonc",
     "queue:create": "wrangler queues create bikry-events && wrangler queues create bikry-events-dlq",
     "test:plans": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --experimental-strip-types --import ./tests/helpers/register-resolver.ts tests/isolation/plans.ts"

@@ -1,6 +1,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "launchlayer",
+	"name": "bikry",
 	"main": ".open-next/worker.js",
 	"compatibility_date": "2026-09-12",
 	// nodejs_compat for the Node APIs Next and its dependencies expect;
@@ -19,18 +19,18 @@
 	"services": [
 		{
 			"binding": "WORKER_SELF_REFERENCE",
-			"service": "launchlayer"
+			"service": "bikry"
 		}
 	],
 	// The storefront's incremental cache. See open-next.config.ts.
 	"r2_buckets": [
 		{
 			"binding": "NEXT_INC_CACHE_R2_BUCKET",
-			"bucket_name": "launchlayer-opennext-cache"
+			"bucket_name": "bikry-opennext-cache"
 		},
 		{
-			"bucket_name": "launchlayer-opennext-cache",
-			"binding": "launchlayer_opennext_cache"
+			"bucket_name": "bikry-opennext-cache",
+			"binding": "bikry_opennext_cache"
 		}
 	],
 	// The other end of the outbox. This Worker only produces: the consumer is

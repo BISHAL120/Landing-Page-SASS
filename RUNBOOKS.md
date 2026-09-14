@@ -6,9 +6,16 @@ the problem, so the first step is always the same: read the signal.
 ## Verifying a release
 
 ```bash
+pnpm check:config                          # the deploy preflight
 pnpm typecheck && pnpm lint && pnpm test   # includes the provider-failure drills
 pnpm audit --prod                          # expect "No known vulnerabilities found"
 ```
+
+`pnpm check:config` (and `check:config:consumer`) refuses to let a deploy go out
+with a self-reference binding pointing at another Worker, a queue the consumer
+does not read, a missing secret, or a `NEXT_PUBLIC_SITE_URL` still on localhost.
+Each of those deploys cleanly and then does nothing, which is why it runs before
+the build. `cf:deploy` already calls it.
 
 `pnpm test` runs the isolation and privilege suites, the provider-failure drills
 and the release-hygiene checks. The drills stub the provider's host only, so they

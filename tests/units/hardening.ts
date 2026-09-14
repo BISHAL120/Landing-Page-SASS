@@ -12,9 +12,15 @@
  *
  *   pnpm test:units
  */
-import { readdirSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 
 import { createChecker } from "../helpers/env.ts"
+import {
+  checkQueueWiring,
+  checkWranglerConfig,
+  parseJsonc,
+  type WranglerConfig,
+} from "../../lib/deploy/config.ts"
 import nextConfig from "../../next.config.ts"
 
 const { check, finish } = createChecker()
@@ -90,6 +96,51 @@ async function main() {
     applied.find((header) => header.key === "X-Content-Type-Options")?.value ===
       "nosniff",
     applied.find((header) => header.key === "X-Content-Type-Options")
+  )
+
+  // --- Deployment wiring ----------------------------------------------------
+
+  // Read from the real files, so the invariants the preflight enforces are also
+  // asserted here: a rename that updates one of the two places a name appears
+  // fails the suite rather than the deploy.
+  const app = parseJsonc(
+    readFileSync(new URL("../../wrangler.jsonc", import.meta.url), "utf8")
+  ) as WranglerConfig
+
+  const consumer = parseJsonc(
+    readFileSync(
+      new URL("../../workers/events-consumer/wrangler.jsonc", import.meta.url),
+      "utf8"
+    )
+  ) as WranglerConfig
+
+  // The comment stripper is the one thing here that can go wrong quietly: a `//`
+  // inside a URL value must survive, or the config parses to something else.
+  check(
+    "the config parser keeps slashes inside strings",
+    (parseJsonc('{"a":"https://x.example//y"}') as { a: string }).a ===
+      "https://x.example//y"
+  )
+
+  check(
+    "the Worker's self-reference names the Worker",
+    checkWranglerConfig(app).every((issue) => issue.level !== "error"),
+    checkWranglerConfig(app)
+  )
+
+  check(
+    "the app publishes to the queue the consumer reads",
+    checkQueueWiring(app, consumer).every((issue) => issue.level !== "error"),
+    checkQueueWiring(app, consumer)
+  )
+
+  check("the Worker is named after the product", app.name === "bikry", app.name)
+
+  check(
+    "the cache bucket is named once and after the product",
+    new Set((app.r2_buckets ?? []).map((bucket) => bucket.bucket_name)).size === 1 &&
+      app.r2_buckets?.[0]?.bucket_name === "bikry-opennext-cache",
+    app.r2_buckets
   )
 
   finish("hardening")

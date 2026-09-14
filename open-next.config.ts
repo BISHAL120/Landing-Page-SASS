@@ -11,7 +11,7 @@ import r2IncrementalCache from "@opennextjs/cloudflare/overrides/incremental-cac
  * would re-query the database. The bucket is named in wrangler.jsonc and has to
  * exist before the first deploy:
  *
- *   pnpm wrangler r2 bucket create launchlayer-opennext-cache
+ *   pnpm wrangler r2 bucket create bikry-opennext-cache
  */
 export default defineCloudflareConfig({
   incrementalCache: r2IncrementalCache,

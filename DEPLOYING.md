@@ -26,7 +26,7 @@ pnpm wrangler login
 **2. Create the cache bucket.** The name must match `wrangler.jsonc`.
 
 ```bash
-pnpm wrangler r2 bucket create launchlayer-opennext-cache
+pnpm wrangler r2 bucket create bikry-opennext-cache
 ```
 
 Without it the deploy fails. It backs the storefront's incremental cache, so
@@ -247,6 +247,19 @@ structurally rather than by a check. Set `STORE_CANONICAL_REDIRECTS=off` in
 ```bash
 pnpm cf:deploy
 ```
+
+`cf:deploy` runs `pnpm check:config` first and stops if the configuration is
+incomplete — a self-reference binding pointing at another Worker, a queue the
+consumer does not read, a missing secret, or a `NEXT_PUBLIC_SITE_URL` still on
+localhost. Every one of those deploys successfully and then silently does
+nothing, which is why the check sits in front of the build rather than in a note
+here. `pnpm check:config:consumer` does the same for the events consumer.
+
+The Worker is named **`bikry`** and its cache bucket **`bikry-opennext-cache`**.
+If an earlier deploy created `launchlayer`, this is a **different Worker** — and
+the service binding means the name and the self-reference have to agree. Verify
+the new one, then delete the old Worker and its bucket, or both will answer for
+the same routes.
 
 ## One caveat worth knowing
 

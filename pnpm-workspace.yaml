@@ -1,5 +1,13 @@
 packages: []
 
+# Security fixes for transitive dependencies. `fast-uri` (via
+# @hookform/resolvers > ajv) is pinned past two high advisories - SSRF through
+# repeated percent-decoding, and host confusion through percent-encoded schemes.
+# Neither is reachable from this app's use of it, but the pin is free and removes
+# the finding from every future audit.
+overrides:
+  fast-uri: ^3.1.6
+
 # pnpm 10 blocks lifecycle scripts unless a package is listed here. The key is
 # `onlyBuiltDependencies`; the previous `allowBuilds` was not a pnpm option at
 # all, so it silently did nothing and both postinstalls stayed blocked.

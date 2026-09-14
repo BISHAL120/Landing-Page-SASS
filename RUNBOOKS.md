@@ -3,6 +3,25 @@
 What to do when something is wrong. Every runbook names the surface that shows
 the problem, so the first step is always the same: read the signal.
 
+## Verifying a release
+
+```bash
+pnpm typecheck && pnpm lint && pnpm test   # includes the provider-failure drills
+pnpm audit --prod                          # expect "No known vulnerabilities found"
+```
+
+`pnpm test` runs the isolation and privilege suites, the provider-failure drills
+and the release-hygiene checks. The drills stub the provider's host only, so they
+never reach a real gateway or Meta.
+
+Two checks are deliberately outside it because they need infrastructure:
+
+- **A fresh database builds from every migration** — `pnpm db:reset` replays them
+  in order. Run it on a machine with Docker before a release; a duplicated or
+  mis-numbered migration will not show up any other way.
+- **Restore** — core and dedicated-tenant recovery drills need Supabase backup
+  access. Do them before launch, not during an incident.
+
 ## First, read the signal
 
 ```bash

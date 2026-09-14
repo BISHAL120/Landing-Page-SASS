@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 
 import { deliverPendingConversions } from "@/lib/conversions/deliver"
+import { processDomainOperations } from "@/lib/domains/provision"
 import { deliverOutbox } from "@/lib/events/queue"
 import { dispatchAlertTransitions, evaluateAlerts } from "@/lib/observability/alerts"
 import { getPlatformHealth } from "@/lib/observability/health"
@@ -86,6 +87,7 @@ export async function POST(request: NextRequest) {
     prune,
     pruneConversions,
     expireDeliveries,
+    domains,
   ] = await Promise.all([
     supabase.rpc("enforce_subscription_expiry"),
     supabase.rpc("ensure_renewal_invoices"),
@@ -105,6 +107,9 @@ export async function POST(request: NextRequest) {
     // Dead-letters deliveries whose consumer died after claiming them, so the
     // attempt ceiling actually surfaces a failure instead of a stuck PENDING.
     supabase.rpc("expire_dead_conversion_deliveries"),
+    // The deferred Cloudflare for SaaS step. A no-op when the deployment has no
+    // credentials, so a request is recorded and simply waits rather than failing.
+    processDomainOperations(),
   ])
 
   // Reconciled after the rollup rather than beside it: it compares the
@@ -167,6 +172,9 @@ export async function POST(request: NextRequest) {
     health: health.status,
     alertTransitions: alertTransitions.length,
     alertsDispatched: alertDispatch.dispatched,
+    domainsProvisioned: domains.provisioned,
+    domainsRemoved: domains.removed,
+    domainsFailed: domains.failed,
   })
 
   return NextResponse.json({
@@ -188,6 +196,7 @@ export async function POST(request: NextRequest) {
       retention: prune.error?.message ?? (prune.data?.[0] ?? null),
       divergentDays: reconcile.error?.message ?? reconcile.data ?? 0,
     },
+    domains,
     health: {
       status: health.status,
       components: health.components,

@@ -252,6 +252,7 @@ export type Database = {
           id: string
           kind: string
           last_error: string | null
+          next_attempt_at: string
           provider_reference: string | null
           reason: string | null
           requested_by: string | null
@@ -266,6 +267,7 @@ export type Database = {
           id?: string
           kind: string
           last_error?: string | null
+          next_attempt_at?: string
           provider_reference?: string | null
           reason?: string | null
           requested_by?: string | null
@@ -280,6 +282,7 @@ export type Database = {
           id?: string
           kind?: string
           last_error?: string | null
+          next_attempt_at?: string
           provider_reference?: string | null
           reason?: string | null
           requested_by?: string | null
@@ -3577,6 +3580,14 @@ export type Database = {
         Args: { p_variants: Json }
         Returns: number
       }
+      apply_domain_provisioning: {
+        Args: {
+          p_certificate_status: string
+          p_provider_reference: string
+          target_domain_id: string
+        }
+        Returns: undefined
+      }
       apply_payment_result: {
         Args: {
           payment_provider_key: string
@@ -3670,6 +3681,18 @@ export type Database = {
           provider: Database["public"]["Enums"]["conversion_provider"]
           store_id: string
           value_minor: number
+          workspace_id: string
+        }[]
+      }
+      claim_domain_operations: {
+        Args: { p_lease?: string; p_limit?: number }
+        Returns: {
+          attempts: number
+          domain_id: string
+          hostname: string
+          kind: string
+          operation_id: string
+          provider_reference: string
           workspace_id: string
         }[]
       }

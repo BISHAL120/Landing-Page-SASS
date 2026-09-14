@@ -23,6 +23,19 @@ const admin = createClient(url, serviceRoleKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 })
 
+/** What `claim_domain_operations` returns, for the assertions below. */
+type ClaimedDomainOperation = {
+  operation_id: string
+  domain_id: string
+  kind: string
+  attempts: number
+  hostname: string
+}
+
+function asOperations(rows: unknown): ClaimedDomainOperation[] {
+  return (rows ?? []) as ClaimedDomainOperation[]
+}
+
 type Fixture = {
   userId: string
   client: SupabaseClient
@@ -355,6 +368,114 @@ async function main() {
         activated?.last_error === null,
       { error: verifyError?.message, activated }
     )
+
+    // -----------------------------------------------------------------------
+    // Provisioning (the Cloudflare step the worker fulfils)
+    // -----------------------------------------------------------------------
+
+    const { error: clientClaimError } = await owner.client.rpc(
+      "claim_domain_operations",
+      { p_limit: 5 }
+    )
+
+    check(
+      "a merchant cannot claim domain operations",
+      Boolean(clientClaimError),
+      clientClaimError?.code ?? clientClaimError?.message
+    )
+
+    const { data: claimed } = await admin.rpc("claim_domain_operations", {
+      p_limit: 5,
+    })
+
+    const operation = asOperations(claimed).find(
+      (row) => row.domain_id === customDomainId
+    )
+
+    check(
+      "the verified domain's provisioning request is claimable",
+      operation?.kind === "PROVISION" &&
+        operation?.hostname === hostname &&
+        operation?.attempts === 1,
+      operation
+    )
+
+    const { data: reclaimedWhileLeased } = await admin.rpc(
+      "claim_domain_operations",
+      { p_limit: 5 }
+    )
+
+    const leased = asOperations(reclaimedWhileLeased)
+
+    check(
+      "a claimed operation is not claimed again while its lease holds",
+      leased.some((row) => row.operation_id === operation?.operation_id) === false,
+      leased.map((row) => row.operation_id)
+    )
+
+    // The lesson the outbox taught: a worker that dies must not strand the
+    // request, so an expired lease has to make it claimable again. The lease is
+    // its own column - `updated_at` is maintained by the table's trigger on every
+    // write, so using it would have made a lapsed lease unexpressable.
+    await admin
+      .from("domain_operations")
+      .update({ next_attempt_at: new Date(Date.now() - 600_000).toISOString() })
+      .eq("id", operation?.operation_id ?? "")
+
+    const { data: reclaimed } = await admin.rpc("claim_domain_operations", {
+      p_limit: 5,
+    })
+
+    const reclaimedOperations = asOperations(reclaimed)
+
+    check(
+      "an expired lease returns the operation",
+      reclaimedOperations.some(
+        (row) => row.operation_id === operation?.operation_id
+      ),
+      reclaimedOperations.map((row) => row.operation_id)
+    )
+
+    const { error: applyError } = await admin.rpc("apply_domain_provisioning", {
+      target_domain_id: customDomainId,
+      p_provider_reference: "cf-hostname-test",
+      p_certificate_status: "ACTIVE",
+    })
+
+    const { data: provisioned } = await admin
+      .from("domains")
+      .select("provider_reference, certificate_status")
+      .eq("id", customDomainId)
+      .single()
+
+    check(
+      "the provider reference and certificate state are recorded",
+      !applyError &&
+        provisioned?.provider_reference === "cf-hostname-test" &&
+        provisioned?.certificate_status === "ACTIVE",
+      { error: applyError?.message, provisioned }
+    )
+
+    const { error: merchantApplyError } = await owner.client.rpc(
+      "apply_domain_provisioning",
+      {
+        target_domain_id: customDomainId,
+        p_provider_reference: "forged",
+        p_certificate_status: "ACTIVE",
+      }
+    )
+
+    check(
+      "a merchant cannot record provisioning",
+      Boolean(merchantApplyError),
+      merchantApplyError?.code ?? merchantApplyError?.message
+    )
+
+    // Settled so the removal below is not left with a dangling worker request.
+    await admin.rpc("settle_domain_operation", {
+      p_operation_id: operation?.operation_id ?? "",
+      p_state: "READY",
+    })
 
     // -----------------------------------------------------------------------
     // Canonical

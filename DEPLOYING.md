@@ -219,13 +219,22 @@ Two things have to be true for that to actually serve traffic:
 - `DOMAIN_CNAME_TARGET` (a Worker var in `wrangler.jsonc`) must be a hostname the
   Worker answers on. With Cloudflare for SaaS that is the custom-hostname
   fallback origin.
-- The custom hostname and its certificate must be created through the Cloudflare
-  for SaaS API. **That step is deferred**: adding a domain records a
-  `domain_operations` row rather than calling Cloudflare, because doing it needs
-  an API token the deployment does not yet hold. Until a worker fulfils those
-  requests, a verified domain resolves in the registry and can be made canonical,
-  but Cloudflare will not have issued it a certificate — so the hostname will not
-  complete a TLS handshake for a shopper.
+- The custom hostname and its certificate are created through the Cloudflare for
+  SaaS API, which needs `CLOUDFLARE_API_TOKEN` (an API token scoped to *SSL and
+  Certificates → Edit* and *Cloudflare for SaaS*, not the global API key) and
+  `CLOUDFLARE_ZONE_ID`. Set both as Worker secrets:
+
+  ```bash
+  pnpm wrangler secret put CLOUDFLARE_API_TOKEN
+  pnpm wrangler secret put CLOUDFLARE_ZONE_ID
+  ```
+
+  Adding a domain records a `domain_operations` row and performs nothing, so a
+  provider outage cannot fail the merchant's action. The **maintenance sweep**
+  drains that ledger: it creates the custom hostname, records the certificate
+  state, and removes hostnames on request. With the credentials unset the sweep
+  reports the requests as skipped — a verified domain still resolves in the
+  registry and can be made canonical, it just will not complete a TLS handshake.
 
 Once a domain is canonical, a request on any other host that resolves to the same
 store is redirected to it with a **308** (decision 37.8). `/api` and

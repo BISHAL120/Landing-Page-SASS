@@ -31,6 +31,14 @@ export type ConversionDeliveryView = {
 export type ConversionSettings = {
   integration: ConversionIntegrationView | null
   deliveries: ConversionDeliveryView[]
+  /**
+   * Set when a read failed.
+   *
+   * Carried rather than swallowed: a failed read and a store that has never been
+   * configured both produce no integration, and a merchant told "not configured"
+   * by a broken query would re-enter a token they already have.
+   */
+  error: string | null
 }
 
 export async function getConversionIntegration(
@@ -57,7 +65,15 @@ export async function getConversionIntegration(
 
   const row = integrationResult.data
 
+  const error =
+    integrationResult.error?.message ?? deliveryResult.error?.message ?? null
+
+  if (error) {
+    console.error("[conversions] could not read the integration:", error)
+  }
+
   return {
+    error,
     integration: row
       ? {
           enabled: row.enabled,

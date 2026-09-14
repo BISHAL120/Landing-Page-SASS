@@ -87,11 +87,14 @@ const PROBES: Probe[] = [
     component: "outbox",
     async run(client) {
       const [pending, dead] = await Promise.all([
+        // PROCESSING counts as queued: a row a dead consumer left leased is
+        // still work that has not been delivered, and reporting only PENDING made
+        // a stuck outbox look healthy.
         countOf(
           client
             .from("tenant_outbox_events")
             .select("id", { count: "exact", head: true })
-            .eq("status", "PENDING")
+            .in("status", ["PENDING", "PROCESSING"])
         ),
         countOf(
           client
@@ -167,21 +170,23 @@ const PROBES: Probe[] = [
   {
     component: "subscription_enforcement",
     async run(client) {
-      // A day past the period end is generous for the hourly sweep, so anything
-      // older is enforcement that has stopped rather than timing.
-      const cutoff = new Date(Date.now() - 86_400_000).toISOString()
+      // Counted in the database, because the predicate is `workspace_plan_is_paid`
+      // and PostgREST cannot filter on a function. A free subscription past its
+      // period end is not a lapse - it is a plan that is never renewed - so
+      // counting it made a working platform report DEGRADED forever. The grace
+      // is the function's default: a day past the period end is generous for the
+      // sweep, so anything older is enforcement that has stopped, not timing.
+      const { data, error } = await client.rpc("count_lapsed_paid_subscriptions")
 
-      const lapsed = await countOf(
-        client
-          .from("subscriptions")
-          .select("id", { count: "exact", head: true })
-          .in("status", ["ACTIVE", "TRIALING"])
-          .lt("current_period_end", cutoff)
-      )
+      if (error) {
+        throw new Error(error.message)
+      }
+
+      const lapsed = data ?? 0
 
       return {
         status: lapsed > 0 ? "DEGRADED" : "HEALTHY",
-        detail: `${lapsed} lapsed more than a day ago`,
+        detail: `${lapsed} paid subscriptions lapsed more than a day ago`,
         observedAt: null,
       }
     },

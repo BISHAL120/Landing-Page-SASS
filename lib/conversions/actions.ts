@@ -43,7 +43,7 @@ export async function saveConversionIntegration(input: {
   token: string
   clearToken?: boolean
 }): Promise<IntegrationResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "store.manage")
+  await requireWorkspaceBySlug(input.workspaceSlug, "integration.manage")
 
   const replacing = input.clearToken === true || input.token.trim().length > 0
 
@@ -84,7 +84,12 @@ export async function saveConversionIntegration(input: {
     // The database writes the merchant-facing wording for a validation failure.
     return {
       ok: false,
-      error: error.code === "22023" ? error.message : "Could not save. Try again.",
+      // 22023 is a validation message and 42501 is the plan gate; both are
+      // written for the merchant, so both are passed through.
+      error:
+        error.code === "22023" || error.code === "42501"
+          ? error.message
+          : "Could not save. Try again.",
     }
   }
 
@@ -97,7 +102,7 @@ export async function removeConversionIntegration(input: {
   workspaceSlug: string
   storeId: string
 }): Promise<IntegrationResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "store.manage")
+  await requireWorkspaceBySlug(input.workspaceSlug, "integration.manage")
 
   const supabase = await createClient()
 
@@ -127,7 +132,7 @@ export async function verifyConversionIntegration(input: {
   workspaceSlug: string
   storeId: string
 }): Promise<IntegrationResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "store.manage")
+  await requireWorkspaceBySlug(input.workspaceSlug, "integration.manage")
 
   const provider = getConversionProvider("META")
 

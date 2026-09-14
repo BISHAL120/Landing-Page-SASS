@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { deliverPendingConversions } from "@/lib/conversions/deliver"
 import { deliverOutbox } from "@/lib/events/queue"
+import { dispatchAlertTransitions, evaluateAlerts } from "@/lib/observability/alerts"
+import { getPlatformHealth } from "@/lib/observability/health"
 import { createLogger, newRequestId } from "@/lib/observability/log"
 import { isAuthorizedInternalRequest } from "@/lib/observability/secret"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -94,6 +96,14 @@ export async function POST(request: NextRequest) {
     p_to: reportTo,
   })
 
+  // Health is read after the sweeps so it sees the work they just did, and the
+  // alert ledger is reconciled against it. Evaluation is where the transition
+  // happens; the webhook is a no-op when nothing is configured, and neither can
+  // throw - an alerting fault must not fail the sweep that does the work.
+  const health = await getPlatformHealth(supabase)
+  const alertTransitions = await evaluateAlerts(supabase, health)
+  const alertDispatch = await dispatchAlertTransitions(alertTransitions)
+
   if (expiry.error || renewal.error || abandoned.error) {
     log.failure(
       "a sweep failed",
@@ -126,6 +136,9 @@ export async function POST(request: NextRequest) {
     conversionsDelivered: conversions.delivered,
     conversionsFailed: conversions.failed,
     reportingDivergentDays: reconcile.error?.message ?? reconcile.data ?? 0,
+    health: health.status,
+    alertTransitions: alertTransitions.length,
+    alertsDispatched: alertDispatch.dispatched,
   })
 
   return NextResponse.json({
@@ -143,6 +156,17 @@ export async function POST(request: NextRequest) {
       rollup: rollup.error?.message ?? (rollup.data?.[0] ?? null),
       retention: prune.error?.message ?? (prune.data?.[0] ?? null),
       divergentDays: reconcile.error?.message ?? reconcile.data ?? 0,
+    },
+    health: {
+      status: health.status,
+      components: health.components,
+    },
+    alerts: {
+      transitions: alertTransitions,
+      dispatched: alertDispatch.dispatched,
+      // True when no webhook is configured, which is the normal state: the
+      // ledger and the operator's alert page are still the record.
+      webhookSkipped: alertDispatch.skipped,
     },
   })
 }

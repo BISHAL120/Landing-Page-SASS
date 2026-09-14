@@ -1568,6 +1568,53 @@ export type Database = {
           },
         ]
       }
+      platform_alerts: {
+        Row: {
+          acknowledged_at: string | null
+          acknowledged_by: string | null
+          component: string
+          detail: string
+          id: string
+          last_seen_at: string
+          opened_at: string
+          resolved_at: string | null
+          severity: string
+          status: string
+        }
+        Insert: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          component: string
+          detail: string
+          id?: string
+          last_seen_at?: string
+          opened_at?: string
+          resolved_at?: string | null
+          severity: string
+          status?: string
+        }
+        Update: {
+          acknowledged_at?: string | null
+          acknowledged_by?: string | null
+          component?: string
+          detail?: string
+          id?: string
+          last_seen_at?: string
+          opened_at?: string
+          resolved_at?: string | null
+          severity?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "platform_alerts_acknowledged_by_fkey"
+            columns: ["acknowledged_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       platform_audit_log: {
         Row: {
           action: string
@@ -3362,6 +3409,10 @@ export type Database = {
         Args: { invitation_token_hash: string }
         Returns: string
       }
+      acknowledge_platform_alert: {
+        Args: { p_alert_id: string; p_reason: string }
+        Returns: undefined
+      }
       active_plan_version_id: {
         Args: { target_workspace_id: string }
         Returns: string
@@ -4112,6 +4163,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      record_platform_alert: {
+        Args: { p_component: string; p_detail: string; p_severity: string }
+        Returns: string
+      }
       record_platform_audit: {
         Args: {
           p_action: string
@@ -4196,6 +4251,7 @@ export type Database = {
         }
         Returns: string
       }
+      resolve_platform_alert: { Args: { p_component: string }; Returns: string }
       resolve_storefront: {
         Args: { request_hostname: string }
         Returns: {

@@ -201,6 +201,13 @@ Point a scheduler at the maintenance sweep (`5–10` minutes is a good interval)
 and an uptime probe at the health check. There is no Cloudflare Cron Trigger in
 `wrangler.jsonc`: a URL works from any scheduler.
 
+The sweep also reconciles the **alert ledger**: a component that enters a bad
+state opens an alert (once, not on every sweep) and resolves it when it recovers.
+Set `ALERT_WEBHOOK_URL` to have those transitions posted somewhere — any endpoint
+accepting `{ "text": ... }`. Leave it unset and nothing is dispatched, but
+`/admin/alerts` keeps the history and an operator can acknowledge what is open.
+`RUNBOOKS.md` is what to do about each kind of alert.
+
 ## Custom domains
 
 A merchant can attach their own hostname to a store from the dashboard. They

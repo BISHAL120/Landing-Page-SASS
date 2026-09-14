@@ -316,18 +316,33 @@ pnpm media:backfill
 # 4. ship the application that reads and writes R2
 pnpm cf:deploy
 
-# 5. upload an image, check it on a storefront, then retire the old bucket
+# 5. upload an image, check it on a storefront, then retire the old bucket.
+#    The objects and the bucket itself have to go through the Storage API:
+#    Supabase raises 42501 on a SQL delete from `storage.objects` or
+#    `storage.buckets`, so that a bucket cannot be emptied by accident.
+curl -X DELETE "$SUPABASE_URL/storage/v1/object/product-images" \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"prefixes":["<workspace>/<store>/<file>", ...]}'
+curl -X DELETE "$SUPABASE_URL/storage/v1/bucket/product-images" \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY"
+
+# 6. the policies and the superseded function are the part SQL can do
 pnpm db:push
 
-# 6. the generated types still carry the dropped RPC
+# 7. the generated types still carry the dropped RPC
 pnpm db:types:linked
 ```
 
-Step 5 refuses to run while any referenced object has no recorded size, so
-getting the order wrong aborts the migration rather than deleting the images it
-was supposed to preserve. That guard is a check on the database's own bookkeeping,
-not proof that the bytes arrived — nothing in Postgres can see the R2 bucket — so
+Step 6 refuses to run while any referenced object has no recorded size, so getting
+the order wrong aborts the migration rather than deleting the images it was
+supposed to preserve. That guard is a check on the database's own bookkeeping, not
+proof that the bytes arrived — nothing in Postgres can see the R2 bucket — so
 `pnpm media:backfill` verifies every object it copies by hash before recording it.
+
+Step 5 is the destructive one and it is deliberately manual: emptying a bucket is
+not something a migration should be able to do, which is exactly why Supabase
+guards it.
 
 ## Deploy
 

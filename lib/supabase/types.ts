@@ -4007,13 +4007,6 @@ export type Database = {
           used: number
         }[]
       }
-      image_object_bytes: {
-        Args: { object_paths: string[]; target_workspace_id: string }
-        Returns: {
-          bytes: number
-          object_path: string
-        }[]
-      }
       initialize_workspace_entitlements: {
         Args: { target_plan_key?: string; target_workspace_id: string }
         Returns: string

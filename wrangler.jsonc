@@ -22,6 +22,22 @@
 			"service": "bikry"
 		}
 	],
+	// Where the app answers.
+	//
+	// Both were configured by hand in the dashboard before this file owned them,
+	// which meant the one thing that decides whether the platform is reachable at
+	// all was not in the repository. Stating them here makes a deploy re-assert
+	// them, so a lost route is a redeploy rather than a hunt through the dashboard.
+	//
+	// The wildcard is what serves store subdomains: a storefront host is resolved
+	// by the request's Host header in `proxy.ts`, so every `*.<platform domain>`
+	// request has to arrive at this Worker. It is also why the media bucket has no
+	// custom domain of its own - a Worker route takes precedence over an R2 custom
+	// domain, so a media hostname under it would answer with the storefront's 404.
+	"routes": [
+		{ "pattern": "bikry.store", "custom_domain": true },
+		{ "pattern": "*.bikry.store/*", "zone_name": "bikry.store" }
+	],
 	// Two buckets, and the deploy preflight keeps them apart: a cache binding that
 	// pointed at the media bucket would put rendered pages and merchant images in
 	// one place, and a media binding that pointed at the cache bucket would lose

@@ -57,6 +57,149 @@ export type Database = {
         }
         Relationships: []
       }
+      conversion_deliveries: {
+        Row: {
+          attempts: number
+          conversion_event_id: string
+          created_at: string
+          delivered_at: string | null
+          id: string
+          last_error: string | null
+          next_attempt_at: string
+          provider: Database["public"]["Enums"]["conversion_provider"]
+          provider_response: Json | null
+          status: Database["public"]["Enums"]["conversion_delivery_status"]
+          store_id: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          attempts?: number
+          conversion_event_id: string
+          created_at?: string
+          delivered_at?: string | null
+          id?: string
+          last_error?: string | null
+          next_attempt_at?: string
+          provider?: Database["public"]["Enums"]["conversion_provider"]
+          provider_response?: Json | null
+          status?: Database["public"]["Enums"]["conversion_delivery_status"]
+          store_id: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          attempts?: number
+          conversion_event_id?: string
+          created_at?: string
+          delivered_at?: string | null
+          id?: string
+          last_error?: string | null
+          next_attempt_at?: string
+          provider?: Database["public"]["Enums"]["conversion_provider"]
+          provider_response?: Json | null
+          status?: Database["public"]["Enums"]["conversion_delivery_status"]
+          store_id?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversion_deliveries_conversion_event_id_fkey"
+            columns: ["conversion_event_id"]
+            isOneToOne: false
+            referencedRelation: "conversion_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversion_deliveries_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversion_deliveries_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conversion_events: {
+        Row: {
+          consent: Json
+          created_at: string
+          currency: string | null
+          event_id: string
+          event_source_url: string | null
+          id: string
+          name: Database["public"]["Enums"]["conversion_event_name"]
+          occurred_at: string
+          order_id: string | null
+          received_at: string
+          source: Database["public"]["Enums"]["conversion_event_source"]
+          store_id: string
+          value_minor: number | null
+          workspace_id: string
+        }
+        Insert: {
+          consent?: Json
+          created_at?: string
+          currency?: string | null
+          event_id: string
+          event_source_url?: string | null
+          id?: string
+          name: Database["public"]["Enums"]["conversion_event_name"]
+          occurred_at: string
+          order_id?: string | null
+          received_at?: string
+          source: Database["public"]["Enums"]["conversion_event_source"]
+          store_id: string
+          value_minor?: number | null
+          workspace_id: string
+        }
+        Update: {
+          consent?: Json
+          created_at?: string
+          currency?: string | null
+          event_id?: string
+          event_source_url?: string | null
+          id?: string
+          name?: Database["public"]["Enums"]["conversion_event_name"]
+          occurred_at?: string
+          order_id?: string | null
+          received_at?: string
+          source?: Database["public"]["Enums"]["conversion_event_source"]
+          store_id?: string
+          value_minor?: number | null
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversion_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversion_events_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversion_events_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customers: {
         Row: {
           created_at: string
@@ -2140,6 +2283,72 @@ export type Database = {
           },
         ]
       }
+      store_conversion_integrations: {
+        Row: {
+          created_at: string
+          enabled: boolean
+          id: string
+          last_verification_error: string | null
+          last_verification_status: string | null
+          last_verified_at: string | null
+          pixel_id: string | null
+          provider: Database["public"]["Enums"]["conversion_provider"]
+          store_id: string
+          test_event_code: string | null
+          token_ciphertext: string | null
+          token_hint: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          last_verification_error?: string | null
+          last_verification_status?: string | null
+          last_verified_at?: string | null
+          pixel_id?: string | null
+          provider?: Database["public"]["Enums"]["conversion_provider"]
+          store_id: string
+          test_event_code?: string | null
+          token_ciphertext?: string | null
+          token_hint?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          enabled?: boolean
+          id?: string
+          last_verification_error?: string | null
+          last_verification_status?: string | null
+          last_verified_at?: string | null
+          pixel_id?: string | null
+          provider?: Database["public"]["Enums"]["conversion_provider"]
+          store_id?: string
+          test_event_code?: string | null
+          token_ciphertext?: string | null
+          token_hint?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_conversion_integrations_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "store_conversion_integrations_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       store_settings: {
         Row: {
           analytics_consent_mode: Database["public"]["Enums"]["analytics_consent_mode"]
@@ -3311,6 +3520,24 @@ export type Database = {
           status: Database["public"]["Enums"]["subscription_status"]
         }[]
       }
+      claim_conversion_deliveries: {
+        Args: { p_limit?: number }
+        Returns: {
+          attempts: number
+          conversion_event_id: string
+          currency: string
+          delivery_id: string
+          event_id: string
+          event_source_url: string
+          name: Database["public"]["Enums"]["conversion_event_name"]
+          occurred_at: string
+          order_id: string
+          provider: Database["public"]["Enums"]["conversion_provider"]
+          store_id: string
+          value_minor: number
+          workspace_id: string
+        }[]
+      }
       claim_outbox_events: {
         Args: { p_lease?: string; p_limit?: number }
         Returns: {
@@ -3342,6 +3569,22 @@ export type Database = {
       consume_auth_attempt: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number }
         Returns: boolean
+      }
+      conversion_consent_allows: {
+        Args: {
+          p_consent: Json
+          p_mode: Database["public"]["Enums"]["analytics_consent_mode"]
+        }
+        Returns: boolean
+      }
+      conversion_delivery_max_attempts: { Args: never; Returns: number }
+      conversion_integration_secret: {
+        Args: { target_store_id: string }
+        Returns: {
+          pixel_id: string
+          test_event_code: string
+          token_ciphertext: string
+        }[]
       }
       count_withheld_orders: { Args: never; Returns: number }
       create_order: {
@@ -3681,6 +3924,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      mark_store_conversion_integration_verified: {
+        Args: { p_error?: string; p_ok: boolean; target_store_id: string }
+        Returns: undefined
+      }
       merchant_order_limit: {
         Args: { target_workspace_id: string }
         Returns: number
@@ -3707,6 +3954,7 @@ export type Database = {
           currency: string
         }[]
       }
+      prune_conversions: { Args: { p_days?: number }; Returns: number }
       prune_reporting: {
         Args: never
         Returns: {
@@ -3757,6 +4005,21 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: number
       }
+      record_conversion_event: {
+        Args: {
+          p_consent?: Json
+          p_currency?: string
+          p_event_id: string
+          p_event_source_url?: string
+          p_name: Database["public"]["Enums"]["conversion_event_name"]
+          p_occurred_at: string
+          p_order_id?: string
+          p_source: Database["public"]["Enums"]["conversion_event_source"]
+          p_value_minor?: number
+          target_store_id: string
+        }
+        Returns: string
+      }
       record_platform_audit: {
         Args: {
           p_action: string
@@ -3775,6 +4038,10 @@ export type Database = {
         Returns: undefined
       }
       release_usage: { Args: { reservation_id: string }; Returns: undefined }
+      remove_store_conversion_integration: {
+        Args: { target_store_id: string }
+        Returns: undefined
+      }
       reporting_day: { Args: { moment: string }; Returns: string }
       reporting_referrer_category: {
         Args: { referrer_host: string }
@@ -3818,6 +4085,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      requeue_conversion_delivery: {
+        Args: { p_delivery_id: string; p_reason: string }
+        Returns: undefined
       }
       reserve_usage: {
         Args: {
@@ -3893,6 +4164,18 @@ export type Database = {
         }
         Returns: string
       }
+      save_store_conversion_integration: {
+        Args: {
+          p_enabled: boolean
+          p_pixel_id: string
+          p_replace_token?: boolean
+          p_test_event_code: string
+          p_token_ciphertext?: string
+          p_token_hint?: string
+          target_store_id: string
+        }
+        Returns: undefined
+      }
       set_subscription_invoice: {
         Args: {
           target_interval: Database["public"]["Enums"]["plan_interval"]
@@ -3902,6 +4185,15 @@ export type Database = {
           target_subscription_id: string
         }
         Returns: string
+      }
+      settle_conversion_delivery: {
+        Args: {
+          p_delivered: boolean
+          p_delivery_id: string
+          p_error?: string
+          p_response?: Json
+        }
+        Returns: undefined
       }
       settle_order_refund: {
         Args: {
@@ -4136,6 +4428,15 @@ export type Database = {
     }
     Enums: {
       analytics_consent_mode: "OPTIONAL" | "REQUIRED"
+      conversion_delivery_status: "PENDING" | "DELIVERED" | "FAILED"
+      conversion_event_name:
+        | "PAGE_VIEW"
+        | "VIEW_CONTENT"
+        | "ADD_TO_CART"
+        | "INITIATE_CHECKOUT"
+        | "PURCHASE"
+      conversion_event_source: "BROWSER" | "SERVER"
+      conversion_provider: "META"
       domain_status: "PENDING" | "VERIFYING" | "ACTIVE" | "FAILED" | "REMOVED"
       domain_type: "SUBDOMAIN" | "CUSTOM"
       enforcement_behavior: "BLOCK" | "GRACE" | "OVERAGE"
@@ -4351,6 +4652,16 @@ export const Constants = {
   public: {
     Enums: {
       analytics_consent_mode: ["OPTIONAL", "REQUIRED"],
+      conversion_delivery_status: ["PENDING", "DELIVERED", "FAILED"],
+      conversion_event_name: [
+        "PAGE_VIEW",
+        "VIEW_CONTENT",
+        "ADD_TO_CART",
+        "INITIATE_CHECKOUT",
+        "PURCHASE",
+      ],
+      conversion_event_source: ["BROWSER", "SERVER"],
+      conversion_provider: ["META"],
       domain_status: ["PENDING", "VERIFYING", "ACTIVE", "FAILED", "REMOVED"],
       domain_type: ["SUBDOMAIN", "CUSTOM"],
       enforcement_behavior: ["BLOCK", "GRACE", "OVERAGE"],

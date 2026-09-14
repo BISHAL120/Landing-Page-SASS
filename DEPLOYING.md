@@ -41,7 +41,15 @@ pnpm wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 pnpm wrangler secret put SSLCOMMERZ_STORE_ID
 pnpm wrangler secret put SSLCOMMERZ_STORE_PASSWORD
 pnpm wrangler secret put MAINTENANCE_SECRET
+pnpm wrangler secret put CONVERSION_TOKEN_KEY
 ```
+
+`CONVERSION_TOKEN_KEY` encrypts each store's Meta Conversions API token at rest.
+It must decode to 32 bytes (`openssl rand -base64 32`), and it has to be set on
+**both** Workers — the app, which stores the encrypted token, and the events
+consumer, which reads it back to deliver a Purchase. Leave it unset and a store
+that has configured tracking simply records its deliveries as failed, rather than
+the storefront or the checkout breaking.
 
 `SUPABASE_SERVICE_ROLE_KEY` is required: the checkout and the payment webhook
 run as the service role and the app throws at request time without it.
@@ -149,6 +157,7 @@ pnpm wrangler secret put SUPABASE_SERVICE_ROLE_KEY \
   -c workers/events-consumer/wrangler.jsonc
 pnpm wrangler secret put RESEND_API_KEY -c workers/events-consumer/wrangler.jsonc
 pnpm wrangler secret put EMAIL_SENDER -c workers/events-consumer/wrangler.jsonc
+pnpm wrangler secret put CONVERSION_TOKEN_KEY -c workers/events-consumer/wrangler.jsonc
 ```
 
 Then deploy it — separately from the app, and whenever the shared code under

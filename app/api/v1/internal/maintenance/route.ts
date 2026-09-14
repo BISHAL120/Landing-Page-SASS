@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { deliverPendingConversions } from "@/lib/conversions/deliver"
 import { deliverOutbox } from "@/lib/events/queue"
 import { createServiceClient } from "@/lib/supabase/service"
 
@@ -90,18 +91,24 @@ export async function POST(request: NextRequest) {
   const reportTo = day(new Date())
   const reportFrom = day(new Date(Date.now() - 3 * 24 * 60 * 60 * 1000))
 
-  const [expiry, renewal, abandoned, outbox, rollup, prune] = await Promise.all([
-    supabase.rpc("enforce_subscription_expiry"),
-    supabase.rpc("ensure_renewal_invoices"),
-    supabase.rpc("expire_abandoned_orders"),
-    // Never throws: a failed delivery is recorded against its event and retried
-    // with backoff, and one provider outage must not stop the other sweeps.
-    deliverOutbox(),
-    supabase.rpc("rebuild_report_daily", { p_from: reportFrom, p_to: reportTo }),
-    // Retention. Cheap because both the raw table and the aggregates are
-    // indexed by day, and it must run somewhere or the tables only grow.
-    supabase.rpc("prune_reporting"),
-  ])
+  const [expiry, renewal, abandoned, outbox, conversions, rollup, prune, pruneConversions] =
+    await Promise.all([
+      supabase.rpc("enforce_subscription_expiry"),
+      supabase.rpc("ensure_renewal_invoices"),
+      supabase.rpc("expire_abandoned_orders"),
+      // Never throws: a failed delivery is recorded against its event and retried
+      // with backoff, and one provider outage must not stop the other sweeps.
+      deliverOutbox(),
+      // The backstop for conversion delivery. A Purchase is queued by the
+      // payment trigger and delivered promptly by the consumer; this is what
+      // finds anything the consumer missed.
+      deliverPendingConversions(),
+      supabase.rpc("rebuild_report_daily", { p_from: reportFrom, p_to: reportTo }),
+      // Retention. Cheap because both the raw table and the aggregates are
+      // indexed by day, and it must run somewhere or the tables only grow.
+      supabase.rpc("prune_reporting"),
+      supabase.rpc("prune_conversions"),
+    ])
 
   // Reconciled after the rollup rather than beside it: it compares the
   // projections against their source, so it has to see the rebuild that just
@@ -133,6 +140,10 @@ export async function POST(request: NextRequest) {
     preparedInvoices: renewal.data ?? 0,
     cancelledOrders: abandoned.data ?? 0,
     outbox,
+    conversions: {
+      delivery: conversions,
+      retention: pruneConversions.error?.message ?? (pruneConversions.data ?? 0),
+    },
     reporting: {
       from: reportFrom,
       to: reportTo,

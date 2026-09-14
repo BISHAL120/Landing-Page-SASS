@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js"
 
+import { deliverPendingConversionsWith } from "../../../lib/conversions/deliver"
 import { consumeMessages } from "../../../lib/events/consume"
 import type { OutboxEvent } from "../../../lib/events/outbox"
 import type { Database } from "../../../lib/supabase/types"
@@ -92,6 +93,20 @@ const consumer = {
       `[consumer] queue=${batch.queue} handled=${result.handled} ` +
         `failed=${result.failed} skipped=${result.skipped}`
     )
+
+    // A verified payment queues a Purchase conversion in the same transaction
+    // that records the payment. Draining here is what makes it go out
+    // promptly rather than at the next maintenance sweep - the sweep is the
+    // backstop. Never throws, so a slow ad provider cannot fail the batch and
+    // cause the merchants' notifications to be redelivered.
+    const conversions = await deliverPendingConversionsWith(client)
+
+    if (conversions.claimed > 0) {
+      console.log(
+        `[consumer] conversions claimed=${conversions.claimed} ` +
+          `delivered=${conversions.delivered} failed=${conversions.failed}`
+      )
+    }
   },
 }
 

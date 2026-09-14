@@ -1,3 +1,4 @@
+import { createLogger } from "../observability/log"
 import { createServiceClient } from "../supabase/service"
 import { getConversionProvider } from "./registry"
 import {
@@ -106,7 +107,11 @@ export async function deliverPendingConversions(limit = 20): Promise<DeliverySum
 
     return await deliverPendingConversionsWith(client, limit)
   } catch (error) {
-    console.error("[conversions] delivery skipped:", error)
+    createLogger({ component: "conversions.delivery" }).failure(
+      "delivery sweep skipped",
+      error
+    )
+
     return { claimed: 0, delivered: 0, failed: 0 }
   }
 }

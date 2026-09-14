@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server"
 
 import { deliverPendingConversions } from "@/lib/conversions/deliver"
 import { deliverOutbox } from "@/lib/events/queue"
+import { createLogger, newRequestId } from "@/lib/observability/log"
+import { isAuthorizedInternalRequest } from "@/lib/observability/secret"
 import { createServiceClient } from "@/lib/supabase/service"
 
 /**
@@ -38,45 +40,19 @@ import { createServiceClient } from "@/lib/supabase/service"
  * laptop, and it can be tested without deploying.
  *
  * Authenticated by a shared secret, not by a session: a cron has no user. The
- * comparison is constant-time because a secret checked with `===` leaks its
- * prefix to anyone willing to measure.
+ * comparison lives in `lib/observability/secret.ts`, shared with the health
+ * check so the two cannot drift.
  */
 
-function isAuthorized(request: NextRequest): boolean {
-  const secret = process.env.MAINTENANCE_SECRET
-
-  // No secret configured means the endpoint is closed, not open. An
-  // unauthenticated maintenance route would let anyone suspend subscriptions.
-  if (!secret) {
-    return false
-  }
-
-  const header = request.headers.get("authorization") ?? ""
-  const presented = header.startsWith("Bearer ") ? header.slice(7) : ""
-
-  const expected = new TextEncoder().encode(secret)
-  const actual = new TextEncoder().encode(presented)
-
-  if (expected.length !== actual.length) {
-    return false
-  }
-
-  // Compared byte by byte with no early exit. `a === b` on a secret stops at the
-  // first difference, so the time it takes to reject tells an attacker how much
-  // of the value they guessed correctly. Written out rather than using the
-  // Workers-specific `crypto.subtle.timingSafeEqual`, which the DOM type
-  // definitions do not know about and which would not run on Node.
-  let difference = 0
-
-  for (let index = 0; index < expected.length; index += 1) {
-    difference |= expected[index]! ^ actual[index]!
-  }
-
-  return difference === 0
-}
-
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request)) {
+  // The caller is a scheduler, so there is no request id from a session; the
+  // edge's `cf-ray` is the one thing that can be correlated against its logs.
+  const log = createLogger({
+    component: "maintenance",
+    requestId: request.headers.get("cf-ray") ?? newRequestId(),
+  })
+
+  if (!isAuthorizedInternalRequest(request)) {
     // 404 rather than 401: an unauthenticated caller learns nothing about
     // whether this endpoint exists.
     return new NextResponse("Not found", { status: 404 })
@@ -119,9 +95,14 @@ export async function POST(request: NextRequest) {
   })
 
   if (expiry.error || renewal.error || abandoned.error) {
-    console.error(
-      "[maintenance] sweep failed:",
-      expiry.error?.message ?? renewal.error?.message ?? abandoned.error?.message
+    log.failure(
+      "a sweep failed",
+      expiry.error ?? renewal.error ?? abandoned.error,
+      {
+        subscriptions: expiry.error?.message ?? null,
+        invoices: renewal.error?.message ?? null,
+        orders: abandoned.error?.message ?? null,
+      }
     )
 
     return NextResponse.json(
@@ -134,6 +115,18 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     )
   }
+
+  // One structured line per sweep, so a scheduler's log is enough to see what
+  // ran and what it did without reading the response body.
+  log.info("sweep complete", {
+    suspendedSubscriptions: expiry.data ?? 0,
+    preparedInvoices: renewal.data ?? 0,
+    cancelledOrders: abandoned.data ?? 0,
+    outboxClaimed: outbox.claimed,
+    conversionsDelivered: conversions.delivered,
+    conversionsFailed: conversions.failed,
+    reportingDivergentDays: reconcile.error?.message ?? reconcile.data ?? 0,
+  })
 
   return NextResponse.json({
     suspendedSubscriptions: expiry.data ?? 0,

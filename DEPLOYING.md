@@ -171,6 +171,36 @@ To exercise it locally, `pnpm cf:dev:consumer` runs it under `wrangler dev` with
 Miniflare's queue emulation; plain `pnpm dev` has no queue binding and the
 dispatcher delivers in-process instead, so both paths work.
 
+## Monitoring
+
+`POST /api/v1/internal/maintenance` and `GET /api/v1/internal/health` both take
+`Authorization: Bearer $MAINTENANCE_SECRET`.
+
+The health check returns `HEALTHY`, `DEGRADED`, `UNHEALTHY` or `UNKNOWN` for the
+outbox, conversion delivery, reporting freshness, subscription enforcement, tenant
+provisioning and domain verification. **A component it cannot read is `UNKNOWN`,
+not healthy**, and an `UNKNOWN` anywhere keeps the overall status out of
+`HEALTHY` — so a broken monitoring query cannot masquerade as a working platform.
+`UNHEALTHY` answers **503**, so a probe that only checks the status code still
+pages; `DEGRADED` and `UNKNOWN` answer 200 with the detail.
+
+```bash
+curl -s https://<your domain>/api/v1/internal/health \
+  -H "Authorization: Bearer $MAINTENANCE_SECRET" | jq
+```
+
+Every line the app and the events consumer write is one JSON object carrying
+`level`, `time`, `component`, and the correlation ids for the work
+(`requestId`, `correlationId`, and `workspaceId`/`storeId`/`paymentId`/
+`operationId` where they apply). Fields are redacted on the way out — tokens,
+passwords, signatures, cookies and outbox/provider payloads never reach a log —
+so a `workspaceId` is enough to follow a payment from the webhook through the
+outbox to its conversion delivery.
+
+Point a scheduler at the maintenance sweep (`5–10` minutes is a good interval)
+and an uptime probe at the health check. There is no Cloudflare Cron Trigger in
+`wrangler.jsonc`: a URL works from any scheduler.
+
 ## Custom domains
 
 A merchant can attach their own hostname to a store from the dashboard. They

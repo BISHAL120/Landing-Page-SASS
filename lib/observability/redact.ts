@@ -66,14 +66,37 @@ export function redact(value: unknown, depth = 0): unknown {
   return String(value)
 }
 
-/** An error's message, bounded and safe to log. */
+/**
+ * Credential-shaped substrings inside a free-text message.
+ *
+ * Key-name redaction cannot help here: an error message is one opaque string,
+ * often built by a provider from the request it refused, so a token can appear
+ * inside it with no field name to filter on. These patterns strip the common
+ * shapes - a query parameter, a bearer token, and the userinfo of a connection
+ * string.
+ */
+const SECRET_PATTERNS: [RegExp, string][] = [
+  [
+    /\b(access[_-]?token|refresh[_-]?token|token|api[_-]?key|apikey|secret|password|signature)=([^&\s"']+)/gi,
+    "$1=[redacted]",
+  ],
+  [/\b(bearer)\s+[A-Za-z0-9._~+/=-]{6,}/gi, "$1 [redacted]"],
+  [/(\/\/)[^/@\s]+(:[^/@\s]*)?@/g, "$1[redacted]@"],
+]
+
+/** An error's message, redacted and bounded, safe to log. */
 export function safeErrorMessage(error: unknown): string {
-  const message =
+  const raw =
     error instanceof Error
       ? error.message
       : typeof error === "string"
         ? error
         : "Unknown error"
 
-  return message.length > MAX_STRING ? `${message.slice(0, MAX_STRING)}…` : message
+  const redacted = SECRET_PATTERNS.reduce(
+    (message, [pattern, replacement]) => message.replace(pattern, replacement),
+    raw
+  )
+
+  return redacted.length > MAX_STRING ? `${redacted.slice(0, MAX_STRING)}…` : redacted
 }

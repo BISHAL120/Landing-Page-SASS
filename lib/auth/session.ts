@@ -52,15 +52,21 @@ export const isMfaStepUpRequired = cache(async (): Promise<boolean> => {
     await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
 
   if (error || !data) {
-    // Logged, and still false. Failing closed here would redirect a factor-less
-    // user to a challenge they cannot pass (a dead end); the admin area, which
-    // genuinely needs the stronger posture, fails closed in its own guard.
+    // The assurance level could not be read, so fall back to the factor list
+    // rather than assuming "not required": a transient read failure must not
+    // let a refund or a plan change through at aal1. Failing closed outright
+    // would send a factor-less user to a challenge they cannot pass (a dead
+    // end), so the requirement stands only when the account actually has a
+    // verified factor to use - and if even the list is unreadable, there is
+    // nothing to require.
+    const mfa = await getMfaState()
+
     console.warn(
-      "[auth] could not read the MFA assurance level:",
+      "[auth] could not read the MFA assurance level; falling back to the factor list:",
       error?.message ?? "no data"
     )
 
-    return false
+    return mfa.hasVerifiedFactor && mfa.currentLevel !== "aal2"
   }
 
   return data.nextLevel === "aal2" && data.currentLevel !== data.nextLevel

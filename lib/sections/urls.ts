@@ -24,8 +24,12 @@ export function isSafeHref(value: string): boolean {
   }
 
   // "//evil.com" looks like a path but is protocol-relative: it navigates to
-  // another origin entirely.
-  if (trimmed.startsWith("//")) {
+  // another origin entirely. A backslash counts as a slash here because browsers
+  // normalise one to the other, so "\/evil.com" and "\\evil.com" resolve off-site
+  // exactly as "//evil.com" does - and would slip past a check for the literal
+  // two forward slashes. (`lib/auth/redirect.ts` rejects backslashes for the
+  // same reason.)
+  if (/^[\\/]{2}/.test(trimmed) || /^\\/.test(trimmed)) {
     return false
   }
 

@@ -297,18 +297,21 @@ async function main() {
     // Verification
     // -----------------------------------------------------------------------
 
-    const { error: nonAdminVerifyError } = await staff.client.rpc(
+    // Ownership is proved by a DNS lookup only the server can make, so no client
+    // role may assert the outcome - not even an ADMIN of the owning workspace.
+    // Otherwise a merchant could activate a hostname they never proved they own.
+    const { error: clientVerifyError } = await owner.client.rpc(
       "record_custom_domain_check",
       { target_domain_id: customDomainId, p_verified: true, p_detail: null }
     )
 
     check(
-      "a STAFF member cannot record a verification",
-      nonAdminVerifyError?.code === "42501",
-      nonAdminVerifyError?.code ?? nonAdminVerifyError?.message
+      "a merchant cannot record a verification",
+      Boolean(clientVerifyError),
+      clientVerifyError?.code ?? clientVerifyError?.message
     )
 
-    const { error: failedVerifyError } = await owner.client.rpc(
+    const { error: failedVerifyError } = await admin.rpc(
       "record_custom_domain_check",
       {
         target_domain_id: customDomainId,
@@ -332,7 +335,7 @@ async function main() {
       { error: failedVerifyError?.message, afterFailure }
     )
 
-    const { error: verifyError } = await owner.client.rpc(
+    const { error: verifyError } = await admin.rpc(
       "record_custom_domain_check",
       { target_domain_id: customDomainId, p_verified: true, p_detail: null }
     )

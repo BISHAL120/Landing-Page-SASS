@@ -2,19 +2,24 @@
 
 import { revalidatePath } from "next/cache"
 
+import { requirePlatformAdmin } from "@/lib/admin/guard"
 import { createClient } from "@/lib/supabase/server"
 
 /**
  * An operator's retry of a dead-lettered conversion delivery (requirement 19.3).
  *
  * The database checks `is_platform_admin()` itself, so this does not have to be
- * the boundary - and it demands a reason like every other operator action, which
- * is what makes the audit row worth reading.
+ * the boundary - but it must still pass the console guard, which is what
+ * enforces the aal2 step-up (requirement 19.5) that a database predicate cannot
+ * express. It demands a reason like every other operator action, which is what
+ * makes the audit row worth reading.
  */
 export async function requeueConversionDelivery(input: {
   deliveryId: string
   reason: string
 }): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requirePlatformAdmin()
+
   const supabase = await createClient()
 
   const { error } = await supabase.rpc("requeue_conversion_delivery", {

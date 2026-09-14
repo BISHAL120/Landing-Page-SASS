@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache"
 
 import { STOREFRONT_CACHE_TAG } from "@/lib/storefront/resolve"
 import { createClient } from "@/lib/supabase/server"
+import { createServiceClient } from "@/lib/supabase/service"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 
 import { DOMAIN_CNAME_TARGET, challengeRecordName, checkCustomDomain } from "./dns"
@@ -11,7 +12,7 @@ import { DOMAIN_CNAME_TARGET, challengeRecordName, checkCustomDomain } from "./d
 /**
  * Attaching, verifying, and detaching a custom domain.
  *
- * Authorization is `requireWorkspaceBySlug(slug, "store.manage")`, and the
+ * Authorization is `requireWorkspaceBySlug(slug, "domain.manage")`, and the
  * database re-checks membership and the plan inside every function it calls, so
  * neither the page nor the browser decides who may claim a hostname.
  */
@@ -56,7 +57,7 @@ export async function addCustomDomain(input: {
 > {
   const { workspace } = await requireWorkspaceBySlug(
     input.workspaceSlug,
-    "store.manage"
+    "domain.manage"
   )
 
   const supabase = await createClient()
@@ -92,28 +93,56 @@ export async function addCustomDomain(input: {
  * Runs the DNS check and records the result.
  *
  * The lookup happens here rather than in the database, because the database
- * cannot resolve DNS. The function it calls is what decides what the result
- * means, so a forged success from the browser is not a way to activate a
- * hostname: the token is checked against a record only the owner can publish.
+ * cannot resolve DNS - so this action is the proof of ownership, and the
+ * database function is only told the outcome (migration 20260925000009 withdrew
+ * the direct grant that let a client assert it).
+ *
+ * The hostname and challenge token are read from the stored row, never from the
+ * request: the read goes through the caller's own session, so RLS scopes it to
+ * their workspace and a forged domain id cannot name another tenant's hostname.
+ * What is checked is therefore what was actually registered.
  */
 export async function verifyCustomDomain(input: {
   workspaceSlug: string
   storeId: string
   domainId: string
-  hostname: string
-  token: string
 }): Promise<DomainResult<{ verified: boolean; detail: string }>> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "store.manage")
-
-  const check = await checkCustomDomain({
-    hostname: input.hostname,
-    token: input.token,
-  })
+  await requireWorkspaceBySlug(input.workspaceSlug, "domain.manage")
 
   const supabase = await createClient()
 
-  const { error } = await supabase.rpc("record_custom_domain_check", {
-    target_domain_id: input.domainId,
+  const { data: domain, error: readError } = await supabase
+    .from("domains")
+    .select("id, hostname, verification_token, type")
+    .eq("id", input.domainId)
+    .eq("store_id", input.storeId)
+    .maybeSingle()
+
+  if (readError || !domain) {
+    return {
+      ok: false,
+      error: "That domain could not be found for this store.",
+    }
+  }
+
+  if (domain.type !== "CUSTOM" || !domain.verification_token) {
+    return {
+      ok: false,
+      error: "That hostname is not a custom domain awaiting verification.",
+    }
+  }
+
+  const check = await checkCustomDomain({
+    hostname: domain.hostname,
+    token: domain.verification_token,
+  })
+
+  // Recorded with the service role: the ownership proof is the lookup above, and
+  // no client role may assert it.
+  const service = createServiceClient()
+
+  const { error } = await service.rpc("record_custom_domain_check", {
+    target_domain_id: domain.id,
     p_verified: check.ok,
     p_detail: check.detail,
   })
@@ -133,7 +162,7 @@ export async function setCanonicalDomain(input: {
   storeId: string
   domainId: string
 }): Promise<DomainResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "store.manage")
+  await requireWorkspaceBySlug(input.workspaceSlug, "domain.manage")
 
   const supabase = await createClient()
 
@@ -156,7 +185,7 @@ export async function removeCustomDomain(input: {
   domainId: string
   reason: string
 }): Promise<DomainResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "store.manage")
+  await requireWorkspaceBySlug(input.workspaceSlug, "domain.manage")
 
   const supabase = await createClient()
 

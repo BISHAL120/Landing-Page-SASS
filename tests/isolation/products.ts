@@ -652,70 +652,111 @@ async function main() {
     )
 
     // -----------------------------------------------------------------------
-    // Storage isolation
+    // Media accounting
     // -----------------------------------------------------------------------
+    //
+    // Objects live in the R2 media bucket, which this suite cannot reach - it has
+    // no Worker context, so there is no binding and no way to upload. The half
+    // that belongs in the database is here: the plan's storage is summed from the
+    // sizes recorded against the rows, a size is scoped to its own workspace, and
+    // a save records the measured size it is handed.
+    //
+    // The bucket's own rules are exercised against `cf:preview`, which is the
+    // only place the binding exists - see DEPLOYING.md.
 
-    const file = new Blob([new Uint8Array([137, 80, 78, 71])], {
-      type: "image/png",
+    const MEASURED_BYTES = 120_000
+
+    const { error: measuredError } = await saveProduct(
+      owner,
+      productPayload({ title: "Measured" }),
+      {
+        images: [
+          {
+            storage_path: `${owner.workspaceId}/${owner.storeId}/measured.png`,
+            alt_text: "",
+            byte_size: MEASURED_BYTES,
+          },
+        ],
+      }
+    )
+
+    check("a save records the size it was given", !measuredError, {
+      error: measuredError?.message,
     })
 
-    const { error: ownUploadError } = await owner.client.storage
-      .from("product-images")
-      .upload(
-        `${owner.workspaceId}/${owner.storeId}/probe-${RUN_ID}.png`,
-        file,
+    const { data: recorded } = await admin
+      .from("product_images")
+      .select("byte_size")
+      .eq("storage_path", `${owner.workspaceId}/${owner.storeId}/measured.png`)
+      .maybeSingle()
+
+    check(
+      "the measured size is stored on the row",
+      recorded?.byte_size === MEASURED_BYTES,
+      recorded
+    )
+
+    // Summed from the rows, which is what the plan's allowance is enforced
+    // against. The second store's image was saved without a size, so this is one
+    // number and not a coincidence.
+    const { data: usedBytes } = await owner.client.rpc("workspace_storage_bytes", {
+      target_workspace_id: owner.workspaceId,
+    })
+
+    check(
+      "a workspace's usage is the sum of its recorded image sizes",
+      usedBytes === MEASURED_BYTES,
+      usedBytes
+    )
+
+    const { data: foreignUsage } = await owner.client.rpc(
+      "workspace_storage_bytes",
+      { target_workspace_id: outsider.workspaceId }
+    )
+
+    check(
+      "another workspace's images are not counted",
+      foreignUsage === 0,
+      foreignUsage
+    )
+
+    // The membership guard is inside the function, so a non-member gets nothing
+    // rather than somebody else's number.
+    const { data: leakedUsage } = await outsider.client.rpc(
+      "workspace_storage_bytes",
+      { target_workspace_id: owner.workspaceId }
+    )
+
+    check(
+      "a non-member cannot read another workspace's usage",
+      leakedUsage === 0,
+      leakedUsage
+    )
+
+    // A negative size would reduce the workspace's measured usage, so it is
+    // floored rather than stored. A direct RPC caller is the only way to send one,
+    // which is exactly the caller this guards against.
+    await saveProduct(owner, productPayload({ title: "Floored" }), {
+      images: [
         {
-          contentType: "image/png",
-        }
-      )
+          storage_path: `${owner.workspaceId}/${owner.storeId}/negative.png`,
+          alt_text: "",
+          byte_size: -1,
+        },
+      ],
+    })
 
-    check(
-      "an admin can upload into their own workspace path",
-      !ownUploadError,
-      ownUploadError?.message
-    )
+    const { data: floored } = await admin
+      .from("product_images")
+      .select("byte_size")
+      .eq("storage_path", `${owner.workspaceId}/${owner.storeId}/negative.png`)
+      .maybeSingle()
 
-    const { error: foreignUploadError } = await outsider.client.storage
-      .from("product-images")
-      .upload(
-        `${owner.workspaceId}/${owner.storeId}/hijack-${RUN_ID}.png`,
-        file,
-        {
-          contentType: "image/png",
-        }
-      )
-
-    check(
-      "a non-member cannot upload into another workspace's path",
-      Boolean(foreignUploadError),
-      foreignUploadError?.message
-    )
-
-    const { error: malformedError } = await owner.client.storage
-      .from("product-images")
-      .upload(`not-a-uuid/path/probe-${RUN_ID}.png`, file, {
-        contentType: "image/png",
-      })
-
-    check(
-      "an upload to a malformed path is refused rather than erroring",
-      Boolean(malformedError),
-      malformedError?.message
-    )
-
-    // The bucket is public-read, so a stored image must be fetchable without
-    // credentials - that is what lets a storefront serve it from the CDN.
-    const publicUrl = `${url}/storage/v1/object/public/product-images/${owner.workspaceId}/${owner.storeId}/probe-${RUN_ID}.png`
-    const publicResponse = await fetch(publicUrl)
-
-    check(
-      "a stored image is publicly readable",
-      publicResponse.status === 200,
-      { status: publicResponse.status }
-    )
+    check("a negative size is recorded as zero", floored?.byte_size === 0, floored)
   } finally {
-    const workspaceIds: string[] = []
-
+    // No media to clean up: every path this suite writes is a database row that
+    // names an object nobody uploaded, and deleting a workspace cascades those
+    // rows. The bucket is emptied by the app's own delete paths, not by a test.
     for (const fixture of [owner, staff, outsider]) {
       if (fixture) {
         const { data: workspaces } = await admin
@@ -724,35 +765,10 @@ async function main() {
           .eq("created_by", fixture.userId)
 
         for (const workspace of workspaces ?? []) {
-          workspaceIds.push(workspace.id)
           await admin.from("workspaces").delete().eq("id", workspace.id)
         }
 
         await admin.auth.admin.deleteUser(fixture.userId)
-      }
-    }
-
-    // Deleting a workspace cascades its database rows but NOT its storage
-    // objects, so without this every run would leave a little more orphaned
-    // media behind. Paths are `{workspaceId}/{storeId}/{file}`, so the walk is
-    // two levels deep — `list` does not recurse.
-    for (const workspaceId of workspaceIds) {
-      const { data: storeFolders } = await admin.storage
-        .from("product-images")
-        .list(workspaceId, { limit: 100 })
-
-      for (const folder of storeFolders ?? []) {
-        const { data: files } = await admin.storage
-          .from("product-images")
-          .list(`${workspaceId}/${folder.name}`, { limit: 100 })
-
-        const paths = (files ?? [])
-          .filter((file) => file.id !== null)
-          .map((file) => `${workspaceId}/${folder.name}/${file.name}`)
-
-        if (paths.length > 0) {
-          await admin.storage.from("product-images").remove(paths)
-        }
       }
     }
   }

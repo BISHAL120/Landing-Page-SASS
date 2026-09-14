@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { MAX_PRODUCT_IMAGE_BYTES, isAllowedImageType } from "@/lib/stores/images"
+import { MEDIA_KEY_PATTERN } from "@/lib/media/keys"
 
 /**
  * Labels a store may not claim.
@@ -247,25 +247,21 @@ export const storeSettingsSchema = z.object({
 export type StoreSettingsValues = z.infer<typeof storeSettingsSchema>
 
 /**
- * Shape of an object key in the product-images bucket:
- * `{workspaceId}/{storeId}/{uuid}.{ext}`.
+ * Shape of a product image's object key: `{workspaceId}/{storeId}/{uuid}.{ext}`.
  *
- * That is exactly what `createImageUploadTicket` mints, and the database's
+ * That is exactly what the upload endpoint mints, and the database's
  * `storage_workspace_id` reads the first segment as the tenant. Anchoring it
- * here means a forged value — a path with a scheme, a traversal, or one that
+ * here means a forged value — a key with a scheme, a traversal, or one that
  * belongs to another tenant — cannot reach the save, and the storefront's URL
  * builder never has to defend itself.
  */
-const STORAGE_PATH_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[A-Za-z0-9][A-Za-z0-9._-]*$/
-
 export const productImageSchema = z.object({
-  /** Object path in the product-images bucket, never a full URL. */
+  /** Object key in the media bucket, never a full URL. */
   storagePath: z
     .string()
     .min(1)
     .max(512)
-    .regex(STORAGE_PATH_PATTERN, "That image reference is not valid"),
+    .regex(MEDIA_KEY_PATTERN, "That image reference is not valid"),
   altText: optionalText("Alt text", 200),
 })
 
@@ -303,26 +299,28 @@ export const productFormImageSchema = z
   })
 
 /**
- * What the browser sends when asking for a signed upload URL.
+ * What the browser sends when it uploads one image.
  *
- * Size and type are declared by the client and re-checked server-side against
- * the caller's plan and against the object's real size before it is saved; the
- * bucket enforces the outer ceiling independently.
+ * The ids travel as query parameters rather than as form fields so the upload
+ * endpoint can check permission, the plan's limits and the declared body length
+ * before it reads a single byte of the body. The file itself is the request body,
+ * so its own `Content-Type` and `Content-Length` are the declaration - both
+ * are re-checked against the plan before anything is stored.
  *
- * The bound is the platform ceiling rather than a loose round number: a cap
- * larger than anything the bucket accepts only produced messages quoting a
- * limit that was never the real one.
+ * Lower-cased on the way in: Postgres compares uuids case-insensitively, so an
+ * upper-cased id would pass every authorization check and then mint a key the
+ * save refuses (the key pattern is lower-case), leaving an object nobody can
+ * reach.
  */
-export const imageUploadRequestSchema = z.object({
-  filename: z.string().min(1).max(255),
-  contentType: z.string().refine(isAllowedImageType, {
-    message: "Upload a PNG, JPEG, WebP or AVIF image",
-  }),
-  size: z
-    .number()
-    .int()
-    .min(1, "That file is empty")
-    .max(MAX_PRODUCT_IMAGE_BYTES, "That file is too large"),
+export const mediaUploadRequestSchema = z.object({
+  workspaceId: z
+    .string()
+    .uuid()
+    .transform((value) => value.toLowerCase()),
+  storeId: z
+    .string()
+    .uuid()
+    .transform((value) => value.toLowerCase()),
 })
 
 export const productVariantSchema = z.object({
@@ -451,6 +449,14 @@ function defineProductSchema<Images extends z.ZodTypeAny>(images: Images) {
 const imageList = z
   .array(productImageSchema)
   .max(MAX_PRODUCT_IMAGES, `Up to ${MAX_PRODUCT_IMAGES} images`)
+  // The path is globally unique, and `save_product` upserts on it, so the same
+  // image twice in one payload would reach Postgres as two rows for one conflict
+  // target - an opaque `21000` rather than a field message.
+  .refine(
+    (images) =>
+      new Set(images.map((image) => image.storagePath)).size === images.length,
+    { message: "The same image cannot be attached twice" }
+  )
 
 /** The server contract: every image is already in storage. */
 export const productSchema = defineProductSchema(imageList)

@@ -68,11 +68,33 @@ export const RECOMMENDED_SECRETS: Record<"app" | "consumer", string[]> = {
   consumer: [],
 }
 
+/**
+ * The two R2 buckets a deployment needs, and the bindings that must name them.
+ *
+ * They are kept apart on purpose: the cache bucket holds rendered pages and cache
+ * tags and is cleared on every publish, and the media bucket holds merchant
+ * images and must never be. A binding pointing at the wrong one is the kind of
+ * mistake that deploys cleanly and is only noticed when a publish deletes
+ * somebody's product photos.
+ */
+export const CACHE_BUCKET = "bikry-opennext-cache"
+export const MEDIA_BUCKET = "bikry-media"
+
+/** OpenNext's incremental cache reads the bucket through either of these. */
+const CACHE_BINDINGS = ["NEXT_INC_CACHE_R2_BUCKET", "bikry_opennext_cache"]
+
+/** The binding the app writes media through. */
+const MEDIA_BINDING = "MEDIA_BUCKET"
+
 /** Vars the app reads at build time and at run time. */
 const REQUIRED_VARS = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
   "NEXT_PUBLIC_SITE_URL",
+  // Where a product image is served from. Its own host, not the app's: images
+  // come from the media bucket's custom domain, so the storefront does not spend
+  // a Worker request on every pixel.
+  "NEXT_PUBLIC_MEDIA_BASE_URL",
 ]
 
 /**
@@ -182,16 +204,57 @@ export function checkWranglerConfig(config: WranglerConfig): ConfigIssue[] {
     })
   }
 
-  // The incremental cache lives in one bucket; two bindings naming different
-  // buckets means whichever OpenNext reaches is not the one the deploy created.
-  const buckets = new Set(
-    (config.r2_buckets ?? []).map((bucket) => bucket.bucket_name).filter(Boolean)
-  )
+  // Each binding has to name the bucket it is meant for. Two bindings naming
+  // different buckets means whichever OpenNext reaches is not the one the deploy
+  // created - and a media binding pointing at the cache is worse than a
+  // misconfiguration: the cache is cleared on every publish.
+  const bindings = config.r2_buckets ?? []
+  const nameOf = (binding: string) =>
+    bindings.find((bucket) => bucket.binding === binding)?.bucket_name
 
-  if (buckets.size > 1) {
+  for (const binding of CACHE_BINDINGS) {
+    const named = nameOf(binding)
+
+    if (!named) {
+      issues.push({
+        level: "error",
+        message: `wrangler.jsonc has no ${binding} R2 binding.`,
+      })
+    } else if (named !== CACHE_BUCKET) {
+      issues.push({
+        level: "error",
+        message: `${binding} names "${named}" but the incremental cache bucket is "${CACHE_BUCKET}".`,
+      })
+    }
+  }
+
+  const mediaBucket = nameOf(MEDIA_BINDING)
+
+  if (!mediaBucket) {
     issues.push({
       level: "error",
-      message: `wrangler.jsonc binds more than one R2 bucket: ${[...buckets].join(", ")}.`,
+      message: `wrangler.jsonc has no ${MEDIA_BINDING} R2 binding, so every image upload would fail.`,
+    })
+  } else if (mediaBucket !== MEDIA_BUCKET) {
+    issues.push({
+      level: "error",
+      message: `${MEDIA_BINDING} names "${mediaBucket}" but the media bucket is "${MEDIA_BUCKET}".`,
+    })
+  }
+
+  // A binding nothing reads is a bucket that gets created, written to by nobody,
+  // and forgotten about. Not fatal, but it is never what was intended.
+  const unread = bindings
+    .map((bucket) => bucket.binding)
+    .filter((binding): binding is string => Boolean(binding))
+    .filter(
+      (binding) => binding !== MEDIA_BINDING && !CACHE_BINDINGS.includes(binding)
+    )
+
+  if (unread.length > 0) {
+    issues.push({
+      level: "warn",
+      message: `wrangler.jsonc binds R2 buckets nothing reads: ${unread.join(", ")}.`,
     })
   }
 
@@ -209,6 +272,17 @@ export function checkWranglerConfig(config: WranglerConfig): ConfigIssue[] {
     issues.push({
       level: "error",
       message: `NEXT_PUBLIC_SITE_URL is ${siteUrl} - a deployment builds auth and payment links from it.`,
+    })
+  }
+
+  const mediaUrl = config.vars?.NEXT_PUBLIC_MEDIA_BASE_URL
+
+  if (mediaUrl && isLocalUrl(mediaUrl)) {
+    // A different kind of silent: the storefront renders perfectly and every
+    // product image points at a machine only the deployer can reach.
+    issues.push({
+      level: "error",
+      message: `NEXT_PUBLIC_MEDIA_BASE_URL is ${mediaUrl} - storefront images are served from it.`,
     })
   }
 

@@ -16,6 +16,8 @@ import { readFileSync, readdirSync } from "node:fs"
 
 import { createChecker } from "../helpers/env.ts"
 import {
+  CACHE_BUCKET,
+  MEDIA_BUCKET,
   checkQueueWiring,
   checkWranglerConfig,
   parseJsonc,
@@ -136,10 +138,22 @@ async function main() {
 
   check("the Worker is named after the product", app.name === "bikry", app.name)
 
+  // The two buckets are named in wrangler.jsonc and in the preflight; this is
+  // what fails if a rename updates one and not the other.
+  const bucketFor = (binding: string) =>
+    (app.r2_buckets ?? []).find((bucket) => bucket.binding === binding)
+      ?.bucket_name
+
   check(
-    "the cache bucket is named once and after the product",
-    new Set((app.r2_buckets ?? []).map((bucket) => bucket.bucket_name)).size === 1 &&
-      app.r2_buckets?.[0]?.bucket_name === "bikry-opennext-cache",
+    "the incremental cache bucket is unchanged",
+    bucketFor("NEXT_INC_CACHE_R2_BUCKET") === CACHE_BUCKET &&
+      bucketFor("bikry_opennext_cache") === CACHE_BUCKET,
+    app.r2_buckets
+  )
+
+  check(
+    "the media bucket is bound once and named after the product",
+    bucketFor("MEDIA_BUCKET") === MEDIA_BUCKET,
     app.r2_buckets
   )
 

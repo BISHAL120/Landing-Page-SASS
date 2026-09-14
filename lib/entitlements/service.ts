@@ -136,6 +136,21 @@ export async function getLimit(
   return typeof entitlement.value === "number" ? entitlement.value : 0
 }
 
+/**
+ * Resources whose usage is measured rather than metered.
+ *
+ * A metered resource is held by `reserve_usage` and its counter is incremented
+ * and released as work comes and goes. Stored media is neither: it is the sum of
+ * the sizes recorded against the images a workspace holds, which is what the
+ * quota is enforced against. Nothing ever increments the `storage.bytes` counter,
+ * so reading it showed every merchant an empty meter - including the ones holding
+ * gigabytes - while the limit was enforced from the measurement.
+ *
+ * A counter for it would also be a second source of truth, free to drift from the
+ * rows by every failed delete and every crashed upload.
+ */
+const MEASURED_RESOURCES = new Set(["storage.bytes"])
+
 export async function getUsage(
   workspaceId: string,
   resourceKey: string
@@ -153,13 +168,42 @@ export async function getUsage(
     return null
   }
 
-  return {
+  const snapshot: UsageSnapshot = {
     used: row.used,
     reserved: row.reserved,
     hardLimit: row.hard_limit,
     remaining: row.remaining,
     periodStart: row.period_start,
     periodEnd: row.period_end,
+  }
+
+  if (!MEASURED_RESOURCES.has(resourceKey)) {
+    return snapshot
+  }
+
+  const { data: used, error: measuredError } = await supabase.rpc(
+    "workspace_storage_bytes",
+    { target_workspace_id: workspaceId }
+  )
+
+  // Falls back to the counter rather than hiding the meter: a number that is
+  // wrong in a known direction is easier to notice than a missing one.
+  if (measuredError || typeof used !== "number") {
+    return snapshot
+  }
+
+  // The limit comes from the entitlement, not from the counter. A counter holds
+  // an `integer` and a byte-scale limit (5 GB on Standard) does not fit one, so
+  // `refresh_workspace_limits` deliberately skips these - a workspace that
+  // upgraded kept the 100 MB snapshot it was created with, and the meter would
+  // have read "of 100 MB" while the endpoint enforced 5 GB.
+  const hardLimit = await getLimit(workspaceId, resourceKey)
+
+  return {
+    ...snapshot,
+    hardLimit,
+    used,
+    remaining: hardLimit === null ? null : Math.max(hardLimit - used, 0),
   }
 }
 

@@ -8,7 +8,7 @@ runtime, and `pnpm cf:deploy` publishes it.
 
 | | |
 |---|---|
-| `wrangler.jsonc` | Worker name, bindings, public vars, R2 cache bucket |
+| `wrangler.jsonc` | Worker name, bindings, public vars, the R2 cache and media buckets |
 | `open-next.config.ts` | The R2 incremental cache that makes `unstable_cache` real on Workers |
 | `next.config.ts` | `images.unoptimized` — Next's image optimizer has no runtime on Workers |
 
@@ -23,16 +23,45 @@ browser by design. Secrets are not, and are set separately.
 pnpm wrangler login
 ```
 
-**2. Create the cache bucket.** The name must match `wrangler.jsonc`.
+**2. Create the two buckets.** The names must match `wrangler.jsonc`.
 
 ```bash
 pnpm wrangler r2 bucket create bikry-opennext-cache
+pnpm wrangler r2 bucket create bikry-media
 ```
 
-Without it the deploy fails. It backs the storefront's incremental cache, so
-skipping it is not an option: publishing, rollback and unpublishing all
+Without the cache bucket the deploy fails. It backs the storefront's incremental
+cache, so skipping it is not an option: publishing, rollback and unpublishing all
 invalidate that cache, and with nowhere to store it those calls become no-ops
 and every storefront request re-queries the database.
+
+`bikry-media` holds product images. `MEDIA_BUCKET` is the only way in or out —
+there is no R2 API token anywhere in this project, and none is needed: the
+browser posts a file to `POST /api/v1/media/upload`, which checks permission and
+both size limits and then writes it through the binding.
+
+**Do not connect a custom domain to it on this zone.** `*.bikry.store/*` is a
+Worker route, and a Worker route takes precedence over an R2 custom domain, so a
+hostname under the wildcard (`media.bikry.store`) answers with the app's
+storefront 404 instead of the object — measured, not assumed. Images are served
+by the app's own route on the platform host instead (`NEXT_PUBLIC_MEDIA_BASE_URL`),
+which reads them from the same bucket through the same binding.
+
+**Add a Cache Rule for the media path**, and this becomes the caching the custom
+domain would have given you:
+
+| | |
+|---|---|
+| Rule | `https://bikry.store/api/v1/media/*` |
+| Cache eligibility | Eligible for cache |
+| Respect origin headers | On — the object carries `max-age=31536000, immutable` |
+
+A cache hit is then answered at the edge without invoking the Worker, so an image
+costs an invocation once and nothing after that. Without the rule every image is a
+Worker request.
+
+An R2 custom domain is worth revisiting only if the media host moves outside the
+`*.bikry.store` wildcard — a second zone, or a hostname the route does not match.
 
 **3. Set the secrets.** These never appear in `wrangler.jsonc`.
 
@@ -96,6 +125,10 @@ breaking.
 must be the domain the app is served on. It is what auth emails and payment
 return URLs are built from, so a wrong value produces links that work locally
 and nowhere else.
+
+`NEXT_PUBLIC_MEDIA_BASE_URL` must be the media bucket's custom domain. A
+localhost value there passes every other check and shows up as a storefront that
+renders perfectly with every image broken, which is why the preflight refuses it.
 
 `NEXT_PUBLIC_*` values are inlined into the client bundle at **build** time and
 read from the environment at **run** time. Both have to be right, which is why
@@ -241,6 +274,60 @@ store is redirected to it with a **308** (decision 37.8). `/api` and
 `/.well-known/` are never rewritten to the storefront route, so they are exempt
 structurally rather than by a check. Set `STORE_CANONICAL_REDIRECTS=off` in
 `wrangler.jsonc` to serve both hosts instead.
+
+## Media storage
+
+Product images live in the R2 bucket `bikry-media`, and the app is the only
+writer: the browser posts a file to `POST /api/v1/media/upload`, which checks the
+session, `store.manage`, the content type (against the file's own bytes, not only
+the header), the plan's per-image ceiling and the workspace's remaining
+allowance, then mints the key and writes through the `MEDIA_BUCKET` binding.
+
+There is no R2 API token anywhere in this project and no bucket CORS rule to
+configure — the binding is the credential. `NEXT_PUBLIC_MEDIA_BASE_URL` names the
+host images are read from (the app's own media route, for the reason above), and
+the Cache Rule below is what makes a stored image cost an edge hit rather than an
+invocation.
+
+`pnpm check:config` fails the deploy if either the bucket binding or that var is
+missing or wrong, because both failures look like a working storefront with
+broken pictures.
+
+### The one-time move off Supabase Storage
+
+Images used to live in a Supabase Storage bucket, and the last two migrations are
+the halves of moving them: `20260926000001` adds the size column and rewrites the
+quota, `20260926000002` deletes the old bucket and its objects. **They must not
+run together**, and `supabase db push` would run them together — it applies every
+pending migration in filename order. The order is:
+
+```bash
+# 1. the bucket
+pnpm wrangler login
+pnpm wrangler r2 bucket create bikry-media
+
+# 2. the schema half, on its own, through the Management API
+#    (scripts/… or the dashboard's SQL editor), then record it as applied
+pnpm supabase migration repair --status applied 20260926000001
+
+# 3. copy the objects, and record the size of each one
+pnpm media:backfill
+
+# 4. ship the application that reads and writes R2
+pnpm cf:deploy
+
+# 5. upload an image, check it on a storefront, then retire the old bucket
+pnpm db:push
+
+# 6. the generated types still carry the dropped RPC
+pnpm db:types:linked
+```
+
+Step 5 refuses to run while any referenced object has no recorded size, so
+getting the order wrong aborts the migration rather than deleting the images it
+was supposed to preserve. That guard is a check on the database's own bookkeeping,
+not proof that the bytes arrived — nothing in Postgres can see the R2 bucket — so
+`pnpm media:backfill` verifies every object it copies by hash before recording it.
 
 ## Deploy
 

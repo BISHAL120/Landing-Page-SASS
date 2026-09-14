@@ -188,3 +188,43 @@ export async function requireUser(next?: string): Promise<SessionUser> {
 
   return user
 }
+
+/**
+ * Why a request from a route handler was refused.
+ *
+ * `unauthenticated` and `mfa_required` are both refusals but they are not the
+ * same answer: one is "sign in", the other is "finish signing in". A route that
+ * collapsed them would tell a merchant with a second factor to do something they
+ * have already done.
+ */
+export type ApiUserResult =
+  | { ok: true; user: SessionUser }
+  | { ok: false; reason: "unauthenticated" | "suspended" | "mfa_required" }
+
+/**
+ * The authenticated user for a route handler, or why there isn't one.
+ *
+ * The same checks `requireUser` makes, without the redirects: a JSON endpoint has
+ * to answer 401 rather than send a `fetch` to an HTML sign-in page. It lives here,
+ * beside the redirecting version, so the two cannot drift - an endpoint that only
+ * verified the session was reachable at aal1 by an account that had a verified
+ * second factor it had not used, which is exactly the gap the dashboard closes on
+ * every page load.
+ */
+export const requireApiUser = cache(async (): Promise<ApiUserResult> => {
+  const user = await getCurrentUser()
+
+  if (!user) {
+    return { ok: false, reason: "unauthenticated" }
+  }
+
+  if (await isProfileSuspended(user.id)) {
+    return { ok: false, reason: "suspended" }
+  }
+
+  if (await isMfaStepUpRequired()) {
+    return { ok: false, reason: "mfa_required" }
+  }
+
+  return { ok: true, user }
+})

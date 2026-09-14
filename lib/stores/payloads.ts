@@ -75,9 +75,17 @@ export function toAddonPayload(addon: ProductAddonValues) {
   }
 }
 
-export function toImagePayload(image: ProductImageValues) {
+/**
+ * One product image, as `save_product()` expects it.
+ *
+ * The size is handed in rather than taken from the form values: it is measured
+ * from the object itself, and only that measurement is allowed to set it. A size
+ * a client sends is not part of `productImageSchema`, so it never reaches here.
+ */
+export function toImagePayload(image: ProductImageValues, byteSize: number) {
   return {
     storage_path: image.storagePath,
     alt_text: blankToNull(image.altText),
+    byte_size: byteSize,
   }
 }

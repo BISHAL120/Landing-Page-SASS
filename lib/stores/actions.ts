@@ -5,12 +5,18 @@ import { z } from "zod"
 
 import { getLimit } from "@/lib/entitlements/service"
 import { requireUser } from "@/lib/auth/session"
+import {
+  deleteMediaObjects,
+  headMediaObject,
+  mediaStorageConfigured,
+  type MediaObjectHead,
+} from "@/lib/media/r2"
 import { hasPermission } from "@/lib/permissions"
 import { STOREFRONT_CACHE_TAG } from "@/lib/storefront/resolve"
 import {
-  PRODUCT_IMAGES_BUCKET,
   effectiveImageLimit,
   formatImageSize,
+  isAllowedImageType,
 } from "@/lib/stores/images"
 import {
   toAddonPayload,
@@ -22,7 +28,6 @@ import {
   MAX_PRODUCT_IMAGES,
   RESERVED_SUBDOMAINS,
   createStoreSchema,
-  imageUploadRequestSchema,
   productSchema,
   storeSettingsSchema,
   storeSubdomainSchema,
@@ -40,20 +45,6 @@ const UNIQUE_VIOLATION = "23505"
 /** Usage limit reached, raised by reserve_usage. */
 const LIMIT_EXCEEDED = "P0003"
 const NOT_GRANTED = "P0005"
-
-/**
- * Extension per accepted MIME type.
- *
- * Derived from the validated content type rather than the uploaded filename,
- * which is attacker-controlled and could otherwise land an `.html` or `.svg`
- * object in a public bucket.
- */
-const EXTENSION_BY_TYPE: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-  "image/avif": "avif",
-}
 
 export type SaveStoreSettingsResult = { ok: true } | { ok: false; error: string }
 
@@ -204,119 +195,6 @@ export async function createStore(
   return { ok: true, storeId: data.id, subdomain: data.subdomain }
 }
 
-export type ImageUploadTicket =
-  | { ok: true; path: string; token: string; publicUrl: string }
-  | { ok: false; error: string }
-
-/**
- * Issues a short-lived signed upload URL for one product image.
- *
- * The browser uploads straight to storage, so this is the only place the plan's
- * file-size limit can be enforced — the bucket's own ceiling is the maximum
- * across all plans. Permission is also checked by the storage policies, but
- * checking here turns an opaque storage error into a readable message.
- */
-export async function createImageUploadTicket(
-  workspaceId: string,
-  storeId: string,
-  input: unknown
-): Promise<ImageUploadTicket> {
-  const user = await requireUser()
-  const membership = await getMembership(workspaceId, user.id)
-
-  if (!membership) {
-    return { ok: false, error: "You do not have access to this workspace." }
-  }
-
-  if (!hasPermission(membership.role, "store.manage")) {
-    return {
-      ok: false,
-      error: "You do not have permission to upload images here.",
-    }
-  }
-
-  const parsed = imageUploadRequestSchema.safeParse(input)
-
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: parsed.error.issues[0]?.message ?? "That file cannot be uploaded.",
-    }
-  }
-
-  const planLimit = await getLimit(workspaceId, "media.max_file_bytes")
-  const maxBytes = effectiveImageLimit(planLimit)
-
-  if (parsed.data.size > maxBytes) {
-    return {
-      ok: false,
-      error: `Select an image under ${formatImageSize(maxBytes)}. ${parsed.data.filename} is ${formatImageSize(parsed.data.size)}.`,
-    }
-  }
-
-  const supabase = await createClient()
-
-  // The store must belong to this workspace before a path is minted for it.
-  const { data: store } = await supabase
-    .from("stores")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("id", storeId)
-    .maybeSingle()
-
-  if (!store) {
-    return { ok: false, error: "That store no longer exists." }
-  }
-
-  // The plan's total allowance, checked against what the workspace already
-  // holds. The declared size can be understated, so this is a fail-fast
-  // courtesy; saveProduct() re-measures the real objects before recording them
-  // and is the check that actually holds.
-  const storageLimit = await getLimit(workspaceId, "storage.bytes")
-
-  if (storageLimit !== null) {
-    const { data: used, error: usageError } = await supabase.rpc(
-      "workspace_storage_bytes",
-      { target_workspace_id: workspaceId }
-    )
-
-    if (
-      !usageError &&
-      typeof used === "number" &&
-      used + parsed.data.size > storageLimit
-    ) {
-      return {
-        ok: false,
-        error: `This workspace has used ${formatImageSize(used)} of its ${formatImageSize(storageLimit)} storage. Remove some images or upgrade to upload more.`,
-      }
-    }
-  }
-
-  const extension = EXTENSION_BY_TYPE[parsed.data.contentType]
-
-  // The workspace is the first path segment because the storage policies read
-  // tenant identity from it; the random name stops one merchant enumerating
-  // another's objects and avoids collisions.
-  const path = `${workspaceId}/${storeId}/${crypto.randomUUID()}.${extension}`
-
-  const { data, error } = await supabase.storage
-    .from(PRODUCT_IMAGES_BUCKET)
-    .createSignedUploadUrl(path)
-
-  if (error || !data) {
-    return { ok: false, error: "Could not start the upload. Try again." }
-  }
-
-  return {
-    ok: true,
-    path: data.path,
-    token: data.token,
-    publicUrl: supabase.storage
-      .from(PRODUCT_IMAGES_BUCKET)
-      .getPublicUrl(data.path).data.publicUrl,
-  }
-}
-
 export type SaveProductResult =
   | { ok: true }
   | {
@@ -383,7 +261,7 @@ export async function saveProduct(
   // silent data loss on any plan with more than one store.
   const { data: existingImages } = await supabase
     .from("product_images")
-    .select("storage_path, products!inner(store_id)")
+    .select("storage_path, byte_size, products!inner(store_id)")
     .eq("workspace_id", workspaceId)
     .eq("products.store_id", storeId)
 
@@ -396,57 +274,96 @@ export async function saveProduct(
     .filter((path) => !existingPaths.includes(path))
   const removedPaths = existingPaths.filter((path) => !keptPaths.has(path))
 
-  // Measure the objects that are actually in storage before recording them.
+  // What the quota already charges for each of those rows. The projection below
+  // has to be expressed in the same quantity `workspace_storage_bytes()` sums -
+  // the recorded size - or a row whose recorded size disagrees with its object
+  // (written before the backfill, or by a direct `save_product` call) would credit
+  // a removal it was never charged for.
+  const recordedBytes = new Map(
+    (existingImages ?? []).map((row) => [row.storage_path, row.byte_size])
+  )
+
+  // Measure the objects in storage before recording anything about them.
   //
-  // The size the browser declared when it asked for a signed URL is not
-  // evidence — it can be understated — and a path can be supplied that was never
-  // uploaded at all, which would leave the storefront pointing at nothing. This
-  // is also the only place the plan's total storage allowance can be enforced,
-  // because the browser uploads straight to storage rather than through here.
-  const pathsToMeasure = [...new Set([...newPaths, ...removedPaths])]
+  // The size a client declared when it uploaded is not evidence — it can be
+  // understated — and a key can be supplied that was never uploaded at all,
+  // which would leave the storefront pointing at nothing. Every path this save
+  // will reference is measured, including the ones that were already there, so a
+  // row written before the size was recorded converges on the truth rather than
+  // keeping a stale number.
+  const writtenPaths = parsed.data.images.map((image) => image.storagePath)
+  const pathsToMeasure = [...new Set([...writtenPaths, ...removedPaths])]
+  const measured = new Map<string, MediaObjectHead>()
 
   if (pathsToMeasure.length > 0) {
-    const { data: measured, error: measureError } = await supabase.rpc(
-      "image_object_bytes",
-      {
-        target_workspace_id: workspaceId,
-        object_paths: pathsToMeasure,
+    // A bucket that cannot be read is a configuration fault rather than a failed
+    // upload, and the two have to be distinguishable: "try again" sends a merchant
+    // into a retry loop that cannot succeed. (`next dev` reaches the bucket through
+    // Wrangler's local emulation, so this is the state of a deployment whose
+    // binding is missing.)
+    //
+    // Only saves that will *reference* an object are refused. A save that removes
+    // one is how a merchant gets out of a product whose images cannot be verified -
+    // its rows are deleted and its objects are left to the cleanup job, which is
+    // the same best-effort deal every delete gets.
+    if (writtenPaths.length > 0 && !(await mediaStorageConfigured())) {
+      return {
+        ok: false,
+        error: "Image storage is not available right now. Try again shortly.",
       }
-    )
-
-    if (measureError) {
-      return { ok: false, error: "Could not check the images. Try again." }
     }
 
-    const bytesByPath = new Map(
-      (measured ?? []).map((row) => [row.object_path, row.bytes])
+    const objects = await Promise.all(
+      pathsToMeasure.map(
+        async (path) => [path, await headMediaObject(path)] as const
+      )
     )
+
+    for (const [path, object] of objects) {
+      if (object) {
+        measured.set(path, object)
+      }
+    }
 
     const imageLimit = effectiveImageLimit(
       await getLimit(workspaceId, "media.max_file_bytes")
     )
 
-    let addedBytes = 0
+    for (const path of writtenPaths) {
+      const object = measured.get(path)
 
-    for (const path of newPaths) {
-      const bytes = bytesByPath.get(path)
-
-      if (bytes === undefined) {
+      // Null is a key that was never uploaded, or one whose object is gone. Both
+      // mean the storefront would point at nothing; removing the image is the way
+      // out of it, and this only refuses the save that would keep it.
+      if (!object) {
         return {
           ok: false,
           error: "An image upload did not finish. Try saving again.",
         }
       }
 
-      if (bytes > imageLimit) {
+      if (object.size > imageLimit) {
         return {
           ok: false,
           error: `Select an image under ${formatImageSize(imageLimit)}.`,
         }
       }
 
-      addedBytes += bytes
+      // The upload endpoint records the type it stored, so this catches an object
+      // that appeared in the bucket another way - and it is the last moment before
+      // it would be served from a storefront.
+      if (!isAllowedImageType(object.contentType ?? "")) {
+        return {
+          ok: false,
+          error: "An image is not a PNG, JPEG, WebP or AVIF file.",
+        }
+      }
     }
+
+    const addedBytes = newPaths.reduce(
+      (total, path) => total + (measured.get(path)?.size ?? 0),
+      0
+    )
 
     const storageLimit = await getLimit(workspaceId, "storage.bytes")
 
@@ -464,12 +381,25 @@ export async function saveProduct(
         }
       }
 
+      // Removals credit exactly what was charged, and a kept row adds only the
+      // correction this save is about to write. Both are zero for a row that is
+      // already accurate, which is every row after the first save.
       const freedBytes = removedPaths.reduce(
-        (total, path) => total + (bytesByPath.get(path) ?? 0),
+        (total, path) => total + (recordedBytes.get(path) ?? 0),
         0
       )
 
-      if (used - freedBytes + addedBytes > storageLimit) {
+      const correctedBytes = writtenPaths.reduce((total, path) => {
+        const recorded = recordedBytes.get(path) ?? 0
+        const measuredSize = measured.get(path)?.size ?? 0
+
+        return total + Math.max(measuredSize - recorded, 0)
+      }, 0)
+
+      if (
+        used - freedBytes + addedBytes + correctedBytes >
+        storageLimit
+      ) {
         return {
           ok: false,
           error: `That would take this workspace past its ${formatImageSize(storageLimit)} storage limit. Remove some images or upgrade.`,
@@ -484,7 +414,9 @@ export async function saveProduct(
     product_data: toProductPayload(parsed.data),
     variants_data: parsed.data.variants.map(toVariantPayload),
     addons_data: parsed.data.addons.map(toAddonPayload),
-    images_data: parsed.data.images.map(toImagePayload),
+    images_data: parsed.data.images.map((image) =>
+      toImagePayload(image, measured.get(image.storagePath)?.size ?? 0)
+    ),
   })
 
   if (error) {
@@ -507,7 +439,7 @@ export async function saveProduct(
   if (removedPaths.length > 0) {
     // Best effort: the database is already consistent, and a leftover object is
     // recoverable by a storage cleanup job in a way a missing image is not.
-    await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(removedPaths)
+    await deleteMediaObjects(removedPaths)
   }
 
   // The store detail and product list are rendered from this data.
@@ -551,9 +483,10 @@ export async function deleteProductImages(
     return { deleted: 0 }
   }
 
-  // Scoped to the calling workspace by path prefix, so a caller cannot ask for
-  // another tenant's objects. The storage policies enforce this too; failing
-  // here means a bug rather than a security decision, so it is a skip not a throw.
+  // Scoped to the calling workspace by key prefix, so a caller cannot ask for
+  // another tenant's objects. The prefix is checked again by the database's path
+  // validation on save; failing here means a bug rather than a security decision,
+  // so it is a skip not a throw.
   const prefix = `${workspaceId}/`
   const owned = parsed.data.filter((path) => path.startsWith(prefix))
 
@@ -576,11 +509,7 @@ export async function deleteProductImages(
     return { deleted: 0 }
   }
 
-  const { error } = await supabase.storage
-    .from(PRODUCT_IMAGES_BUCKET)
-    .remove(orphaned)
-
-  return { deleted: error ? 0 : orphaned.length }
+  return { deleted: await deleteMediaObjects(orphaned) }
 }
 
 export type SubdomainAvailability =

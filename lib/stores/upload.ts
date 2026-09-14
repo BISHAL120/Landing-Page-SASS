@@ -1,5 +1,3 @@
-import { createImageUploadTicket } from "@/lib/stores/actions"
-import { PRODUCT_IMAGES_BUCKET } from "@/lib/stores/images"
 import type { ProductFormImageValues } from "@/lib/stores/schema"
 
 /**
@@ -10,9 +8,11 @@ import type { ProductFormImageValues } from "@/lib/stores/schema"
  * in storage, with nothing referencing it — so the upload follows the save that
  * justifies it.
  *
- * The signed URL is minted server-side, where the plan's size limit is enforced;
- * the file itself goes straight from the browser to storage and never passes
- * through a Server Action body.
+ * Each file is POSTed to the app's own upload endpoint, which is the media
+ * bucket's only writer: permission, the content type and both size limits are
+ * checked there, once, before anything is stored. The bytes are the request body
+ * and the ids are query parameters, so the endpoint can refuse an oversized body
+ * without reading it.
  */
 
 export type UploadResult =
@@ -35,34 +35,52 @@ export async function uploadPendingImages(
     return { ok: true, paths: new Map() }
   }
 
-  // Imported lazily so the browser client stays out of the server bundle.
-  const { createClient } = await import("@/lib/supabase/client")
-  const supabase = createClient()
-
   const paths = new Map<string, string>()
+  const query = new URLSearchParams({ workspaceId, storeId })
 
   for (const [index, image] of pending.entries()) {
-    const ticket = await createImageUploadTicket(workspaceId, storeId, {
-      filename: image.file.name,
-      contentType: image.file.type,
-      size: image.file.size,
-    })
+    let response: Response
 
-    if (!ticket.ok) {
+    try {
+      response = await fetch(`/api/v1/media/upload?${query}`, {
+        method: "POST",
+        // The file's own type, which the endpoint validates against the accepted
+        // list. It is also what keeps this out of reach of a cross-origin form
+        // post: no image type is a CORS-simple content type.
+        headers: { "Content-Type": image.file.type },
+        body: image.file,
+      })
+    } catch {
       return {
         ok: false,
-        error: ticket.error,
+        error: `Could not upload ${image.file.name}. Check your connection and try again.`,
         uploadedPaths: [...paths.values()],
       }
     }
 
-    const { error } = await supabase.storage
-      .from(PRODUCT_IMAGES_BUCKET)
-      .uploadToSignedUrl(ticket.path, ticket.token, image.file, {
-        contentType: image.file.type,
-      })
+    if (!response.ok) {
+      // The endpoint's messages are written for the merchant (the plan's limit,
+      // the workspace's allowance, a missing permission), so they are surfaced
+      // as they are and only replaced when the body is not the shape we expect.
+      const body = (await response
+        .json()
+        .catch(() => null)) as { error?: unknown } | null
 
-    if (error) {
+      return {
+        ok: false,
+        error:
+          typeof body?.error === "string"
+            ? body.error
+            : `Could not upload ${image.file.name}. Try again.`,
+        uploadedPaths: [...paths.values()],
+      }
+    }
+
+    const body = (await response
+      .json()
+      .catch(() => null)) as { storagePath?: unknown } | null
+
+    if (typeof body?.storagePath !== "string") {
       return {
         ok: false,
         error: `Could not upload ${image.file.name}. Try again.`,
@@ -70,7 +88,7 @@ export async function uploadPendingImages(
       }
     }
 
-    paths.set(image.id, ticket.path)
+    paths.set(image.id, body.storagePath)
     onProgress?.(index + 1, pending.length)
   }
 

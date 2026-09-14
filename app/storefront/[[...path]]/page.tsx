@@ -49,6 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
   // variant of either. Naming the canonical one stops search engines treating
   // them as separate sites with duplicated content.
   const canonicalHost = resolved.canonicalHostname || host
+  const canonicalOrigin = originFor(canonicalHost)
 
   return {
     // `absolute` so the root layout's "%s - Bikry" template does not put
@@ -57,15 +58,21 @@ export async function generateMetadata(): Promise<Metadata> {
     description: description || undefined,
     // Only ever reached for a live, published store.
     robots: { index: true, follow: true },
-    alternates: { canonical: originFor(canonicalHost) },
+    alternates: { canonical: canonicalOrigin },
     openGraph: {
       title,
       description: description || undefined,
-      url: originFor(canonicalHost),
+      url: canonicalOrigin,
       type: "website",
-      // An absolute URL, not the stored object key: a bare key is not something
-      // a crawler can resolve, so the preview image was always missing.
-      images: image ? [productImageUrl(image.storagePath)] : undefined,
+      // Absolute, because a crawler has no page to resolve a relative path
+      // against. Resolved against the store's own origin when no media host is
+      // configured: `new URL` returns an absolute input unchanged, so a
+      // deployment with `NEXT_PUBLIC_MEDIA_BASE_URL` set is unaffected - and one
+      // without it no longer points the preview image at the platform's host, or
+      // drops it entirely.
+      images: image
+        ? [new URL(productImageUrl(image.storagePath), canonicalOrigin).toString()]
+        : undefined,
     },
   }
 }

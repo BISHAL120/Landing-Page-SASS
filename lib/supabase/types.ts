@@ -1864,6 +1864,7 @@ export type Database = {
       product_images: {
         Row: {
           alt_text: string | null
+          byte_size: number
           created_at: string
           id: string
           is_primary: boolean
@@ -1874,6 +1875,7 @@ export type Database = {
         }
         Insert: {
           alt_text?: string | null
+          byte_size?: number
           created_at?: string
           id?: string
           is_primary?: boolean
@@ -1884,6 +1886,7 @@ export type Database = {
         }
         Update: {
           alt_text?: string | null
+          byte_size?: number
           created_at?: string
           id?: string
           is_primary?: boolean

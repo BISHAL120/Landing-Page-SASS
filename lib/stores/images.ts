@@ -1,14 +1,12 @@
-import { supabaseConfig } from "@/lib/supabase/config"
+import { mediaObjectUrl } from "@/lib/media/keys"
 
 /**
- * Product image storage.
+ * Product image rules.
  *
  * Kept out of `actions.ts` because a `"use server"` module may only export async
- * functions, and both of these are needed synchronously — one in a Server
- * Component rendering a storefront, one in the uploader's validation.
+ * functions, and these are needed synchronously — one in a Server Component
+ * rendering a storefront, one in the uploader's validation.
  */
-
-export const PRODUCT_IMAGES_BUCKET = "product-images"
 
 /**
  * Hard ceiling for one product image: 1.5 MB.
@@ -18,10 +16,11 @@ export const PRODUCT_IMAGES_BUCKET = "product-images"
  * storefront image is on the critical path of a page load, so no plan is
  * allowed to serve a heavier one.
  *
- * The same number is set as the bucket's `file_size_limit` in migration
- * 20260912000008, which is what makes it unbypassable: the browser uploads
- * straight to storage, so a client that lies about a file's size when asking
- * for a signed URL still gets rejected by storage itself.
+ * Enforced by `POST /api/v1/media/upload`, which is the media bucket's only
+ * writer: the browser hands the bytes to the app rather than to storage, so the
+ * endpoint is the one place this has to hold. `saveProduct` re-measures the
+ * stored object before recording it, so a client that understates a length still
+ * cannot get a heavier image attached to a product.
  */
 export const MAX_PRODUCT_IMAGE_BYTES = 1_572_864 // 1.5 * 1024 * 1024
 
@@ -40,7 +39,7 @@ export function effectiveImageLimit(planLimit: number | null): number {
 /**
  * Human-readable size, e.g. 1572864 -> "1.5 MB".
  *
- * Shared so the picker, the server action and any error message all quote the
+ * Shared so the picker, the upload endpoint and any error message all quote the
  * same number the same way.
  */
 export function formatImageSize(bytes: number): string {
@@ -53,7 +52,7 @@ export function formatImageSize(bytes: number): string {
   return `${Math.max(Math.round(bytes / 1024), 1)} KB`
 }
 
-/** MIME types the bucket accepts. Mirrored in the bucket's own configuration. */
+/** MIME types the platform accepts, and the only ones the upload endpoint stores. */
 export const ALLOWED_IMAGE_TYPES = [
   "image/png",
   "image/jpeg",
@@ -66,12 +65,12 @@ export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number]
 /**
  * Public URL for an image object.
  *
- * Built from configuration rather than the storage client so Server Components
- * can render an image without constructing a Supabase client. The bucket is
- * public-read, so this needs no signing.
+ * Built from configuration rather than from a storage client, so Server
+ * Components can render an image without constructing one. Objects are
+ * public-read, so nothing is signed.
  */
 export function productImageUrl(storagePath: string): string {
-  return `${supabaseConfig.url}/storage/v1/object/public/${PRODUCT_IMAGES_BUCKET}/${storagePath}`
+  return mediaObjectUrl(storagePath)
 }
 
 export function isAllowedImageType(

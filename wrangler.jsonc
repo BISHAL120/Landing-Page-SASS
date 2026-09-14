@@ -22,7 +22,14 @@
 			"service": "bikry"
 		}
 	],
-	// The storefront's incremental cache. See open-next.config.ts.
+	// Two buckets, and the deploy preflight keeps them apart: a cache binding that
+	// pointed at the media bucket would put rendered pages and merchant images in
+	// one place, and a media binding that pointed at the cache bucket would lose
+	// every upload when the cache is cleared.
+	//
+	// The cache is OpenNext's incremental cache - see open-next.config.ts. The
+	// media bucket holds product images: `MEDIA_BUCKET` is the only writer, through
+	// `POST /api/v1/media/upload`. Create both before deploying - see DEPLOYING.md.
 	"r2_buckets": [
 		{
 			"binding": "NEXT_INC_CACHE_R2_BUCKET",
@@ -31,6 +38,10 @@
 		{
 			"bucket_name": "bikry-opennext-cache",
 			"binding": "bikry_opennext_cache"
+		},
+		{
+			"binding": "MEDIA_BUCKET",
+			"bucket_name": "bikry-media"
 		}
 	],
 	// The other end of the outbox. This Worker only produces: the consumer is
@@ -58,7 +69,21 @@
 	"vars": {
 		"NEXT_PUBLIC_SUPABASE_URL": "https://lcpshobrystlamnnjxug.supabase.co",
 		"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_OtM_uQCl9WMsOGnrWN--lQ_CS6Txahz",
-		"NEXT_PUBLIC_SITE_URL": "https://bikry.store"
+		"NEXT_PUBLIC_SITE_URL": "https://bikry.store",
+		// Where product images are served from: the app's own media route, on the
+		// platform host. Not the bucket's custom domain, which cannot be used on this
+		// zone - `*.bikry.store/*` is a Worker route, and a route takes precedence
+		// over an R2 custom domain, so `media.bikry.store` answers with the app's
+		// storefront 404 instead of the object (verified, not assumed).
+		//
+		// The objects still come straight from the bucket through the MEDIA_BUCKET
+		// binding; the route adds a Worker invocation on a cache miss and nothing
+		// else. A Cache Rule on `/api/v1/media/*` (see DEPLOYING.md) makes a cache
+		// hit free, which is the same economics the custom domain would have had.
+		//
+		// Leave it unset in local development, where the URL builder falls back to a
+		// relative path on whichever host the page is being served from.
+		"NEXT_PUBLIC_MEDIA_BASE_URL": "https://bikry.store/api/v1/media"
 	},
 	"observability": {
 		"enabled": true,

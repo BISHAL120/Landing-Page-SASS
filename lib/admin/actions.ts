@@ -1,10 +1,11 @@
 "use server"
 
-import { revalidatePath } from "next/cache"
+import { revalidatePath, revalidateTag } from "next/cache"
 
 import { requirePlatformAdmin } from "@/lib/admin/guard"
 import { escapeLike } from "@/lib/admin/queries"
 import { registryCatalogPayload } from "@/lib/marketplace/catalog"
+import { STOREFRONT_CACHE_TAG } from "@/lib/storefront/resolve"
 import { createClient } from "@/lib/supabase/server"
 import { createServiceClient } from "@/lib/supabase/service"
 
@@ -392,6 +393,12 @@ function revalidateWorkspaceSurfaces(workspaceId: string) {
   revalidatePath("/admin/workspaces")
   revalidatePath("/dashboard", "layout")
   revalidatePath("/storefront", "layout")
+
+  // `revalidatePath` does not touch the `unstable_cache` entry the storefront
+  // resolver registers under this tag, so a suspension would leave the page
+  // serving from cache for its TTL - a suspended storefront still reachable.
+  // The zero expiry is the same call publishing uses.
+  revalidateTag(STOREFRONT_CACHE_TAG, { expire: 0 })
 }
 
 /** The store detail page and its list, when only the store changed. */

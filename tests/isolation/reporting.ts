@@ -366,6 +366,66 @@ async function main() {
       refundedInsert.error?.message
     )
 
+    // A second store in the same workspace with revenue on the same day. This is
+    // the case that used to abort the whole rollup: the workspace revenue query
+    // grouped by store, so two stores produced two rows for one
+    // `(workspace_id, day)` key and `on conflict do update` refused the second -
+    // rolling back the store-level and provider-level writes with it. Written
+    // with the service role so the plan's one-store limit does not stand in the
+    // way of constructing the state the rollup has to survive.
+    const { data: secondStore, error: secondStoreError } = await admin
+      .from("stores")
+      .insert({
+        workspace_id: owner.workspaceId,
+        name: "Second Store",
+        subdomain: `second-rep-${RUN_ID}`,
+        currency: "BDT",
+        created_by: owner.userId,
+      })
+      .select("id")
+      .single()
+
+    check(
+      "a second store exists in the workspace",
+      secondStoreError === null && Boolean(secondStore),
+      secondStoreError?.message
+    )
+
+    const secondStoreId = secondStore?.id ?? ""
+
+    // One in the same currency as the first store (the duplicate-key case) and
+    // one in another (the merge case).
+    const [secondBdt, secondUsd] = await Promise.all([
+      admin.from("orders").insert({
+        workspace_id: owner.workspaceId,
+        store_id: secondStoreId,
+        status: "PAID",
+        currency: "BDT",
+        subtotal_minor: 2000,
+        total_minor: 2000,
+        customer_email: `second-bdt-${RUN_ID}@example.com`,
+        idempotency_key: `reporting-second-bdt-${RUN_ID}`,
+        paid_at: new Date().toISOString(),
+      }),
+      admin.from("orders").insert({
+        workspace_id: owner.workspaceId,
+        store_id: secondStoreId,
+        status: "PAID",
+        currency: "USD",
+        subtotal_minor: 700,
+        total_minor: 700,
+        customer_email: `second-usd-${RUN_ID}@example.com`,
+        idempotency_key: `reporting-second-usd-${RUN_ID}`,
+        paid_at: new Date().toISOString(),
+      }),
+    ])
+
+    check(
+      "the second store has revenue in two currencies",
+      secondBdt.error === null && secondUsd.error === null,
+      secondBdt.error?.message ?? secondUsd.error?.message
+    )
+
     // -----------------------------------------------------------------------
     // The rollup
     // -----------------------------------------------------------------------
@@ -447,7 +507,7 @@ async function main() {
     // disagree about the store.
     const { data: workspaceRows } = await admin
       .from("report_workspace_daily")
-      .select("page_views, product_views")
+      .select("page_views, product_views, revenue_by_currency")
       .eq("workspace_id", owner.workspaceId)
       .gte("day", from)
       .lte("day", to)
@@ -465,6 +525,32 @@ async function main() {
       "the workspace rollup carries the funnel columns too",
       (workspaceRows ?? []).reduce((sum, row) => sum + row.product_views, 0) === 1,
       workspaceRows
+    )
+
+    // Two stores with revenue on one day. The subquery grouped by store, which
+    // produced a second row for the same `(workspace_id, day)` key and aborted
+    // the entire rollup - so this is as much about the rebuild above returning no
+    // error as about the totals being right. Same currency and different
+    // currency are both covered.
+    const workspaceRevenue = (workspaceRows ?? []).reduce(
+      (totals, row) => {
+        const revenue =
+          (row as { revenue_by_currency?: Record<string, number> })
+            .revenue_by_currency ?? {}
+
+        for (const [currency, amount] of Object.entries(revenue)) {
+          totals[currency] = (totals[currency] ?? 0) + Number(amount)
+        }
+
+        return totals
+      },
+      {} as Record<string, number>
+    )
+
+    check(
+      "two stores' revenue on one day rolls up across currencies",
+      workspaceRevenue.BDT === 7000 && workspaceRevenue.USD === 700,
+      { revenue: workspaceRevenue, rebuilt: rebuilt.error?.message ?? null }
     )
 
     // Running it again must change nothing: this is what makes the projections

@@ -69,24 +69,43 @@ export async function POST(request: NextRequest) {
   const reportTo = day(new Date())
   const reportFrom = day(new Date(Date.now() - 3 * 24 * 60 * 60 * 1000))
 
-  const [expiry, renewal, abandoned, outbox, conversions, rollup, prune, pruneConversions] =
-    await Promise.all([
-      supabase.rpc("enforce_subscription_expiry"),
-      supabase.rpc("ensure_renewal_invoices"),
-      supabase.rpc("expire_abandoned_orders"),
-      // Never throws: a failed delivery is recorded against its event and retried
-      // with backoff, and one provider outage must not stop the other sweeps.
-      deliverOutbox(),
-      // The backstop for conversion delivery. A Purchase is queued by the
-      // payment trigger and delivered promptly by the consumer; this is what
-      // finds anything the consumer missed.
-      deliverPendingConversions(),
-      supabase.rpc("rebuild_report_daily", { p_from: reportFrom, p_to: reportTo }),
-      // Retention. Cheap because both the raw table and the aggregates are
-      // indexed by day, and it must run somewhere or the tables only grow.
-      supabase.rpc("prune_reporting"),
-      supabase.rpc("prune_conversions"),
-    ])
+  // Applied first, and on its own - not in the batch below. A scheduled
+  // downgrade has to land before renewals are invoiced, or a renewal is priced
+  // against the plan the merchant has just left; running it concurrently would
+  // make that ordering a race. It was previously not run here at all, which
+  // meant a downgrade was held on the subscription forever.
+  const planChanges = await supabase.rpc("apply_scheduled_plan_changes")
+
+  const [
+    expiry,
+    renewal,
+    abandoned,
+    outbox,
+    conversions,
+    rollup,
+    prune,
+    pruneConversions,
+    expireDeliveries,
+  ] = await Promise.all([
+    supabase.rpc("enforce_subscription_expiry"),
+    supabase.rpc("ensure_renewal_invoices"),
+    supabase.rpc("expire_abandoned_orders"),
+    // Never throws: a failed delivery is recorded against its event and retried
+    // with backoff, and one provider outage must not stop the other sweeps.
+    deliverOutbox(),
+    // The backstop for conversion delivery. A Purchase is queued by the
+    // payment trigger and delivered promptly by the consumer; this is what
+    // finds anything the consumer missed.
+    deliverPendingConversions(),
+    supabase.rpc("rebuild_report_daily", { p_from: reportFrom, p_to: reportTo }),
+    // Retention. Cheap because both the raw table and the aggregates are
+    // indexed by day, and it must run somewhere or the tables only grow.
+    supabase.rpc("prune_reporting"),
+    supabase.rpc("prune_conversions"),
+    // Dead-letters deliveries whose consumer died after claiming them, so the
+    // attempt ceiling actually surfaces a failure instead of a stuck PENDING.
+    supabase.rpc("expire_dead_conversion_deliveries"),
+  ])
 
   // Reconciled after the rollup rather than beside it: it compares the
   // projections against their source, so it has to see the rebuild that just
@@ -104,14 +123,20 @@ export async function POST(request: NextRequest) {
   const alertTransitions = await evaluateAlerts(supabase, health)
   const alertDispatch = await dispatchAlertTransitions(alertTransitions)
 
-  if (expiry.error || renewal.error || abandoned.error) {
+  if (
+    expiry.error ||
+    renewal.error ||
+    abandoned.error ||
+    planChanges.error
+  ) {
     log.failure(
       "a sweep failed",
-      expiry.error ?? renewal.error ?? abandoned.error,
+      expiry.error ?? renewal.error ?? abandoned.error ?? planChanges.error,
       {
         subscriptions: expiry.error?.message ?? null,
         invoices: renewal.error?.message ?? null,
         orders: abandoned.error?.message ?? null,
+        planChanges: planChanges.error?.message ?? null,
       }
     )
 
@@ -121,6 +146,7 @@ export async function POST(request: NextRequest) {
         subscriptions: expiry.error?.message ?? null,
         invoices: renewal.error?.message ?? null,
         orders: abandoned.error?.message ?? null,
+        planChanges: planChanges.error?.message ?? null,
       },
       { status: 500 }
     )
@@ -129,9 +155,11 @@ export async function POST(request: NextRequest) {
   // One structured line per sweep, so a scheduler's log is enough to see what
   // ran and what it did without reading the response body.
   log.info("sweep complete", {
+    planChangesApplied: planChanges.data ?? 0,
     suspendedSubscriptions: expiry.data ?? 0,
     preparedInvoices: renewal.data ?? 0,
     cancelledOrders: abandoned.data ?? 0,
+    deadLetteredDeliveries: expireDeliveries.data ?? 0,
     outboxClaimed: outbox.claimed,
     conversionsDelivered: conversions.delivered,
     conversionsFailed: conversions.failed,
@@ -142,6 +170,7 @@ export async function POST(request: NextRequest) {
   })
 
   return NextResponse.json({
+    planChangesApplied: planChanges.data ?? 0,
     suspendedSubscriptions: expiry.data ?? 0,
     preparedInvoices: renewal.data ?? 0,
     cancelledOrders: abandoned.data ?? 0,
@@ -149,6 +178,8 @@ export async function POST(request: NextRequest) {
     conversions: {
       delivery: conversions,
       retention: pruneConversions.error?.message ?? (pruneConversions.data ?? 0),
+      deadLettered:
+        expireDeliveries.error?.message ?? (expireDeliveries.data ?? 0),
     },
     reporting: {
       from: reportFrom,

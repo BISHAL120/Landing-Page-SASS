@@ -196,6 +196,79 @@ async function main() {
     )
 
     // -----------------------------------------------------------------------
+    // A row claimed and then never settled
+    // -----------------------------------------------------------------------
+    //
+    // The one state the claim cannot recover from: attempts spent (so it is never
+    // claimed again) and a lapsed lease (so nothing is coming back for it). Left
+    // alone it stays PROCESSING forever and the health probe counts it as queued.
+
+    const strandedId = await insertEvent("stranded")
+
+    await admin
+      .from("tenant_outbox_events")
+      .update({ attempts: 5, status: "PROCESSING", available_at: OLDEST })
+      .eq("id", strandedId)
+
+    // The same spent-attempt state with a lease that lapsed a moment ago: an
+    // attempt that is slow rather than dead. It must not be written off under a
+    // consumer that is still working on it, which is what the grace is for.
+    const slowId = await insertEvent("slow")
+
+    await admin
+      .from("tenant_outbox_events")
+      .update({
+        attempts: 5,
+        status: "PROCESSING",
+        available_at: new Date(Date.now() - 5_000).toISOString(),
+      })
+      .eq("id", slowId)
+
+    const writtenOff = await admin.rpc("dead_letter_orphaned_outbox_events", {
+      p_grace: "10 minutes",
+    })
+
+    // Counted by membership, not by an exact number: the sweep is global, like the
+    // claim above, so it also writes off any other stranded row the project is
+    // holding - which is the point of it.
+    check(
+      "a stranded event is written off rather than left queued forever",
+      !writtenOff.error && (writtenOff.data ?? 0) >= 1,
+      writtenOff.error?.message ?? writtenOff.data
+    )
+
+    const { data: afterWriteOff } = await admin
+      .from("tenant_outbox_events")
+      .select("id, status, last_error")
+      .in("id", [strandedId, slowId])
+
+    const stranded = afterWriteOff?.find((row) => row.id === strandedId)
+    const slow = afterWriteOff?.find((row) => row.id === slowId)
+
+    check(
+      "the written-off event is a dead letter with a reason",
+      stranded?.status === "DEAD_LETTER" && Boolean(stranded?.last_error),
+      stranded
+    )
+
+    check(
+      "an event inside the grace is left for its consumer",
+      slow?.status === "PROCESSING",
+      slow
+    )
+
+    // Written off is not thrown away: it is what makes the row visible, so the
+    // health probe can report it and an operator can requeue it.
+    check(
+      "a merchant cannot run the sweep",
+      Boolean(
+        (
+          await fixture.client.rpc("dead_letter_orphaned_outbox_events")
+        ).error
+      )
+    )
+
+    // -----------------------------------------------------------------------
     // Privilege
     // -----------------------------------------------------------------------
 

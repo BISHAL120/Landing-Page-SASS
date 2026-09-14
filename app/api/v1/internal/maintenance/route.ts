@@ -82,6 +82,7 @@ export async function POST(request: NextRequest) {
     renewal,
     abandoned,
     outbox,
+    orphanedOutbox,
     conversions,
     rollup,
     prune,
@@ -95,6 +96,12 @@ export async function POST(request: NextRequest) {
     // Never throws: a failed delivery is recorded against its event and retried
     // with backoff, and one provider outage must not stop the other sweeps.
     deliverOutbox(),
+    // The other half of the outbox's lease: `deliverOutbox` above puts work on
+    // the queue, and this writes off a row whose lease lapsed with its attempts
+    // spent - the one state the claim cannot recover from, because it only takes
+    // rows that still have an attempt left. Until this exists, such a row sits in
+    // PROCESSING forever and the health probe counts it as queued.
+    supabase.rpc("dead_letter_orphaned_outbox_events"),
     // The backstop for conversion delivery. A Purchase is queued by the
     // payment trigger and delivered promptly by the consumer; this is what
     // finds anything the consumer missed.
@@ -166,6 +173,8 @@ export async function POST(request: NextRequest) {
     cancelledOrders: abandoned.data ?? 0,
     deadLetteredDeliveries: expireDeliveries.data ?? 0,
     outboxClaimed: outbox.claimed,
+    outboxOrphansDeadLettered:
+      orphanedOutbox.error?.message ?? (orphanedOutbox.data ?? 0),
     conversionsDelivered: conversions.delivered,
     conversionsFailed: conversions.failed,
     reportingDivergentDays: reconcile.error?.message ?? reconcile.data ?? 0,
@@ -182,7 +191,13 @@ export async function POST(request: NextRequest) {
     suspendedSubscriptions: expiry.data ?? 0,
     preparedInvoices: renewal.data ?? 0,
     cancelledOrders: abandoned.data ?? 0,
-    outbox,
+    outbox: {
+      ...outbox,
+      // Rows whose lease lapsed with their attempts spent: written off so they
+      // are visible as dead letters instead of counting as queued forever.
+      orphansDeadLettered:
+        orphanedOutbox.error?.message ?? (orphanedOutbox.data ?? 0),
+    },
     conversions: {
       delivery: conversions,
       retention: pruneConversions.error?.message ?? (pruneConversions.data ?? 0),

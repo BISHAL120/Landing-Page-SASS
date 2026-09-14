@@ -3928,6 +3928,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      dead_letter_orphaned_outbox_events: {
+        Args: { p_grace?: string }
+        Returns: number
+      }
       decline_invitation: {
         Args: { invitation_token_hash: string }
         Returns: undefined

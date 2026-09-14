@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 
 import { StorefrontAnalytics } from "@/components/storefront/analytics-beacon"
+import { StorefrontMetaPixel } from "@/components/storefront/meta-pixel"
 import {
   StorefrontDataProvider,
   StorefrontThemeProvider,
@@ -102,6 +103,12 @@ const Page = async ({ params }: { params: Promise<{ path?: string[] }> }) => {
           {/* Every reachable storefront path is the landing page, so the path is
               fixed rather than read from the router. */}
           <StorefrontAnalytics path="/" />
+          {resolved.conversion.pixelId && (
+            <StorefrontMetaPixel
+              pixelId={resolved.conversion.pixelId}
+              consentMode={resolved.conversion.consentMode}
+            />
+          )}
           <StorefrontDocument document={resolved.document} />
         </main>
       </StorefrontDataProvider>

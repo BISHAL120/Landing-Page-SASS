@@ -353,6 +353,34 @@ const Page = async ({
           </p>
         </section>
       </div>
+
+      <section aria-labelledby="tracking-heading" className="flex flex-col gap-4">
+        <h2
+          id="tracking-heading"
+          className="text-sm font-medium tracking-wide text-white/40 uppercase"
+        >
+          Conversion tracking
+        </h2>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#121212] px-4 py-4">
+          <div>
+            <p className="text-sm text-white/85">Meta Pixel and Conversions API</p>
+            <p className="mt-0.5 text-xs text-white/45">
+              Send page views and paid purchases for this store to Meta. Each
+              store keeps its own Pixel and token.
+            </p>
+          </div>
+          {canManage && (
+            <Button
+              asChild
+              variant="outline"
+              className="h-9 rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+            >
+              <Link href={`${base}/integrations`}>Configure</Link>
+            </Button>
+          )}
+        </div>
+      </section>
     </div>
   )
 }

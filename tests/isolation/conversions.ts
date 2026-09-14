@@ -273,7 +273,7 @@ async function main() {
       { error: tokenReadError?.code ?? tokenReadError?.message, tokenRead }
     )
 
-    const { data: secret, error: secretError } = await owner.client.rpc(
+    const { error: secretError } = await owner.client.rpc(
       "conversion_integration_secret",
       { target_store_id: storeId }
     )

@@ -4118,6 +4118,13 @@ export type Database = {
           workspace_id: string
         }[]
       }
+      resolve_storefront_conversion: {
+        Args: { request_hostname: string }
+        Returns: {
+          consent_mode: Database["public"]["Enums"]["analytics_consent_mode"]
+          pixel_id: string
+        }[]
+      }
       rollback_page: {
         Args: {
           target_revision_id: string

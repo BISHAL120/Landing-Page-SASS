@@ -59,6 +59,7 @@ const NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { title: "Jobs", url: "/admin/jobs", icon: RefreshIcon },
       { title: "Payments", url: "/admin/payments", icon: ReceiptTextIcon },
+      { title: "Conversions", url: "/admin/conversions", icon: Analytics01Icon },
       { title: "Reports", url: "/admin/reports", icon: Analytics01Icon },
       { title: "Audit", url: "/admin/audit", icon: Clock01Icon },
     ],

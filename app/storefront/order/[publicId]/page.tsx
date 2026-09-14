@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Tick02Icon } from "@hugeicons/core-free-icons"
 import { notFound } from "next/navigation"
 
+import { StorefrontMetaPurchase } from "@/components/storefront/meta-pixel"
 import { formatPrice } from "@/lib/stores/schema"
 import { currentStorefrontHost } from "@/lib/storefront/current-host"
 import { resolveStorefront } from "@/lib/storefront/resolve"
@@ -92,6 +93,18 @@ const Page = async ({ params }: { params: Promise<{ publicId: string }> }) => {
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-[#0a0a0a] px-4 py-16 text-white">
+      {/* The browser half of the Purchase. The server sent the authoritative
+          copy from the verified payment; the shared event id is what makes Meta
+          count one conversion rather than two. */}
+      {isPaid && resolved.conversion.pixelId && (
+        <StorefrontMetaPurchase
+          pixelId={resolved.conversion.pixelId}
+          consentMode={resolved.conversion.consentMode}
+          eventId={`purchase:${order.public_id}`}
+          valueMinor={order.total_minor}
+          currency={order.currency}
+        />
+      )}
       <div className="w-full max-w-lg">
         <div className="rounded-2xl border border-white/10 bg-[#121212] p-8">
           {isPaid && (

@@ -40,6 +40,16 @@ export type StorefrontResolution = {
   document: unknown
   /** Everything a section needs that is not in the document. */
   data: StorefrontData
+  /**
+   * The store's conversion tracking, when it has any.
+   *
+   * Only the Pixel id and the consent mode - the Conversions API token is never
+   * resolved on this path, because this is the public read.
+   */
+  conversion: {
+    pixelId: string | null
+    consentMode: string
+  }
 }
 
 function toProduct(
@@ -173,12 +183,23 @@ async function resolveUncached(
 
   const currency = row.store_currency ?? "USD"
 
+  // Through a function that returns only the Pixel id and the consent mode.
+  // The integration row itself also holds the Conversions API token, and this
+  // path runs as `anon`, so it must not be able to reach the table.
+  const { data: conversion } = await supabase.rpc("resolve_storefront_conversion", {
+    request_hostname: registryHostname,
+  })
+
   return {
     storeId: row.store_id,
     workspaceId: row.workspace_id,
     publicationId: row.publication_id,
     canonicalHostname: row.canonical_hostname ?? "",
     document: row.document,
+    conversion: {
+      pixelId: conversion?.[0]?.pixel_id ?? null,
+      consentMode: conversion?.[0]?.consent_mode ?? "OPTIONAL",
+    },
     data: {
       storeName: row.store_name ?? "",
       storeSubdomain: row.store_subdomain ?? "",

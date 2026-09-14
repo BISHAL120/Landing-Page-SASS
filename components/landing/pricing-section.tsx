@@ -10,6 +10,7 @@ import {
   GiftCardIcon,
 } from "@hugeicons/core-free-icons"
 
+import type { PublicPlan } from "@/lib/plans/public"
 import { formatPrice } from "@/lib/stores/schema"
 import { cn } from "@/lib/utils"
 
@@ -21,10 +22,12 @@ type BillingPeriod = "monthly" | "yearly"
  * This component used to carry its own copy of them, which had drifted: it
  * advertised $79 for Premium while the database said $99, and claimed basic
  * analytics on Free, which the entitlement matrix has always denied. Prices and
- * inclusions are now whatever the operator panel says, and only the marketing
- * furniture - the taglines, the "most popular" flag - stays here.
+ * inclusions are now whatever the operator panel says, and only the presentation
+ * - the icons and the button labels - stays here.
+ *
+ * It does not name a currency either: `PublicPlan.currency` comes from the price
+ * rows, so a card cannot advertise a currency the invoicer is not charging in.
  */
-/** Presentation, keyed by the plan's own key so a rename does not lose it. */
 const PLAN_ICONS: Record<string, typeof GiftCardIcon> = {
   FREE: GiftCardIcon,
   STANDARD: ChartLineIcon,
@@ -32,22 +35,14 @@ const PLAN_ICONS: Record<string, typeof GiftCardIcon> = {
 }
 
 const PLAN_CTAS: Record<string, string> = {
-  FREE: "Get Started Free",
-  STANDARD: "Start Free Trial",
-  PREMIUM: "Choose Premium",
+  FREE: "Start free",
+  STANDARD: "Start 14-day trial",
+  PREMIUM: "Start 14-day trial",
 }
 
-/** The plan shown in the middle on a wide screen. */
-const HIGHLIGHTED_PLAN = "STANDARD"
-
-export interface Plan {
-  key: string
-  name: string
-  description: string
-  /** Minor units. */
-  monthlyMinor: number
-  yearlyMinor: number | null
-  highlights: string[]
+/** A price with the trailing ".00" removed, which reads better at display size. */
+function cleanPrice(amountMinor: number, currency: string): string {
+  return formatPrice(amountMinor, currency).replace(/\.00$/, "")
 }
 
 function BackgroundGlow() {
@@ -116,6 +111,7 @@ function BillingToggle({
           key={option}
           type="button"
           onClick={() => onChange(option)}
+          aria-pressed={period === option}
           className={cn(
             "rounded-full px-5 py-2 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
             period === option
@@ -130,24 +126,31 @@ function BillingToggle({
   )
 }
 
-function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
+function PricingCard({ plan, period }: { plan: PublicPlan; period: BillingPeriod }) {
   // A plan with no yearly price is shown monthly whatever the toggle says,
   // rather than displaying a yearly figure nobody set.
-  const amountMinor =
-    period === "yearly" && plan.yearlyMinor !== null
-      ? plan.yearlyMinor
-      : plan.monthlyMinor
+  const yearly = period === "yearly" && plan.yearlyMinor !== null
+  const amountMinor = yearly ? (plan.yearlyMinor as number) : plan.monthlyMinor
+
+  // What a yearly price works out to per month. Shown underneath rather than
+  // instead, because the figure on the button is the one that gets charged.
+  const perMonthEquivalent =
+    yearly && plan.yearlyMinor !== null ? Math.round(plan.yearlyMinor / 12) : null
 
   const Icon = PLAN_ICONS[plan.key] ?? GiftCardIcon
-  const highlighted = plan.key === HIGHLIGHTED_PLAN
+  const highlighted = plan.highlighted
 
   return (
     <div
       className={cn(
-        "group relative h-full rounded-2xl transition-colors duration-300",
+        // Every card carries the same border width. A 2px border on the
+        // highlighted card alone shifted its contents by a pixel against its
+        // neighbours, which is the sort of misalignment that reads as broken
+        // without anyone being able to say why.
+        "group relative h-full rounded-2xl border transition-colors duration-300",
         highlighted
-          ? "border-2 border-[#FF5C00] bg-gradient-to-b from-[#FF5C00]/15 via-[#121212] to-[#121212] shadow-[0_0_40px_rgba(255,92,0,0.2)]"
-          : "border border-white/10 bg-[#121212] hover:border-[#FF5C00]/40",
+          ? "border-[#FF5C00] bg-gradient-to-b from-[#FF5C00]/15 via-[#121212] to-[#121212] shadow-[0_0_40px_rgba(255,92,0,0.2)]"
+          : "border-white/10 bg-[#121212] hover:border-[#FF5C00]/40",
       )}
     >
       <div className="flex h-full flex-col p-6 sm:p-7">
@@ -167,13 +170,16 @@ function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
         {/* Price */}
         <div className="mt-5 flex items-baseline gap-1.5">
           <span className="text-4xl font-bold tracking-tight text-white sm:text-5xl">
-            {formatPrice(amountMinor, "USD").replace(/\.00$/, "")}
+            {cleanPrice(amountMinor, plan.currency)}
           </span>
-          <span className="text-sm text-white/50">
-            {period === "yearly" && plan.yearlyMinor !== null ? "/ year" : "/ month"}
-          </span>
+          <span className="text-sm text-white/50">{yearly ? "/ year" : "/ month"}</span>
         </div>
-        <p className="mt-1 text-sm text-white/60">{plan.description}</p>
+        <p className="mt-1 min-h-5 text-sm text-white/50">
+          {perMonthEquivalent !== null
+            ? `≈ ${cleanPrice(perMonthEquivalent, plan.currency)} / month, billed yearly`
+            : ""}
+        </p>
+        <p className="mt-2 text-sm text-white/60">{plan.description}</p>
 
         {/* Features */}
         <ul className="mt-6 space-y-3">
@@ -189,12 +195,13 @@ function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
           ))}
         </ul>
 
-        {/* CTA — every plan starts with creating an account. Plan selection and
-            payment belong to the billing phase, so none deep-link to a plan yet. */}
+        {/* The choice rides through sign-up and verification and is applied when
+            the workspace is created, so a visitor who clicked "৳9,900" does not
+            have to find the pricing page again. */}
         <Link
-          href="/signup"
+          href={`/signup?plan=${plan.key}&interval=${yearly ? "YEARLY" : "MONTHLY"}`}
           className={cn(
-            "mt-8 inline-flex w-full items-center justify-center rounded-lg px-5 py-3 text-sm font-semibold transition-all",
+            "mt-auto inline-flex w-full items-center justify-center rounded-lg px-5 py-3 text-sm font-semibold transition-all",
             highlighted
               ? "bg-[#FF5C00] text-white hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)]"
               : "bg-white/5 text-white hover:bg-white/10",
@@ -207,16 +214,8 @@ function PricingCard({ plan, period }: { plan: Plan; period: BillingPeriod }) {
   )
 }
 
-export function PricingSection({ plans }: { plans: Plan[] }) {
+export function PricingSection({ plans }: { plans: PublicPlan[] }) {
   const [period, setPeriod] = React.useState<BillingPeriod>("monthly")
-
-  // Ordered for the layout rather than the database: the recommended plan sits
-  // in the middle on a wide screen. Whatever order the catalogue has, the
-  // highlighted plan goes second and the rest keep their sort order around it.
-  const ordered = [
-    ...plans.filter((plan) => plan.key !== HIGHLIGHTED_PLAN),
-    ...plans.filter((plan) => plan.key === HIGHLIGHTED_PLAN),
-  ]
 
   const hasYearly = plans.some((plan) => plan.yearlyMinor !== null)
 
@@ -228,11 +227,14 @@ export function PricingSection({ plans }: { plans: Plan[] }) {
     <section
       id="pricing"
       aria-labelledby="pricing-heading"
-      className="relative isolate bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
+      // `overflow-hidden` because the glow below is `w-screen`: without it the
+      // band scrolls sideways on a narrow screen. Its sibling sections both do
+      // this for the same reason.
+      //
+      // `scroll-mt-28` clears the sticky header, which otherwise covers the
+      // heading when the nav links to `#pricing`.
+      className="relative isolate scroll-mt-28 overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
-      <h2 id="pricing-heading" className="sr-only">
-        Simple, transparent pricing
-      </h2>
       <BackgroundGlow />
 
       <div className="relative mx-auto max-w-[1200px]">
@@ -241,7 +243,10 @@ export function PricingSection({ plans }: { plans: Plan[] }) {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF5C00]">
             Pricing
           </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          <h2
+            id="pricing-heading"
+            className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+          >
             Simple, Transparent Pricing
           </h2>
           <p className="mt-4 text-base text-pretty text-white/60 sm:text-lg">
@@ -257,25 +262,29 @@ export function PricingSection({ plans }: { plans: Plan[] }) {
           )}
         </div>
 
-        {/* Cards. The highlighted plan comes first on a narrow screen and sits
-            in the middle on a wide one. */}
+        {/* Cards, in the catalogue's own order.
+            This used to be reordered so the recommended plan sat in the middle,
+            and the card was then pinned with `lg:col-start-2`. Grid
+            auto-placement had already put a card in that column, so the pinned
+            one was pushed to a second row and the section rendered an incomplete
+            first row with a lone highlighted card beneath it. The catalogue's
+            order is already cheapest-first, which puts the recommended plan in
+            the middle column at `lg` with no placement tricks at all. It is
+            pulled first only on one column, where "middle" does not exist. */}
         <div className="mt-12 grid grid-cols-1 gap-4 sm:mt-14 lg:grid-cols-3 lg:gap-5">
-          {ordered.map((plan, index) => (
+          {plans.map((plan) => (
             <div
               key={plan.key}
-              className={cn(
-                plan.key === HIGHLIGHTED_PLAN && "order-first lg:order-none",
-                plan.key === HIGHLIGHTED_PLAN && index === ordered.length - 1 && "lg:col-start-2"
-              )}
+              className={cn(plan.highlighted && "order-first lg:order-none")}
             >
               <PricingCard plan={plan} period={period} />
             </div>
           ))}
         </div>
 
-        {/* Footnote */}
+        {/* Footnote — true as of the trial this phase adds. */}
         <p className="mt-8 text-center text-xs text-white/40">
-          All plans include a 14-day free trial. No credit card required.
+          Paid plans start with a 14-day free trial. No card needed to start.
         </p>
       </div>
     </section>

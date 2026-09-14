@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { EyeIcon, EyeOffIcon, LockIcon } from "@hugeicons/core-free-icons"
 
+import { BrandLogo } from "@/components/brand"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -34,7 +35,19 @@ const STRENGTH_LABELS = [
   "Very strong",
 ]
 
-const SignUp = ({ redirectTo }: { redirectTo?: string }) => {
+const SignUp = ({
+  redirectTo,
+  chosenPlan = null,
+}: {
+  redirectTo?: string
+  /** The plan picked on the pricing page, shown back before the form. */
+  chosenPlan?: {
+    name: string
+    price: string
+    periodLabel: string
+    paid: boolean
+  } | null
+}) => {
   const router = useRouter()
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
@@ -85,6 +98,8 @@ const SignUp = ({ redirectTo }: { redirectTo?: string }) => {
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
+        <BrandLogo height={36} className="mb-6" />
+
         <div className="mb-8">
           <h1 className="font-heading text-2xl font-semibold tracking-tight text-white">
             Create your account
@@ -93,6 +108,30 @@ const SignUp = ({ redirectTo }: { redirectTo?: string }) => {
             Start building your storefront today.
           </p>
         </div>
+
+        {/* What they picked on the pricing page. Shown back to them so the
+            choice is not silently carried, and so the next screen's plan step
+            is not a surprise. */}
+        {chosenPlan && (
+          <div className="mb-6 rounded-lg border border-[#FF5C00]/30 bg-[#FF5C00]/[0.06] px-3.5 py-3">
+            <p className="text-xs text-white/45">Selected plan</p>
+            <p className="mt-0.5 text-sm font-medium text-white">
+              {chosenPlan.name}
+              {chosenPlan.price && (
+                <span className="text-white/60">
+                  {" · "}
+                  {chosenPlan.price}
+                  {chosenPlan.periodLabel}
+                </span>
+              )}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-white/45">
+              {chosenPlan.paid
+                ? "Starts with a 14-day free trial. You will set up your store next."
+                : "You will name your workspace next, and can change plan there."}
+            </p>
+          </div>
+        )}
 
         <form
           onSubmit={handleSubmit(onSubmit)}

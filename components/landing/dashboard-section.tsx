@@ -8,7 +8,6 @@ import {
   ChartLineIcon,
   DollarSignIcon,
   GlobeIcon,
-  GridIcon,
   HexagonIcon,
   Home01Icon,
   Menu01Icon,
@@ -20,6 +19,8 @@ import {
   UserGroupIcon,
   UserIcon,
 } from "@hugeicons/core-free-icons"
+
+import { BrandIcon } from "@/components/brand"
 
 const SIDEBAR_ITEMS = [
   { label: "Overview", icon: Home01Icon, active: true },
@@ -139,9 +140,7 @@ function DashboardWindow() {
         {/* Sidebar */}
         <aside className="hidden w-52 shrink-0 flex-col border-r border-white/10 bg-[#0d0d0d] p-4 md:flex">
           <div className="flex items-center gap-2">
-            <span className="flex size-6 items-center justify-center rounded-md bg-[#FF5C00]">
-              <HugeiconsIcon icon={GridIcon} className="size-3.5 text-white" strokeWidth={2} />
-            </span>
+            <BrandIcon size={24} />
             <span className="text-sm font-semibold tracking-tight text-white">
               Bikry
             </span>
@@ -341,7 +340,7 @@ export function DashboardSection() {
     <section
       id="dashboard"
       aria-labelledby="dashboard-heading"
-      className="relative isolate overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
+      className="relative isolate scroll-mt-28 overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
       <h2 id="dashboard-heading" className="sr-only">
         Everything in one place

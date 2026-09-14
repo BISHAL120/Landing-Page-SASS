@@ -16,12 +16,34 @@ export const workspaceSlugSchema = z
     "Use lowercase letters, numbers and hyphens; start and end with a letter or number"
   )
 
+/**
+ * A plan key, checked for shape rather than against a list.
+ *
+ * The catalogue lives in the database and an operator can add a plan from the
+ * panel, so a list here would be a second source of truth that silently refuses
+ * a plan the platform is actually selling. An unknown key is rejected by the
+ * database, which knows which plans are published.
+ *
+ * Required rather than defaulted: a zod default makes the *input* optional and
+ * the output required, which the resolver typing for the form cannot express.
+ * The form supplies both, and it is the only caller.
+ */
+const planKeySchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Z][A-Z0-9_]{0,39}$/, "Unknown plan")
+
+export const billingIntervalSchema = z.enum(["MONTHLY", "YEARLY"])
+
 export const createWorkspaceSchema = z.object({
   name: z
     .string()
     .min(2, "Workspace name must be at least 2 characters")
     .max(80, "Workspace name must be 80 characters or fewer"),
   slug: workspaceSlugSchema,
+  /** The plan the workspace is created on. FREE unless chosen. */
+  planKey: planKeySchema,
+  interval: billingIntervalSchema,
 })
 
 export type CreateWorkspaceValues = z.infer<typeof createWorkspaceSchema>

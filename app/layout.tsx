@@ -42,8 +42,26 @@ export const metadata: Metadata = {
     title: "Bikry - Build a Storefront That Sells",
     description:
       "Bikry turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
+    // Resolved against `metadataBase`, so a link shared from any page previews
+    // as an absolute image URL — a relative one is silently dropped by most
+    // scrapers. 1200x630 is what a `summary_large_image` card is laid out for;
+    // declaring the dimensions means nothing has to fetch the file first.
+    images: [
+      {
+        url: "/logo/og.png",
+        width: 1200,
+        height: 630,
+        alt: "Bikry",
+      },
+    ],
   },
-  twitter: { card: "summary_large_image" },
+  twitter: {
+    card: "summary_large_image",
+    title: "Bikry - Build a Storefront That Sells",
+    description:
+      "Bikry turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
+    images: [{ url: "/logo/og.png", alt: "Bikry" }],
+  },
 }
 
 export const viewport: Viewport = { themeColor: "#000000" }

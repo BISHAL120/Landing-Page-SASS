@@ -9,9 +9,11 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Store01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
-import { PLATFORM_DOMAIN } from "@/lib/stores/schema"
+import type { PublicPlan } from "@/lib/plans/public"
+import { PLATFORM_DOMAIN, formatPrice } from "@/lib/stores/schema"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
 import {
   checkSlugAvailability,
   createWorkspace,
@@ -32,6 +34,9 @@ const CreateWorkspace = ({
   canCreate = true,
   maxWorkspaces = null,
   upgradeSlug = null,
+  plans = [],
+  initialPlanKey = "FREE",
+  initialInterval = "MONTHLY",
 }: {
   workspaceCount?: number
   /** False when the account has already used its plan's workspace allowance. */
@@ -40,6 +45,11 @@ const CreateWorkspace = ({
   maxWorkspaces?: number | null
   /** A workspace to reach billing from, when the limit is reached. */
   upgradeSlug?: string | null
+  /** The published catalogue. Empty hides the plan step rather than showing none. */
+  plans?: PublicPlan[]
+  /** Preselected from the pricing page, through sign-up. */
+  initialPlanKey?: string
+  initialInterval?: "MONTHLY" | "YEARLY"
 }) => {
   const router = useRouter()
   const [serverError, setServerError] = useState<string | null>(null)
@@ -57,11 +67,26 @@ const CreateWorkspace = ({
     formState: { errors, isSubmitting },
   } = useForm<CreateWorkspaceValues>({
     resolver: zodResolver(createWorkspaceSchema),
-    defaultValues: { name: "", slug: "" },
+    defaultValues: {
+      name: "",
+      slug: "",
+      planKey: initialPlanKey,
+      interval: initialInterval,
+    },
   })
 
   const name = watch("name")
   const slug = watch("slug")
+  const planKey = watch("planKey")
+  const interval = watch("interval")
+
+  const selectedPlan = plans.find((plan) => plan.key === planKey) ?? null
+  const selectedIsYearly = interval === "YEARLY" && selectedPlan?.yearlyMinor !== null
+  const selectedAmountMinor = selectedPlan
+    ? selectedIsYearly
+      ? (selectedPlan.yearlyMinor as number)
+      : selectedPlan.monthlyMinor
+    : 0
 
   // Follow the name until the user takes over the slug field. After that the
   // suggestion would fight them for control of the input.
@@ -264,6 +289,81 @@ const CreateWorkspace = ({
               ) : null}
             </p>
           </div>
+
+          {/* The plan step. Preselected from the pricing page when the visitor
+              came that way, and changeable here — this is the last screen
+              before the workspace exists, so it is the last honest place to
+              change your mind about what it runs on. */}
+          {plans.length > 0 && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="text-sm text-white">Plan</legend>
+
+              <div className="mt-1 flex flex-col gap-2">
+                {plans.map((plan) => {
+                  const yearly = plan.yearlyMinor !== null && interval === "YEARLY"
+                  const amountMinor = yearly
+                    ? (plan.yearlyMinor as number)
+                    : plan.monthlyMinor
+                  const selected = planKey === plan.key
+
+                  return (
+                    <button
+                      key={plan.key}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        setValue("planKey", plan.key, { shouldValidate: false })
+                        // A plan with no yearly price cannot be bought yearly.
+                        if (plan.yearlyMinor === null) {
+                          setValue("interval", "MONTHLY", { shouldValidate: false })
+                        }
+                      }}
+                      className={cn(
+                        "flex items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors",
+                        selected
+                          ? "border-[#FF5C00] bg-[#FF5C00]/10"
+                          : "border-white/15 bg-white/[0.03] hover:border-white/25"
+                      )}
+                    >
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-2 text-sm font-medium text-white">
+                          {plan.name}
+                          {plan.highlighted ? (
+                            <span className="rounded-full bg-[#FF5C00] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                              Popular
+                            </span>
+                          ) : null}
+                        </span>
+                        <span className="mt-0.5 block truncate text-xs text-white/45">
+                          {plan.description}
+                        </span>
+                      </span>
+
+                      <span className="shrink-0 text-right">
+                        <span className="block text-sm font-semibold text-white">
+                          {formatPrice(amountMinor, plan.currency).replace(/\.00$/, "")}
+                        </span>
+                        <span className="block text-[11px] text-white/40">
+                          {amountMinor === 0 ? "free" : yearly ? "/ year" : "/ month"}
+                        </span>
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {selectedPlan && selectedAmountMinor > 0 && (
+                <p className="mt-1 text-xs leading-relaxed text-white/45">
+                  Starts with a 14-day free trial. The first invoice for{" "}
+                  {formatPrice(selectedAmountMinor, selectedPlan.currency).replace(
+                    /\.00$/,
+                    ""
+                  )}{" "}
+                  is due when it ends, and you can change plan before then.
+                </p>
+              )}
+            </fieldset>
+          )}
 
           {serverError && (
             <p role="alert" className="text-sm text-red-400">

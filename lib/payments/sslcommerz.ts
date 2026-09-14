@@ -185,7 +185,7 @@ export const sslcommerz: PaymentProvider = {
     //
     // The marker is what tells the route a browser is following it (redirect to
     // the order) rather than a server-to-server IPN (just acknowledge it).
-    const notificationUrl = webhookUrl(intent.returnUrl)
+    const notificationUrl = webhookUrl(intent.returnUrl, intent.callbackPath)
 
     const body = new URLSearchParams({
       store_id: storeId,
@@ -461,11 +461,19 @@ export const sslcommerz: PaymentProvider = {
  * a checkout on a merchant's hostname has to be notified on that hostname, and
  * the route is served there.
  */
-function webhookUrl(returnUrl: string): string {
+/**
+ * The callback URL for a payment.
+ *
+ * Built from the return URL's origin - the host the shopper is on - and the
+ * payment context's own path. Store checkout leaves `callbackPath` unset and
+ * keeps the storefront route it has always used; platform billing passes its own
+ * so a subscription payment never lands on the order webhook.
+ */
+function webhookUrl(returnUrl: string, callbackPath?: string): string {
   try {
     const url = new URL(returnUrl)
 
-    return `${url.origin}/api/v1/webhooks/payments/${SSLCOMMERZ_KEY}`
+    return `${url.origin}${callbackPath ?? `/api/v1/webhooks/payments/${SSLCOMMERZ_KEY}`}`
   } catch {
     return returnUrl
   }

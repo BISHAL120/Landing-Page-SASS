@@ -12,6 +12,7 @@ import {
   EyeOffIcon,
 } from "@hugeicons/core-free-icons"
 
+import { BrandLogo } from "@/components/brand"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -92,6 +93,8 @@ const ResetPassword = () => {
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
+        <BrandLogo height={36} className="mb-6" />
+
         <div className="mb-8">
           <h1 className="font-heading text-2xl font-semibold tracking-tight text-white">
             Create a new password.

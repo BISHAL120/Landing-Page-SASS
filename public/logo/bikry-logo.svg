@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="450" height="144" viewBox="0 0 450 144" role="img" aria-labelledby="title"><title id="title">Bikry logo</title><g transform="translate(0 8)"><rect x="8" y="8" width="112" height="112" rx="30" fill="#FF5C00"/>
+<path d="M47 38v-5a17 17 0 0 1 34 0v5" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+<path fill="#fff" fill-rule="evenodd" d="M37 45h31c16 0 25 8 25 20 0 7-4 12-10 15 8 3 12 8 12 16 0 13-10 21-27 21H37V45zm15 13v16h15c7 0 11-3 11-8s-4-8-11-8H52zm0 29v17h16c8 0 12-3 12-9 0-5-4-8-12-8H52z" transform="translate(0 -6) scale(1 .94)"/></g><g transform="translate(158 26)" fill="#171717"><path fill-rule="evenodd" d="M0 0h25c18 0 28 8 28 21 0 8-4 14-11 17 9 3 14 9 14 19 0 15-11 23-30 23H0V0zm14 13v20h10c10 0 15-3 15-10s-5-10-15-10H14zm0 33v21h12c10 0 16-3 16-11 0-7-6-10-16-10H14z"/>
+<path d="M69 25h14v55H69z"/><circle cx="76" cy="8" r="8"/>
+<path d="M98 0h14v46l21-21h18l-26 26 28 29h-19l-22-24v24H98zM163 25h13v8c5-7 12-10 22-9v14c-13-2-21 5-21 18v24h-14zM205 25h15l16 37 15-37h15l-26 62c-5 12-12 17-25 16V90c7 1 11-2 14-9l-24-56z"/></g></svg>

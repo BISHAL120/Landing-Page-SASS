@@ -15,7 +15,7 @@
 - Prefers forms to be built with react-hook-form + zod (resolved via @hookform/resolvers), with inline error messages shown next to the field on wrong input — explicitly requested for the sign-in form ("use react hool form and with zod for validation and show error message on wrong input"). Confidence: 0.8
 - Expects every project scaffold to include a complete `.env.example` covering ALL required env vars the code reads — runtime, CLI, and test-suite vars (e.g., `TEST_DATABASE_URL`) — with comments and examples, so the project can be bootstrapped from scratch ("add a .env.example and add all required envs"). Confidence: 0.7
 - Keeps real service credentials in a root `.env` file rather than `.env.local`; scripts and tooling should load `.env` (tolerating either/or) instead of assuming `.env.local` only. Confidence: 0.6
-- Once real hosted credentials are supplied, expects the work to be completed against the live service — including applying DB migrations to the hosted project and verifying flows there — not left at the local-only/Docker stage. Confidence: 0.6
+- Once real hosted credentials are supplied, expects the work to be completed against the live service — including applying DB migrations to the hosted project and verifying flows there — not left at the local-only/Docker stage. Reaffirmed when a bug he reported from the live UI (a workspace reading the stale `stores.max` limit) traced back to migrations that had only ever been replayed locally: leaving pending migrations unpushed to hosted is itself treated as the defect, and the job is not finished until they are applied there and the live result — the rows/counters they change — is re-read and confirmed. Confidence: 0.65
 - Runs formatters/linters only over the files being worked on, and reverts unrelated files a broad glob happens to touch (e.g., the shadcn `components/ui/` directory, `app/layout.tsx`, landing components) so the diff stays scoped to the task. Confidence: 0.6
 - Test suites are written to run against whichever Supabase project the env points at — local stack or hosted — creating and deleting their own fixtures so aiming them at a hosted development project is safe; a local target is exposed via a flag (`SUPABASE_TARGET=local` / `test:local`) that uses the local stack's well-known non-secret defaults from a shared test helper (`tests/helpers/env.ts`). Confidence: 0.65
 - Treats the repo's `AGENTS.md` as the governing rulebook and follows its instruction to consult the framework's own bundled docs (e.g. `node_modules/next/dist/docs`) to settle API/runtime questions rather than relying on memory. Confidence: 0.6
@@ -47,6 +47,7 @@
 
 ## Payments
 - Chose SSLCommerz as the payment gateway to integrate (cards, internet banking and mobile banking; settles in BDT even for a USD-priced store) when asked which provider to wire up — consistent with wanting gateways actually available in their country rather than Stripe. Confidence: 0.6
+- Prices the product in the currency the gateway actually settles rather than a foreign display currency converted at checkout: chose to move the plan catalogue from USD to BDT (taka) so the advertised figure is the charged figure, and kept the same monthly/yearly discount structure on the local figures. Confidence: 0.6
 
 ## Git
 - Wants meaningful, descriptive commit messages that summarize the actual changed files, not generic one-liners — explicitly asked to "write a meaningful commit message" and commit the change. Confidence: 1.0
@@ -57,6 +58,7 @@
 - Never runs a commit on the assistant's own initiative — committing requires an explicit instruction ("commit this" / "make a commit"). Finishing a batch or slice, a clean review, passing verification, a "continue"/"continue the work" nudge, or agreement to a previously offered list of options are all explicitly NOT permission to commit; work stays uncommitted in the working tree until asked. Confidence: 1.0
 - When they intend to review the code themselves, explicitly withholds commit permission ("don't commit any changes i will be back to review the code") — expects the finished work left uncommitted in the working tree, with a summary of exactly what changed and what is worth checking, because the commit decision is theirs to make after reading it. Confidence: 0.7
 - Commit messages finish with a `Co-authored-by: CommandCodeBot <noreply@commandcode.ai>` trailer. Confidence: 0.5
+- When he approves committing, expects the push to origin in the same pass ("commit and push") — the branch should not be left ahead of `origin/main`, and git state is expected to agree with the state of the live/hosted environment (flags the repo not describing the deployed database as a problem to close first). Confidence: 0.5
 
 ## Icons
 - Prefers the `@hugeicons` icon library (core-free icons rendered via `@hugeicons/react`) for UI icons such as arrows, plus/close, and stars — consistently used for sidebar, metric, feature-card, and decorative icons in newly built sections. Confidence: 0.7
@@ -67,3 +69,4 @@
 ## Planning
 - Uses and expects a formal plan-mode workflow for larger features: enter plan mode, ask clarifying questions (with recommended options) before finalizing the plan, and get plan approval before implementation begins. Reiterated for a new phase with an explicit "first create a proper plan and then start implementing". Confidence: 0.95
 arger features: enter plan mode, ask clarifying questions (with recommended options) before finalizing the plan, and get plan approval before implementation begins. Confidence: 0.8
+al before implementation begins. Confidence: 0.8

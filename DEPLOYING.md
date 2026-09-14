@@ -46,7 +46,7 @@ pnpm wrangler secret put MAINTENANCE_SECRET
 `SUPABASE_SERVICE_ROLE_KEY` is required: the checkout and the payment webhook
 run as the service role and the app throws at request time without it.
 
-`MAINTENANCE_SECRET` guards the two scheduled sweeps. Leave it unset and that
+`MAINTENANCE_SECRET` guards the scheduled sweeps. Leave it unset and that
 endpoint refuses every caller — it is closed, not open — so set it and then call
 it hourly from wherever you prefer:
 
@@ -55,16 +55,34 @@ curl -X POST https://<your domain>/api/v1/internal/maintenance \
   -H "Authorization: Bearer $MAINTENANCE_SECRET"
 ```
 
-Hourly is plenty. Neither job is urgent: the dashboard checks subscription expiry
-on every request by itself, and `create_order` reclaims a slot held by an
-abandoned cart at the moment one is actually in the way. The schedule exists so
-the stored state agrees with what the app believes.
+Hourly is plenty for the sweeps: the dashboard checks subscription expiry on
+every request by itself, and `create_order` reclaims a slot held by an abandoned
+cart at the moment one is actually in the way. It also rebuilds the daily
+reporting projections over a trailing window, reconciles them against their
+source, and applies the retention policy.
+
+The one job that benefits from a shorter interval is outbox delivery — a
+merchant's new-order email. The payment webhook dispatches inline as well, so
+this is the backstop; 5–10 minutes is a good middle ground.
+
+`ANALYTICS_HASH_SECRET` keys the HMAC behind the per-day visitor identity.
+Without it the service role key is used as the fallback, which works but cannot
+be rotated on its own. Generate one with `openssl rand -hex 32`.
 
 `SSLCOMMERZ_*` are optional, and leaving them out keeps the shared sandbox
 account from SSLCommerz's documentation. Set them before taking real money, and
 set `SSLCOMMERZ_SANDBOX=false` in `wrangler.jsonc` at the same time — it is
 deliberately the other way round so a misconfigured deploy tests rather than
 charges.
+
+They now cover **both** payment contexts: a shopper paying for a store order, and
+a merchant paying for their subscription. The two use separate ledgers and
+separate callbacks — `/api/v1/webhooks/payments/sslcommerz` for orders and
+`/api/v1/webhooks/platform-payments/sslcommerz` for invoices — so a payment can
+never be applied to the wrong one. Without these credentials a merchant sees
+"Online payment is not available right now" and the operator's
+record-an-offline-payment control is the fallback, rather than the billing page
+breaking.
 
 **4. Point the vars at production.** In `wrangler.jsonc`, `NEXT_PUBLIC_SITE_URL`
 must be the domain the app is served on. It is what auth emails and payment
@@ -107,6 +125,42 @@ minutes after that, and rendered fresh beyond it.
 **Scope it to storefront hosts only.** `*.<platform domain>` is the pattern.
 Caching the dashboard or the API would serve one merchant's data to another, and
 those URLs are behind a session for exactly that reason.
+
+## The events queue and its consumer
+
+The outbox delivers through a Cloudflare Queue, and the consumer is a **second
+Worker** (`workers/events-consumer`). It is separate because the worker entry
+point OpenNext generates is overwritten on every build and exports no `queue()`
+handler, so there is nowhere for a consumer to live in that bundle.
+
+Create the queue before the first deploy — the app's producer binding in
+`wrangler.jsonc` points at it:
+
+```bash
+pnpm queue:create          # bikry-events and bikry-events-dlq
+```
+
+Give the consumer its own copy of the secrets it needs. It reads the same
+Supabase project, and `SUPABASE_SERVICE_ROLE_KEY` is the only way it can settle
+the outbox rows it was handed:
+
+```bash
+pnpm wrangler secret put SUPABASE_SERVICE_ROLE_KEY \
+  -c workers/events-consumer/wrangler.jsonc
+pnpm wrangler secret put RESEND_API_KEY -c workers/events-consumer/wrangler.jsonc
+pnpm wrangler secret put EMAIL_SENDER -c workers/events-consumer/wrangler.jsonc
+```
+
+Then deploy it — separately from the app, and whenever the shared code under
+`lib/events/` changes:
+
+```bash
+pnpm cf:deploy:consumer
+```
+
+To exercise it locally, `pnpm cf:dev:consumer` runs it under `wrangler dev` with
+Miniflare's queue emulation; plain `pnpm dev` has no queue binding and the
+dispatcher delivers in-process instead, so both paths work.
 
 ## Deploy
 

@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Shield01Icon, TwoFactorAccessIcon } from "@hugeicons/core-free-icons"
 
+import { BrandLogo } from "@/components/brand"
 import { Button } from "@/components/ui/button"
 import {
   InputOTP,
@@ -62,6 +63,8 @@ const TwoFactorAuthentication = ({
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
+        <BrandLogo height={36} className="mx-auto mb-6" />
+
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-6 flex size-14 items-center justify-center rounded-full border border-[#FF5C00]/40 bg-[#FF5C00]/10">
             <HugeiconsIcon

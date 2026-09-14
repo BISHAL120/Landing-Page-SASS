@@ -13,16 +13,24 @@ import { createPublicClient } from "@/lib/supabase/public"
  * advertised. The *voice* does not: taglines and the "most popular" flag are
  * marketing decisions, and they live in `PLAN_COPY` below rather than in a table
  * an operator would have to be taught to edit.
+ *
+ * Nothing here names a currency. The active price rows do, and the migration
+ * that moved the catalogue to BDT left exactly one currency active, so the figure
+ * a card shows is the figure the invoicer will charge.
  */
 
 export type PublicPlan = {
   key: string
   name: string
   description: string
+  /** The currency every amount below is in. */
+  currency: string
   /** Minor units per month. */
   monthlyMinor: number
-  /** Minor units per year, when the plan is sold that way. */
+  /** Minor units for a year, when the plan is sold that way. */
   yearlyMinor: number | null
+  /** Whether the card is presented as the recommended one. */
+  highlighted: boolean
   highlights: string[]
 }
 
@@ -40,13 +48,40 @@ const PLAN_COPY: Record<string, { tagline?: string; extra?: string[]; highlighte
   },
 }
 
+/**
+ * Units that need a singular noun in front of a 1.
+ *
+ * The stored units are plural ("stores", "orders"), so a limit of one read as
+ * "1 stores". Mapped rather than pluralised by rule because a rule would turn an
+ * operator's "people" into "peopl"; the fallback below only strips a trailing
+ * "s", which is right for every unit seeded today.
+ */
+const SINGULAR_UNITS: Record<string, string> = {
+  stores: "store",
+  orders: "order",
+  products: "product",
+  members: "member",
+  sections: "section",
+}
+
+function noun(unit: string, value: number | null): string {
+  if (value !== 1) {
+    return unit
+  }
+
+  return SINGULAR_UNITS[unit] ?? unit.replace(/s$/, "")
+}
+
 /** A feature with no ceiling needs a noun, and the unit is the better one. */
 function describeLimit(
   feature: { name: string; unit: string | null },
   value: unknown
 ): string | null {
+  const unit = feature.unit ?? feature.name.toLowerCase()
+
   if (value === null) {
-    return `Unlimited ${(feature.unit ?? feature.name).toLowerCase()}`
+    // "Unlimited bytes" is a size, not a count.
+    return feature.unit === "bytes" ? "Unlimited storage" : `Unlimited ${unit}`
   }
 
   if (typeof value !== "number") {
@@ -57,7 +92,7 @@ function describeLimit(
     return `${formatBytes(value)} storage`
   }
 
-  return `${formatNumber(value)} ${feature.unit ?? feature.name.toLowerCase()}`
+  return `${formatNumber(value)} ${noun(unit, value)}`
 }
 
 export async function listPublicPlans(): Promise<PublicPlan[]> {
@@ -107,37 +142,40 @@ export async function listPublicPlans(): Promise<PublicPlan[]> {
       .order("key"),
   ])
 
-  const featureByKey = new Map(
-    (features.data ?? []).map((feature) => [feature.key, feature])
-  )
+  // The currency the catalogue is actually priced in, taken from the rows
+  // themselves. Naming one here would let the page advertise a currency the
+  // invoicer is not using.
+  const currency =
+    (prices.data ?? []).find((price) => price.interval === "MONTHLY")?.currency ??
+    (prices.data ?? []).find((price) => price.interval === "YEARLY")?.currency ??
+    ""
 
   return latest.map(({ plan, versionId }) => {
     const copy = PLAN_COPY[plan.key] ?? {}
 
-    const monthly = (prices.data ?? []).find(
-      (price) =>
-        price.plan_version_id === versionId &&
-        price.interval === "MONTHLY" &&
-        price.currency === "USD"
-    )
+    const priceFor = (interval: "MONTHLY" | "YEARLY") =>
+      (prices.data ?? []).find(
+        (price) =>
+          price.plan_version_id === versionId &&
+          price.interval === interval &&
+          price.currency === currency
+      )
 
-    const yearly = (prices.data ?? []).find(
-      (price) =>
-        price.plan_version_id === versionId &&
-        price.interval === "YEARLY" &&
-        price.currency === "USD"
-    )
+    const monthly = priceFor("MONTHLY")
+    const yearly = priceFor("YEARLY")
 
     const highlights: string[] = []
 
-    for (const row of entitlements.data ?? []) {
-      if (row.plan_version_id !== versionId) {
-        continue
-      }
+    // Driven by the ordered feature list rather than by the entitlement rows,
+    // so the order is the same on every render and on every plan card.
+    for (const feature of features.data ?? []) {
+      const row = (entitlements.data ?? []).find(
+        (entitlement) =>
+          entitlement.plan_version_id === versionId &&
+          entitlement.feature_key === feature.key
+      )
 
-      const feature = featureByKey.get(row.feature_key)
-
-      if (!feature) {
+      if (!row) {
         continue
       }
 
@@ -166,9 +204,14 @@ export async function listPublicPlans(): Promise<PublicPlan[]> {
       key: plan.key,
       name: plan.name,
       description: copy.tagline ?? plan.description ?? "",
+      currency,
       monthlyMinor: monthly?.amount_minor ?? 0,
       yearlyMinor: yearly?.amount_minor ?? null,
+      highlighted: copy.highlighted === true,
       highlights: [...highlights, ...(copy.extra ?? [])],
     }
   })
 }
+
+/** Feature definitions are unused elsewhere; exported for the pricing tests. */
+export { describeLimit as describePlanLimit }

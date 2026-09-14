@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { cookies } from "next/headers"
 
+import { BrandLogo } from "@/components/brand"
 import {
   DashboardBody,
   SidebarProvider,
@@ -102,9 +103,10 @@ const DashboardLayout = async ({
 
               <Link
                 href="/"
-                className="hidden font-heading text-sm font-semibold tracking-tight text-white/80 transition-colors hover:text-white sm:inline"
+                aria-label="Bikry home"
+                className="hidden shrink-0 opacity-90 transition-opacity hover:opacity-100 sm:inline-flex"
               >
-                Bikry
+                <BrandLogo height={28} />
               </Link>
 
               <WorkspaceSwitcher

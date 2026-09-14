@@ -116,7 +116,10 @@ export function StoreExamplesSection() {
     <section
       id="store-examples"
       aria-labelledby="store-examples-heading"
-      className="relative isolate bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
+      // `overflow-hidden` for the same reason its siblings have it: the glow
+      // inside is `w-screen`. `scroll-mt-28` keeps the sticky header off the
+      // heading when the nav links here.
+      className="relative isolate scroll-mt-28 overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
       <h2 id="store-examples-heading" className="sr-only">
         Stores built with Bikry

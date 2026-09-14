@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { dispatchOutboxInBackground } from "@/lib/events/queue"
 import { getPaymentProvider } from "@/lib/payments/registry"
 import { createServiceClient } from "@/lib/supabase/service"
 
@@ -121,8 +122,15 @@ export async function POST(
     )
   }
 
-  const isShopperReturn = new URL(request.url).searchParams.get("gateway") === RETURN_MARKER
+  // The payment is committed, so whatever it queued can go out now rather than
+  // at the next sweep. Fire-and-forget on purpose: a slow mail provider must not
+  // delay the provider's acknowledgement, and the sweep delivers anything this
+  // misses.
+  if (outcome?.applied) {
+    void dispatchOutboxInBackground()
+  }
 
+  const isShopperReturn = new URL(request.url).searchParams.get("gateway") === RETURN_MARKER
   if (isShopperReturn && attempt.return_url) {
     // 303 so the browser follows with a GET. The order page reads the order's
     // real state, so there is nothing to pass along - the shopper sees whatever

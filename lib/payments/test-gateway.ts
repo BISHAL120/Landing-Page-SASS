@@ -73,6 +73,13 @@ export const testGateway: PaymentProvider = {
     const redirectUrl = new URL(`${origin}/payments/test`)
     redirectUrl.searchParams.set("reference", providerReference)
 
+    // Which callback the simulated page should settle against. Unset for store
+    // checkout, which keeps its own route; platform billing passes its own, so a
+    // subscription payment is never applied through the order path.
+    if (intent.callbackPath) {
+      redirectUrl.searchParams.set("callback", intent.callbackPath)
+    }
+
     return { providerReference, redirectUrl: redirectUrl.toString() }
   },
 

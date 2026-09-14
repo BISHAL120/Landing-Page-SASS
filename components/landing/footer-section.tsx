@@ -6,6 +6,8 @@ import {
   TwitterIcon,
 } from "@hugeicons/core-free-icons"
 
+import { BrandLogo } from "@/components/brand"
+
 /**
  * Footer navigation.
  *
@@ -73,14 +75,8 @@ const SOCIAL_LINKS = [
 
 function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label="Bikry home">
-      <span
-        aria-hidden="true"
-        className="size-8 rounded-lg bg-[#FF5C00] shadow-[0_0_20px_rgba(255,92,0,0.4)]"
-      />
-      <span className="text-lg font-semibold tracking-tight text-white">
-        Bikry
-      </span>
+    <Link href="/" className="flex items-center">
+      <BrandLogo height={40} />
     </Link>
   )
 }

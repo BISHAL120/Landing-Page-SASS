@@ -28,6 +28,7 @@ const SECTION_LABELS: Record<string, string> = {
   users: "Accounts",
   jobs: "Jobs",
   payments: "Payments",
+  reports: "Reports",
   audit: "Audit",
   plans: "Plans",
   subscriptions: "Subscriptions",

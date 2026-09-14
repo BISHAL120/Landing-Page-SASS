@@ -467,7 +467,15 @@ export function suggestSubdomain(name: string): string {
 export function formatPrice(amountMinor: number, currency: string): string {
   const option = SUPPORTED_CURRENCIES.find((entry) => entry.code === currency)
 
-  const formatted = (amountMinor / 100).toFixed(2)
+  // Grouped with `Intl` rather than string-concatenated. `toFixed(2)` alone
+  // produced "৳2900" for a plan priced at ৳2,900: the currency symbol was
+  // appended to an ungrouped number, which read as a smaller figure than it is.
+  // The symbol is still prepended by hand so the output shape - and every
+  // caller - is unchanged.
+  const formatted = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amountMinor / 100)
 
   return option ? `${option.symbol}${formatted}` : `${formatted} ${currency}`
 }

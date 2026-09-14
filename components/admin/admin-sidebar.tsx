@@ -2,8 +2,8 @@
 
 import type { ComponentProps } from "react"
 import Link from "next/link"
-import { HugeiconsIcon } from "@hugeicons/react"
 import {
+  Analytics01Icon,
   Building01Icon,
   Clock01Icon,
   Coins01Icon,
@@ -13,7 +13,6 @@ import {
   ReceiptTextIcon,
   RefreshIcon,
   ServerStack01Icon,
-  Shield01Icon,
   ShoppingBag01Icon,
   Store01Icon,
   UserIcon,
@@ -24,6 +23,7 @@ import {
   type AdminNavGroup,
 } from "@/components/admin/admin-nav-main"
 import { AdminNavUser } from "@/components/admin/admin-nav-user"
+import { BrandIcon } from "@/components/brand"
 import {
   Sidebar,
   SidebarContent,
@@ -59,6 +59,7 @@ const NAV_GROUPS: AdminNavGroup[] = [
     items: [
       { title: "Jobs", url: "/admin/jobs", icon: RefreshIcon },
       { title: "Payments", url: "/admin/payments", icon: ReceiptTextIcon },
+      { title: "Reports", url: "/admin/reports", icon: Analytics01Icon },
       { title: "Audit", url: "/admin/audit", icon: Clock01Icon },
     ],
   },
@@ -88,13 +89,7 @@ export function AdminSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href="/admin">
-                <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                  <HugeiconsIcon
-                    icon={Shield01Icon}
-                    className="size-4"
-                    strokeWidth={2}
-                  />
-                </div>
+                <BrandIcon size={32} className="shrink-0" />
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">Bikry</span>
                   <span className="truncate text-xs text-sidebar-foreground/60">

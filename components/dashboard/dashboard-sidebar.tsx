@@ -81,10 +81,13 @@ const NAV_ITEMS: NavItem[] = [
     label: "Analytics",
     href: "/analytics",
     icon: Analytics01Icon,
-    available: false,
+    available: true,
     // Must match an entry in SIDEBAR_FEATURE_KEYS (lib/dashboard/sidebar.ts),
     // which is what the layout resolves to answer this question.
     featureKey: "analytics.basic",
+    // The page enforces this too; between them, a role that cannot see the
+    // report is not offered a link that bounces it straight back out.
+    permission: "analytics.view",
   },
   {
     label: "Marketplace",
@@ -208,16 +211,27 @@ export function DashboardSidebar({
           Create workspace
         </Link>
 
-        <div className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2.5">
-          <p className="text-xs font-medium text-white/60">
-            {planName ? `${planName} plan` : "Plan"}
-          </p>
+        {/* The plan, as somewhere to go rather than a label. The upgrade hint
+            used to be a sentence with nothing to act on, which is why a
+            merchant reading it had no way to change plan. */}
+        <Link
+          href={`/billing/${workspaceSlug}`}
+          className="group rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-[#FF5C00]/40 hover:bg-white/[0.04]"
+        >
+          <span className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-white/60">
+              {planName ? `${planName} plan` : "Plan"}
+            </span>
+            <span className="text-[11px] font-medium text-[#FF5C00]">
+              {canUpgrade ? "Upgrade" : "Manage"}
+            </span>
+          </span>
           {canUpgrade && (
-            <p className="mt-1 text-[11px] leading-relaxed text-white/35">
+            <span className="mt-1 block text-[11px] leading-relaxed text-white/35">
               {SIDEBAR_UPGRADE_HINT}
-            </p>
+            </span>
           )}
-        </div>
+        </Link>
       </div>
     </nav>
   )

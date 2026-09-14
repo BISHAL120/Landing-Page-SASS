@@ -21,12 +21,21 @@ const Page = async ({
   await requireUser("/account/security")
 
   const mfa = await getMfaState()
+  const destination = isSafeRelativePath(next) ? next : "/dashboard"
+
+  // The operator console sends anyone without a verified factor here, and
+  // without a word about why, being redirected off /admin reads as the panel
+  // being broken rather than as a step left to do.
+  const notice = destination.startsWith("/admin")
+    ? "The operator console needs a second factor. Add an authenticator below and you will be taken straight there."
+    : null
 
   return (
     <AccountSecurity
       factors={mfa.factors}
       hasVerifiedFactor={mfa.hasVerifiedFactor}
-      redirectTo={isSafeRelativePath(next) ? next : "/dashboard"}
+      redirectTo={destination}
+      notice={notice}
     />
   )
 }

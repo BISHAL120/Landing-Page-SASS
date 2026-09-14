@@ -1,3 +1,4 @@
+import { analyticsWindow } from "@/lib/analytics/range"
 import { registryKeys } from "@/lib/marketplace/catalog"
 import { createClient } from "@/lib/supabase/server"
 import { createServiceClient } from "@/lib/supabase/service"
@@ -2053,5 +2054,194 @@ export async function listAuditLog(input: {
       createdAt: row.created_at,
     })),
     total: count ?? (data ?? []).length,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Platform reporting
+// ---------------------------------------------------------------------------
+
+export type ReportFreshness = {
+  name: string
+  lastDay: string | null
+  lastRunAt: string | null
+  note: string | null
+}
+
+/**
+ * How stale the projections are.
+ *
+ * Read alongside every report so a number is never presented as current without
+ * saying when it was last computed. Reporting is eventually consistent by
+ * design; the failure this prevents is somebody deciding something from a figure
+ * whose age nobody mentioned.
+ */
+export async function getReportingFreshness(): Promise<ReportFreshness[]> {
+  const supabase = createServiceClient()
+
+  const { data, error } = await supabase.rpc("get_reporting_freshness")
+
+  if (error || !data) {
+    return []
+  }
+
+  return data.map((row) => ({
+    name: row.name,
+    lastDay: row.last_day,
+    lastRunAt: row.last_run_at,
+    note: row.note,
+  }))
+}
+
+export type ReportProviderRow = {
+  providerKey: string
+  attempts: number
+  succeeded: number
+  failed: number
+  expired: number
+  /** Succeeded payments only, keyed by currency. */
+  amountByCurrency: Record<string, number>
+}
+
+export type PlatformReport = {
+  from: string
+  to: string
+  providers: ReportProviderRow[]
+  daily: { day: string; succeeded: number; failed: number; amountByCurrency: Record<string, number> }[]
+  counts: {
+    activeWorkspaces: number
+    publishedStores: number
+    paidOrders: number
+  }
+  freshness: ReportFreshness[]
+}
+
+function numberMap(value: unknown): Record<string, number> {
+  if (typeof value !== "object" || value === null) {
+    return {}
+  }
+
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .map(([key, amount]) => [key, Number(amount)] as const)
+      .filter(([, amount]) => Number.isFinite(amount))
+  )
+}
+
+/**
+ * The platform's own numbers.
+ *
+ * Built from `report_payment_provider_daily` rather than from `report_workspace_daily`:
+ * a report that fanned out across every workspace's row would have to be paged,
+ * and a page that quietly stopped at the first thousand rows would understate
+ * revenue. The provider projection is already one row per provider per day, so
+ * the whole platform is a few hundred rows whatever the tenant count.
+ *
+ * Returns a result rather than zeroes, for the same reason the merchant report
+ * does: an unreadable figure and a real one must not look alike.
+ */
+export async function getPlatformReport(
+  days = 30
+): Promise<{ ok: true; data: PlatformReport } | { ok: false; error: string }> {
+  const { from, to } = analyticsWindow(days)
+  const supabase = createServiceClient()
+
+  const [providerRows, workspaceCount, storeCount, paidOrderCount, freshness] =
+    await Promise.all([
+      supabase
+        .from("report_payment_provider_daily")
+        .select(
+          "provider_key, day, attempts, succeeded, failed, expired, amount_by_currency"
+        )
+        .gte("day", from)
+        .lte("day", to)
+        .order("day", { ascending: true }),
+      supabase
+        .from("workspaces")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "ACTIVE"),
+      supabase
+        .from("stores")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "PUBLISHED"),
+      supabase
+        .from("orders")
+        .select("id", { count: "exact", head: true })
+        .not("paid_at", "is", null)
+        .gte("paid_at", `${from}T00:00:00Z`),
+      getReportingFreshness(),
+    ])
+
+  if (providerRows.error) {
+    return { ok: false, error: providerRows.error.message }
+  }
+
+  const rows = providerRows.data ?? []
+
+  const byProvider = new Map<string, ReportProviderRow>()
+  const byDay = new Map<
+    string,
+    { day: string; succeeded: number; failed: number; amountByCurrency: Record<string, number> }
+  >()
+
+  for (const row of rows) {
+    const provider = byProvider.get(row.provider_key) ?? {
+      providerKey: row.provider_key,
+      attempts: 0,
+      succeeded: 0,
+      failed: 0,
+      expired: 0,
+      amountByCurrency: {},
+    }
+
+    provider.attempts += row.attempts
+    provider.succeeded += row.succeeded
+    provider.failed += row.failed
+    provider.expired += row.expired
+
+    for (const [currency, amount] of Object.entries(
+      numberMap(row.amount_by_currency)
+    )) {
+      provider.amountByCurrency[currency] =
+        (provider.amountByCurrency[currency] ?? 0) + amount
+    }
+
+    byProvider.set(row.provider_key, provider)
+
+    const day = byDay.get(row.day) ?? {
+      day: row.day,
+      succeeded: 0,
+      failed: 0,
+      amountByCurrency: {},
+    }
+
+    day.succeeded += row.succeeded
+    day.failed += row.failed
+
+    for (const [currency, amount] of Object.entries(
+      numberMap(row.amount_by_currency)
+    )) {
+      day.amountByCurrency[currency] = (day.amountByCurrency[currency] ?? 0) + amount
+    }
+
+    byDay.set(row.day, day)
+  }
+
+  return {
+    ok: true,
+    data: {
+      from,
+      to,
+      providers: [...byProvider.values()].sort(
+        (a, b) => b.succeeded - a.succeeded
+      ),
+      daily: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)),
+      counts: {
+        activeWorkspaces: workspaceCount.count ?? 0,
+        publishedStores: storeCount.count ?? 0,
+        paidOrders: paidOrderCount.count ?? 0,
+      },
+      freshness,
+    },
   }
 }

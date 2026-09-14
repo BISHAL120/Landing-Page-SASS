@@ -66,7 +66,11 @@ export function PlanEditor({
   const [description, setDescription] = useState(plan.description ?? "")
   const [sortOrder, setSortOrder] = useState(String(plan.sortOrder))
   const [prices, setPrices] = useState<PlanPriceInput[]>(
-    plan.prices.length > 0 ? plan.prices : [{ currency: "USD", interval: "MONTHLY", amountMinor: 0 }]
+    // BDT, matching the column default and the rest of the catalogue. A USD
+    // default here was how a second active currency would creep back in.
+    plan.prices.length > 0
+      ? plan.prices
+      : [{ currency: "BDT", interval: "MONTHLY", amountMinor: 0 }]
   )
   const [draft, setDraft] = useState<Record<string, EntitlementDraft>>(() =>
     toDraft(plan, features)

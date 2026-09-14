@@ -33,6 +33,18 @@
 			"binding": "launchlayer_opennext_cache"
 		}
 	],
+	// The other end of the outbox. This Worker only produces: the consumer is
+	// `workers/events-consumer`, a separate Worker because the entry point
+	// OpenNext generates cannot export a `queue()` handler. Create the queue
+	// before deploying - see DEPLOYING.md.
+	"queues": {
+		"producers": [
+			{
+				"binding": "DOMAIN_EVENTS",
+				"queue": "bikry-events"
+			}
+		]
+	},
 	// Public values, inlined into the client bundle at build time.
 	//
 	// These are NOT secrets and are safe to commit: the Supabase URL and

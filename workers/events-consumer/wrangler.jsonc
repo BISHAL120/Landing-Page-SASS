@@ -1,0 +1,37 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "bikry-events-consumer",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-09-12",
+	// nodejs_compat is what makes `process.env` carry the Worker's vars and
+	// secrets, which is how the email handler reads RESEND_API_KEY.
+	"compatibility_flags": ["nodejs_compat"],
+	// The consumer shares the outbox with the app, so it needs the same project.
+	// The service role key is a secret, not a var:
+	//   pnpm wrangler secret put SUPABASE_SERVICE_ROLE_KEY \
+	//     -c workers/events-consumer/wrangler.jsonc
+	"vars": {
+		"NEXT_PUBLIC_SUPABASE_URL": "https://lcpshobrystlamnnjxug.supabase.co"
+	},
+	// The database owns retries (see src/index.ts), so max_retries is a safety
+	// net for infrastructure faults only, and the dead-letter queue exists so a
+	// message that repeatedly crashes the handler is visible instead of lost.
+	"queues": {
+		"consumers": [
+			{
+				"queue": "bikry-events",
+				"max_batch_size": 20,
+				"max_batch_timeout": 30,
+				"max_retries": 3,
+				"dead_letter_queue": "bikry-events-dlq"
+			}
+		]
+	},
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"invocation_logs": true
+		}
+	}
+}

@@ -323,7 +323,7 @@ export function MarketplaceSection() {
     <section
       id="marketplace"
       aria-labelledby="marketplace-heading"
-      className="relative isolate overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
+      className="relative isolate scroll-mt-28 overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
       <h2 id="marketplace-heading" className="sr-only">
         Design marketplace

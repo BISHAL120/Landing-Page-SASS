@@ -1,7 +1,10 @@
 import Link from "next/link"
 
+import { BrandLogo } from "@/components/brand"
+import { PlanManager } from "@/components/billing/plan-manager"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { listPublicPlans } from "@/lib/plans/public"
 import { createClient } from "@/lib/supabase/server"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { formatDate, isPast } from "@/lib/format"
@@ -17,9 +20,14 @@ import { cn } from "@/lib/utils"
  * own, this route renders while everything else is shut, which is what makes the
  * blocked screen's "check your billing" link honest.
  *
- * Read-only until a payment gateway is chosen (open decisions 37.6/37.7): it
- * shows the period, the open invoice, and the invoice history. Taking an online
- * payment is not built, so the route forward is support.
+ * It is also where a plan is changed. `change_workspace_plan` decides what the
+ * change does — an upgrade now, a downgrade at the period end — and the invoice
+ * it opens is payable here through the selected gateway. The page itself decides
+ * nothing: it renders the state the database reports.
+ *
+ * A payment returning from a gateway is never taken at its word. `?payment=return`
+ * shows a confirmation, and the page re-reads the invoice, because the callback
+ * may not have arrived yet and a query parameter is not evidence.
  */
 const Page = async ({
   params,
@@ -34,12 +42,32 @@ const Page = async ({
 
   const supabase = await createClient()
 
-  const [summaryResult, invoicesResult] = await Promise.all([
-    supabase.rpc("subscription_billing_summary", {
-      target_workspace_id: workspace.id,
-    }),
-    supabase.rpc("workspace_invoices", { target_workspace_id: workspace.id }),
-  ])
+  const [summaryResult, invoicesResult, subscriptionResult, plans] =
+    await Promise.all([
+      supabase.rpc("subscription_billing_summary", {
+        target_workspace_id: workspace.id,
+      }),
+      supabase.rpc("workspace_invoices", { target_workspace_id: workspace.id }),
+      supabase
+        .from("subscriptions")
+        .select("scheduled_change_at, plan_versions(plans(key))")
+        .eq("workspace_id", workspace.id)
+        .maybeSingle(),
+      listPublicPlans(),
+    ])
+
+  // The embedded shapes are single rows, but PostgREST types a to-one join as an
+  // array in some cases, so both are handled rather than assumed.
+  const embeddedVersion = Array.isArray(subscriptionResult.data?.plan_versions)
+    ? subscriptionResult.data?.plan_versions[0]
+    : subscriptionResult.data?.plan_versions
+
+  const embeddedPlan = Array.isArray(embeddedVersion?.plans)
+    ? embeddedVersion?.plans[0]
+    : embeddedVersion?.plans
+
+  const currentPlanKey = embeddedPlan?.key ?? null
+  const scheduledAt = subscriptionResult.data?.scheduled_change_at ?? null
 
   // An unreadable billing read is UNKNOWN, never a negative answer: showing
   // "No subscription is recorded" for a failed query would state as fact
@@ -80,9 +108,10 @@ const Page = async ({
           <div className="flex min-w-0 items-center gap-5">
             <Link
               href="/dashboard"
-              className="font-heading text-sm font-semibold tracking-tight text-white/80 transition-colors hover:text-white"
+              aria-label="Bikry home"
+              className="shrink-0 opacity-90 transition-opacity hover:opacity-100"
             >
-              Bikry
+              <BrandLogo height={28} />
             </Link>
             <span className="truncate text-sm text-white/50">
               {workspace.name} · Billing
@@ -156,34 +185,28 @@ const Page = async ({
           </div>
         </section>
 
-        {summary?.next_invoice_id && (
-          <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium tracking-wide text-white/40 uppercase">
-              Amount due
-            </h2>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/[0.06] px-4 py-3">
-              <div>
-                <p className="text-sm text-white/85">
-                  {summary.next_invoice_number} ·{" "}
-                  {summary.next_amount_minor !== null &&
-                    formatPrice(
-                      summary.next_amount_minor,
-                      summary.next_currency ?? "USD"
-                    )}
-                </p>
-                <p className="mt-0.5 text-xs text-white/45">
-                  Due {formatDate(summary.next_due_at)}
-                </p>
-              </div>
-              <Button
-                asChild
-                className="h-9 rounded-lg bg-[#FF5C00] px-4 text-sm font-semibold text-white hover:bg-[#FF6A1A]"
-              >
-                <Link href="/support">Arrange payment</Link>
-              </Button>
-            </div>
-          </section>
-        )}
+        <PlanManager
+          workspaceSlug={workspace.slug}
+          plans={plans}
+          currentPlanKey={currentPlanKey}
+          interval={summary?.billing_interval === "YEARLY" ? "YEARLY" : "MONTHLY"}
+          scheduledAt={scheduledAt}
+          invoice={
+            summary?.next_invoice_id && summary.next_amount_minor !== null
+              ? {
+                  id: summary.next_invoice_id,
+                  amountMinor: summary.next_amount_minor,
+                  currency: summary.next_currency ?? "BDT",
+                }
+              : null
+          }
+        />
+
+        {/* The amount due, and the way to pay it, live with the plan cards
+            above: paying an invoice and changing plan are the same decision, and
+            two "pay" buttons on one page invite a merchant to wonder which one
+            is real. This block used to send them to support, because there was
+            no way to collect. */}
 
         <section className="flex flex-col gap-3">
           <h2 className="text-sm font-medium tracking-wide text-white/40 uppercase">
@@ -241,14 +264,15 @@ const Page = async ({
         </section>
 
         <p className="text-xs text-white/40">
-          Online card payment is not enabled yet. To pay or reactivate,{" "}
+          Payments are collected by the gateway above. If a card is not an option
+          for you,{" "}
           <Link
             href="/support"
             className="text-[#FF5C00] transition-opacity hover:opacity-80"
           >
             contact support
           </Link>{" "}
-          and we will record it against your account.
+          and we will record a bank transfer against the same invoice.
         </p>
       </main>
     </div>

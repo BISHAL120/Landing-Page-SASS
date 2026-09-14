@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
   graphql_public: {
     Tables: {
       [_ in never]: never
@@ -1909,6 +1914,173 @@ export type Database = {
           },
         ]
       }
+      report_checkpoints: {
+        Row: {
+          last_day: string | null
+          last_run_at: string | null
+          name: string
+          note: string | null
+          updated_at: string
+        }
+        Insert: {
+          last_day?: string | null
+          last_run_at?: string | null
+          name: string
+          note?: string | null
+          updated_at?: string
+        }
+        Update: {
+          last_day?: string | null
+          last_run_at?: string | null
+          name?: string
+          note?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      report_payment_provider_daily: {
+        Row: {
+          amount_by_currency: Json
+          attempts: number
+          day: string
+          expired: number
+          failed: number
+          provider_key: string
+          rebuilt_at: string
+          succeeded: number
+        }
+        Insert: {
+          amount_by_currency?: Json
+          attempts?: number
+          day: string
+          expired?: number
+          failed?: number
+          provider_key: string
+          rebuilt_at?: string
+          succeeded?: number
+        }
+        Update: {
+          amount_by_currency?: Json
+          attempts?: number
+          day?: string
+          expired?: number
+          failed?: number
+          provider_key?: string
+          rebuilt_at?: string
+          succeeded?: number
+        }
+        Relationships: []
+      }
+      report_store_daily: {
+        Row: {
+          add_to_cart: number
+          checkout_starts: number
+          day: string
+          page_views: number
+          paid_orders: number
+          product_views: number
+          rebuilt_at: string
+          refunded_orders: number
+          revenue_by_currency: Json
+          store_id: string
+          visitors: number
+          workspace_id: string
+        }
+        Insert: {
+          add_to_cart?: number
+          checkout_starts?: number
+          day: string
+          page_views?: number
+          paid_orders?: number
+          product_views?: number
+          rebuilt_at?: string
+          refunded_orders?: number
+          revenue_by_currency?: Json
+          store_id: string
+          visitors?: number
+          workspace_id: string
+        }
+        Update: {
+          add_to_cart?: number
+          checkout_starts?: number
+          day?: string
+          page_views?: number
+          paid_orders?: number
+          product_views?: number
+          rebuilt_at?: string
+          refunded_orders?: number
+          revenue_by_currency?: Json
+          store_id?: string
+          visitors?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_store_daily_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "report_store_daily_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_workspace_daily: {
+        Row: {
+          add_to_cart: number
+          checkout_starts: number
+          day: string
+          page_views: number
+          paid_orders: number
+          product_views: number
+          rebuilt_at: string
+          refunded_orders: number
+          revenue_by_currency: Json
+          visitors: number
+          workspace_id: string
+        }
+        Insert: {
+          add_to_cart?: number
+          checkout_starts?: number
+          day: string
+          page_views?: number
+          paid_orders?: number
+          product_views?: number
+          rebuilt_at?: string
+          refunded_orders?: number
+          revenue_by_currency?: Json
+          visitors?: number
+          workspace_id: string
+        }
+        Update: {
+          add_to_cart?: number
+          checkout_starts?: number
+          day?: string
+          page_views?: number
+          paid_orders?: number
+          product_views?: number
+          rebuilt_at?: string
+          refunded_orders?: number
+          revenue_by_currency?: Json
+          visitors?: number
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_workspace_daily_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       section_installations: {
         Row: {
           id: string
@@ -1970,6 +2142,7 @@ export type Database = {
       }
       store_settings: {
         Row: {
+          analytics_consent_mode: Database["public"]["Enums"]["analytics_consent_mode"]
           branding: Json
           contact_email: string | null
           created_at: string
@@ -1984,6 +2157,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          analytics_consent_mode?: Database["public"]["Enums"]["analytics_consent_mode"]
           branding?: Json
           contact_email?: string | null
           created_at?: string
@@ -1998,6 +2172,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          analytics_consent_mode?: Database["public"]["Enums"]["analytics_consent_mode"]
           branding?: Json
           contact_email?: string | null
           created_at?: string
@@ -2021,6 +2196,98 @@ export type Database = {
           },
           {
             foreignKeyName: "store_settings_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      storefront_events: {
+        Row: {
+          consent: Json
+          country_code: string | null
+          created_at: string
+          dedup_key: string
+          device_type: string | null
+          event_name: Database["public"]["Enums"]["storefront_event_name"]
+          id: string
+          occurred_at: string
+          order_id: string | null
+          path: string
+          product_id: string | null
+          received_at: string
+          referrer_category: Database["public"]["Enums"]["referrer_category"]
+          referrer_host: string | null
+          session_key: string | null
+          store_id: string
+          visitor_key: string
+          workspace_id: string
+        }
+        Insert: {
+          consent?: Json
+          country_code?: string | null
+          created_at?: string
+          dedup_key: string
+          device_type?: string | null
+          event_name: Database["public"]["Enums"]["storefront_event_name"]
+          id?: string
+          occurred_at: string
+          order_id?: string | null
+          path: string
+          product_id?: string | null
+          received_at?: string
+          referrer_category?: Database["public"]["Enums"]["referrer_category"]
+          referrer_host?: string | null
+          session_key?: string | null
+          store_id: string
+          visitor_key: string
+          workspace_id: string
+        }
+        Update: {
+          consent?: Json
+          country_code?: string | null
+          created_at?: string
+          dedup_key?: string
+          device_type?: string | null
+          event_name?: Database["public"]["Enums"]["storefront_event_name"]
+          id?: string
+          occurred_at?: string
+          order_id?: string | null
+          path?: string
+          product_id?: string | null
+          received_at?: string
+          referrer_category?: Database["public"]["Enums"]["referrer_category"]
+          referrer_host?: string | null
+          session_key?: string | null
+          store_id?: string
+          visitor_key?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "storefront_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storefront_events_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storefront_events_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "stores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "storefront_events_workspace_id_fkey"
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
@@ -2177,6 +2444,11 @@ export type Database = {
           grace_ends_at: string | null
           id: string
           plan_version_id: string
+          scheduled_change_at: string | null
+          scheduled_interval:
+            | Database["public"]["Enums"]["plan_interval"]
+            | null
+          scheduled_plan_version_id: string | null
           status: Database["public"]["Enums"]["subscription_status"]
           suspended_at: string | null
           updated_at: string
@@ -2192,6 +2464,11 @@ export type Database = {
           grace_ends_at?: string | null
           id?: string
           plan_version_id: string
+          scheduled_change_at?: string | null
+          scheduled_interval?:
+            | Database["public"]["Enums"]["plan_interval"]
+            | null
+          scheduled_plan_version_id?: string | null
           status?: Database["public"]["Enums"]["subscription_status"]
           suspended_at?: string | null
           updated_at?: string
@@ -2207,6 +2484,11 @@ export type Database = {
           grace_ends_at?: string | null
           id?: string
           plan_version_id?: string
+          scheduled_change_at?: string | null
+          scheduled_interval?:
+            | Database["public"]["Enums"]["plan_interval"]
+            | null
+          scheduled_plan_version_id?: string | null
           status?: Database["public"]["Enums"]["subscription_status"]
           suspended_at?: string | null
           updated_at?: string
@@ -2970,6 +3252,26 @@ export type Database = {
           rejection_reason: string
         }[]
       }
+      apply_platform_payment_result: {
+        Args: {
+          payment_provider_key: string
+          provider_event_type?: string
+          raw_payload?: Json
+          reported_amount_minor: number
+          reported_currency: string
+          reported_event_id: string
+          reported_outcome: string
+          reported_reference: string
+          reported_transaction_id?: string
+        }
+        Returns: {
+          applied: boolean
+          invoice_id: string
+          rejection_reason: string
+          subscription_status: Database["public"]["Enums"]["subscription_status"]
+        }[]
+      }
+      apply_scheduled_plan_changes: { Args: never; Returns: number }
       assert_usage_access: {
         Args: { target_workspace_id: string }
         Returns: undefined
@@ -2994,6 +3296,20 @@ export type Database = {
       can_use_feature: {
         Args: { target_feature_key: string; target_workspace_id: string }
         Returns: boolean
+      }
+      change_workspace_plan: {
+        Args: {
+          target_interval?: Database["public"]["Enums"]["plan_interval"]
+          target_plan_key: string
+          target_workspace_id: string
+        }
+        Returns: {
+          amount_minor: number
+          effective_at: string
+          invoice_id: string
+          outcome: string
+          status: Database["public"]["Enums"]["subscription_status"]
+        }[]
       }
       claim_outbox_events: {
         Args: { p_lease?: string; p_limit?: number }
@@ -3104,6 +3420,42 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      create_platform_payment_attempt: {
+        Args: {
+          p_idempotency_key: string
+          target_cancel_url: string
+          target_invoice_id: string
+          target_provider_key: string
+          target_return_url: string
+        }
+        Returns: {
+          amount_minor: number
+          cancel_url: string | null
+          completed_at: string | null
+          context: Database["public"]["Enums"]["platform_payment_context"]
+          created_at: string
+          currency: string
+          expires_at: string | null
+          id: string
+          idempotency_key: string
+          invoice_id: string | null
+          provider_key: string
+          provider_metadata: Json
+          provider_reference: string | null
+          provider_transaction_id: string | null
+          purchase_id: string | null
+          return_url: string | null
+          status: Database["public"]["Enums"]["payment_attempt_status"]
+          updated_at: string
+          workspace_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "platform_payment_attempts"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       create_store: {
         Args: {
           idempotency_key?: string
@@ -3143,7 +3495,12 @@ export type Database = {
         Returns: string
       }
       create_workspace: {
-        Args: { workspace_name: string; workspace_slug: string }
+        Args: {
+          target_interval?: Database["public"]["Enums"]["plan_interval"]
+          target_plan_key?: string
+          workspace_name: string
+          workspace_slug: string
+        }
         Returns: {
           created_at: string
           created_by: string
@@ -3206,6 +3563,30 @@ export type Database = {
         Args: { target_resource_key: string; target_workspace_id: string }
         Returns: number
       }
+      get_reporting_freshness: {
+        Args: never
+        Returns: {
+          last_day: string
+          last_run_at: string
+          name: string
+          note: string
+        }[]
+      }
+      get_store_traffic: {
+        Args: {
+          p_from: string
+          p_to: string
+          target_store_id: string
+          target_workspace_id: string
+        }
+        Returns: {
+          by_country: Json
+          by_device: Json
+          by_referrer: Json
+          window_from: string
+          window_to: string
+        }[]
+      }
       get_usage: {
         Args: { target_resource_key: string; target_workspace_id: string }
         Returns: {
@@ -3237,6 +3618,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      limit_value_of: { Args: { raw: Json }; Returns: number }
       list_workspace_members: {
         Args: { target_workspace_id: string }
         Returns: {
@@ -3291,6 +3673,14 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      mark_platform_payment_attempt_pending: {
+        Args: {
+          target_attempt_id: string
+          target_provider_metadata?: Json
+          target_provider_reference: string
+        }
+        Returns: undefined
+      }
       merchant_order_limit: {
         Args: { target_workspace_id: string }
         Returns: number
@@ -3307,6 +3697,25 @@ export type Database = {
         }[]
       }
       outbox_max_attempts: { Args: never; Returns: number }
+      plan_price: {
+        Args: {
+          target_interval: Database["public"]["Enums"]["plan_interval"]
+          target_plan_version_id: string
+        }
+        Returns: {
+          amount_minor: number
+          currency: string
+        }[]
+      }
+      prune_reporting: {
+        Args: never
+        Returns: {
+          events_deleted: number
+          provider_days_deleted: number
+          store_days_deleted: number
+          workspace_days_deleted: number
+        }[]
+      }
       publish_page: {
         Args: {
           expected_revision: number
@@ -3332,6 +3741,22 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      published_plan_version: {
+        Args: { target_plan_key: string }
+        Returns: string
+      }
+      rebuild_report_daily: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          provider_days: number
+          store_days: number
+          workspace_days: number
+        }[]
+      }
+      reconcile_reporting: {
+        Args: { p_from: string; p_to: string }
+        Returns: number
+      }
       record_platform_audit: {
         Args: {
           p_action: string
@@ -3341,7 +3766,24 @@ export type Database = {
         }
         Returns: undefined
       }
+      record_storefront_events: {
+        Args: { event_context: Json; events: Json; target_hostname: string }
+        Returns: number
+      }
+      refresh_workspace_limits: {
+        Args: { target_workspace_id: string }
+        Returns: undefined
+      }
       release_usage: { Args: { reservation_id: string }; Returns: undefined }
+      reporting_day: { Args: { moment: string }; Returns: string }
+      reporting_referrer_category: {
+        Args: { referrer_host: string }
+        Returns: Database["public"]["Enums"]["referrer_category"]
+      }
+      reporting_safe_timestamptz: {
+        Args: { fallback: string; raw: string }
+        Returns: string
+      }
       request_order_refund: {
         Args: {
           refund_reason: string
@@ -3451,6 +3893,16 @@ export type Database = {
         }
         Returns: string
       }
+      set_subscription_invoice: {
+        Args: {
+          target_interval: Database["public"]["Enums"]["plan_interval"]
+          target_period_end: string
+          target_period_start: string
+          target_plan_version_id: string
+          target_subscription_id: string
+        }
+        Returns: string
+      }
       settle_order_refund: {
         Args: {
           reported_error?: string
@@ -3538,6 +3990,7 @@ export type Database = {
         }[]
       }
       subscription_grace_interval: { Args: never; Returns: string }
+      subscription_trial_days: { Args: never; Returns: number }
       sync_section_installations: {
         Args: {
           target_new_registry_keys: string[]
@@ -3597,6 +4050,10 @@ export type Database = {
       user_workspace_limit: {
         Args: { target_user_id: string }
         Returns: number
+      }
+      void_open_subscription_invoice: {
+        Args: { target_subscription_id: string }
+        Returns: undefined
       }
       workspace_access_state: {
         Args: { p_slug: string }
@@ -3678,6 +4135,7 @@ export type Database = {
       }
     }
     Enums: {
+      analytics_consent_mode: "OPTIONAL" | "REQUIRED"
       domain_status: "PENDING" | "VERIFYING" | "ACTIVE" | "FAILED" | "REMOVED"
       domain_type: "SUBDOMAIN" | "CUSTOM"
       enforcement_behavior: "BLOCK" | "GRACE" | "OVERAGE"
@@ -3724,6 +4182,13 @@ export type Database = {
         | "READY"
         | "FAILED"
       publication_kind: "PUBLISH" | "ROLLBACK"
+      referrer_category:
+        | "DIRECT"
+        | "SEARCH"
+        | "SOCIAL"
+        | "ADS"
+        | "EMAIL"
+        | "OTHER"
       refund_status:
         | "PENDING"
         | "PROCESSING"
@@ -3733,6 +4198,11 @@ export type Database = {
       reservation_state: "RESERVED" | "COMMITTED" | "RELEASED"
       storage_mode: "SHARED" | "DEDICATED"
       store_status: "DRAFT" | "PUBLISHED" | "UNPUBLISHED" | "SUSPENDED"
+      storefront_event_name:
+        | "PAGE_VIEW"
+        | "VIEW_CONTENT"
+        | "ADD_TO_CART"
+        | "INITIATE_CHECKOUT"
       subscription_status:
         | "TRIALING"
         | "ACTIVE"
@@ -3880,6 +4350,7 @@ export const Constants = {
   },
   public: {
     Enums: {
+      analytics_consent_mode: ["OPTIONAL", "REQUIRED"],
       domain_status: ["PENDING", "VERIFYING", "ACTIVE", "FAILED", "REMOVED"],
       domain_type: ["SUBDOMAIN", "CUSTOM"],
       enforcement_behavior: ["BLOCK", "GRACE", "OVERAGE"],
@@ -3930,6 +4401,14 @@ export const Constants = {
         "FAILED",
       ],
       publication_kind: ["PUBLISH", "ROLLBACK"],
+      referrer_category: [
+        "DIRECT",
+        "SEARCH",
+        "SOCIAL",
+        "ADS",
+        "EMAIL",
+        "OTHER",
+      ],
       refund_status: [
         "PENDING",
         "PROCESSING",
@@ -3940,6 +4419,12 @@ export const Constants = {
       reservation_state: ["RESERVED", "COMMITTED", "RELEASED"],
       storage_mode: ["SHARED", "DEDICATED"],
       store_status: ["DRAFT", "PUBLISHED", "UNPUBLISHED", "SUSPENDED"],
+      storefront_event_name: [
+        "PAGE_VIEW",
+        "VIEW_CONTENT",
+        "ADD_TO_CART",
+        "INITIATE_CHECKOUT",
+      ],
       subscription_status: [
         "TRIALING",
         "ACTIVE",
@@ -3962,4 +4447,3 @@ export const Constants = {
     },
   },
 } as const
-

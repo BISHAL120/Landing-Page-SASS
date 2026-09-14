@@ -28,6 +28,15 @@ export type PaymentIntent = {
   cancelUrl?: string
   /** Stable idempotency key, so a retried create does not open two payments. */
   idempotencyKey: string
+  /**
+   * Where the provider should send its server-side callback, as a path.
+   *
+   * Store checkout leaves this unset and gets the storefront webhook. Platform
+   * billing sets it, so a subscription payment and an order payment arrive at
+   * different routes and cannot be applied to the wrong ledger (requirement
+   * 16.2: separate ledgers and separate callbacks per payment context).
+   */
+  callbackPath?: string
 }
 
 /** A payment the provider has agreed to collect. */

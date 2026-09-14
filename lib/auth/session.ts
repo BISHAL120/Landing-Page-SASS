@@ -153,7 +153,15 @@ export async function requireUser(next?: string): Promise<SessionUser> {
   const user = await getCurrentUser()
 
   if (!user) {
-    redirect("/login")
+    // The destination is carried through sign-in as well as through the
+    // second-factor challenge. Without it, somebody who follows a link to
+    // /admin while signed out signs in and lands on onboarding, which reads as
+    // the page they asked for not existing.
+    redirect(
+      next && isSafeRelativePath(next)
+        ? `/login?next=${encodeURIComponent(next)}`
+        : "/login"
+    )
   }
 
   // Checked before the MFA step-up: a suspended account must not be able to

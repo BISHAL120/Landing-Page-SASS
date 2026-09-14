@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 
-import { drainOutbox } from "@/lib/notifications/dispatch"
+import { deliverOutbox } from "@/lib/events/queue"
 import { createServiceClient } from "@/lib/supabase/service"
 
 /**
@@ -20,9 +20,16 @@ import { createServiceClient } from "@/lib/supabase/service"
  * - `ensure_renewal_invoices` opens the next invoice for each paid workspace, so
  *   there is something to pay before the plan lapses rather than a dashboard that
  *   simply closes one day.
- * - `drainOutbox` delivers the notifications every payment and refund queues.
+ * - `deliverOutbox` hands the notifications every payment and refund queues to
+ *   the queue consumer, or delivers them here when no queue is bound.
  *   This one is not tidiness: without a caller, a merchant is never told they
- *   made a sale.
+ *   made a sale. It is also the backstop for the inline dispatch in the write
+ *   paths - a batch that failed to publish is still PENDING, and this finds it.
+ * - `rebuild_report_daily` recomputes the daily projections for a trailing
+ *   window, `reconcile_reporting` checks them against their source, and
+ *   `prune_reporting` applies the raw-event and aggregate retention. Reporting
+ *   is eventually consistent, so these are what make it converge - and the
+ *   reconciliation is what notices when it does not.
  *
  * Deliberately a route rather than a Worker cron handler. Cloudflare's scheduled
  * triggers would need a second Worker entry point alongside the one OpenNext
@@ -76,14 +83,33 @@ export async function POST(request: NextRequest) {
 
   const supabase = createServiceClient()
 
-  const [expiry, renewal, abandoned, outbox] = await Promise.all([
+  // Reporting rebuilds a trailing window rather than only today: a refund or a
+  // late webhook changes a day that has already been reported on, and the
+  // correction has to be able to reach it. UTC, to match `reporting_day`.
+  const day = (value: Date) => value.toISOString().slice(0, 10)
+  const reportTo = day(new Date())
+  const reportFrom = day(new Date(Date.now() - 3 * 24 * 60 * 60 * 1000))
+
+  const [expiry, renewal, abandoned, outbox, rollup, prune] = await Promise.all([
     supabase.rpc("enforce_subscription_expiry"),
     supabase.rpc("ensure_renewal_invoices"),
     supabase.rpc("expire_abandoned_orders"),
     // Never throws: a failed delivery is recorded against its event and retried
     // with backoff, and one provider outage must not stop the other sweeps.
-    drainOutbox(),
+    deliverOutbox(),
+    supabase.rpc("rebuild_report_daily", { p_from: reportFrom, p_to: reportTo }),
+    // Retention. Cheap because both the raw table and the aggregates are
+    // indexed by day, and it must run somewhere or the tables only grow.
+    supabase.rpc("prune_reporting"),
   ])
+
+  // Reconciled after the rollup rather than beside it: it compares the
+  // projections against their source, so it has to see the rebuild that just
+  // happened. Running them together would also race on the checkpoint note.
+  const reconcile = await supabase.rpc("reconcile_reporting", {
+    p_from: reportFrom,
+    p_to: reportTo,
+  })
 
   if (expiry.error || renewal.error || abandoned.error) {
     console.error(
@@ -107,5 +133,12 @@ export async function POST(request: NextRequest) {
     preparedInvoices: renewal.data ?? 0,
     cancelledOrders: abandoned.data ?? 0,
     outbox,
+    reporting: {
+      from: reportFrom,
+      to: reportTo,
+      rollup: rollup.error?.message ?? (rollup.data?.[0] ?? null),
+      retention: prune.error?.message ?? (prune.data?.[0] ?? null),
+      divergentDays: reconcile.error?.message ?? reconcile.data ?? 0,
+    },
   })
 }

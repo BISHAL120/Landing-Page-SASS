@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 
+import { StorefrontAnalytics } from "@/components/storefront/analytics-beacon"
 import {
   StorefrontDataProvider,
   StorefrontThemeProvider,
@@ -98,6 +99,9 @@ const Page = async ({ params }: { params: Promise<{ path?: string[] }> }) => {
     <StorefrontThemeProvider>
       <StorefrontDataProvider data={resolved.data}>
         <main className="min-h-svh bg-[#0a0a0a] text-white">
+          {/* Every reachable storefront path is the landing page, so the path is
+              fixed rather than read from the router. */}
+          <StorefrontAnalytics path="/" />
           <StorefrontDocument document={resolved.document} />
         </main>
       </StorefrontDataProvider>

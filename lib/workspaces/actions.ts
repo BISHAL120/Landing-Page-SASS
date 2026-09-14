@@ -20,6 +20,14 @@ const UNIQUE_VIOLATION = "23505"
 const PLAN_LIMIT = "22023"
 
 /**
+ * The chosen plan is not published.
+ *
+ * Reachable without a bug: a plan can be retired from the operator panel between
+ * the pricing page rendering and the form being submitted.
+ */
+const NO_PLAN = "P0009"
+
+/**
  * Creates a workspace and provisions everything that hangs off it.
  *
  * The work happens inside the `create_workspace` database function, not here,
@@ -50,6 +58,9 @@ export async function createWorkspace(
   const { data, error } = await supabase.rpc("create_workspace", {
     workspace_name: parsed.data.name,
     workspace_slug: parsed.data.slug,
+    // A paid plan becomes a trial with its first invoice; FREE is a no-op.
+    target_plan_key: parsed.data.planKey,
+    target_interval: parsed.data.interval,
   })
 
   if (error) {
@@ -65,6 +76,13 @@ export async function createWorkspace(
     // passed through rather than replaced with something vaguer.
     if (error.code === PLAN_LIMIT) {
       return { ok: false, error: error.message }
+    }
+
+    if (error.code === NO_PLAN) {
+      return {
+        ok: false,
+        error: "That plan is no longer available. Choose another and try again.",
+      }
     }
 
     return { ok: false, error: "Could not create the workspace. Try again." }

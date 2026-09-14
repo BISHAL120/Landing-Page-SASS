@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 
+import { trackStorefrontEvent } from "@/lib/analytics/client"
 import {
   CHECKOUT_QUANTITIES,
   type CheckoutFormProps,
@@ -104,6 +105,15 @@ export function CheckoutFormSection({ props }: { props: CheckoutFormProps }) {
    */
   const idempotencyKey = useRef<string | null>(null)
 
+  /**
+   * Whether this checkout has been reported yet.
+   *
+   * Emitted once per visit: a form resubmitted after a validation error is the
+   * same checkout start, and counting every submit would inflate the funnel
+   * most for the shoppers who struggled with it.
+   */
+  const checkoutTracked = useRef(false)
+
   const product = data.product
   const isPurchasable = product !== null && product.availability === "AVAILABLE"
 
@@ -124,6 +134,11 @@ export function CheckoutFormSection({ props }: { props: CheckoutFormProps }) {
 
     if (status === "submitting") {
       return
+    }
+
+    if (!checkoutTracked.current) {
+      checkoutTracked.current = true
+      trackStorefrontEvent("INITIATE_CHECKOUT", window.location.pathname)
     }
 
     idempotencyKey.current ??= crypto.randomUUID()

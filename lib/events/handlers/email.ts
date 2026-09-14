@@ -1,36 +1,16 @@
-import { createServiceClient } from "@/lib/supabase/service"
+import type {
+  EventsClient,
+  HandlerResult,
+  OutboxEvent,
+} from "../outbox"
 
 /**
- * The outbox consumer.
+ * The notification email for an event.
  *
- * Everything that happens after a payment is committed is written to
- * `tenant_outbox_events` inside the same transaction and delivered from here -
- * which is what keeps a slow email provider from ever delaying or rolling back a
- * payment. Requirement 16.4 asks for exactly that split, and this is the other
- * half of it.
- *
- * Draining is idempotent by construction: `claim_outbox_events` takes rows with
- * `for update skip locked` and leases them, so two concurrent drains cannot both
- * send the same message, and a drain that dies mid-send leaves rows that come
- * back when their lease expires.
- *
- * Nothing here throws. A delivery failure is recorded against the event and
- * retried with backoff; after a few attempts it becomes a dead letter for an
- * operator, because an email that cannot be delivered is not a reason for the
- * whole sweep to fail.
+ * Moved here from `lib/notifications/dispatch.ts` when the outbox gained a real
+ * transport: the copy is unchanged, but the caller is now the queue consumer
+ * rather than the maintenance sweep.
  */
-
-const RESEND_ENDPOINT = "https://api.resend.com/emails"
-const REQUEST_TIMEOUT_MS = 15_000
-
-type OutboxEvent = {
-  id: string
-  workspace_id: string
-  store_id: string | null
-  topic: string
-  payload: Record<string, unknown>
-  attempts: number
-}
 
 type Message = {
   subject: string
@@ -149,7 +129,7 @@ async function sendEmail(
   }
 
   try {
-    const response = await fetch(RESEND_ENDPOINT, {
+    const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -161,7 +141,7 @@ async function sendEmail(
         subject: message.subject,
         text: message.body,
       }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(15_000),
     })
 
     if (!response.ok) {
@@ -179,99 +159,44 @@ async function sendEmail(
   }
 }
 
-export type DrainResult = {
-  claimed: number
-  delivered: number
-  failed: number
-  skipped: number
-}
-
-/**
- * Delivers what is waiting.
- *
- * Called from the maintenance sweep rather than from the request that caused the
- * event. A payment webhook acknowledges the provider in milliseconds and an
- * email is a second or two of somebody else's downtime.
- */
-export async function drainOutbox(limit = 20): Promise<DrainResult> {
-  const supabase = createServiceClient()
-
-  const { data: claimed, error: claimError } = await supabase.rpc(
-    "claim_outbox_events",
-    { p_limit: limit }
-  )
-
-  if (claimError) {
-    console.error("[outbox] could not claim events:", claimError.message)
-    return { claimed: 0, delivered: 0, failed: 0, skipped: 0 }
-  }
-
-  const events = (claimed ?? []) as OutboxEvent[]
-
-  let delivered = 0
-  let failed = 0
-  let skipped = 0
-
-  for (const event of events) {
-    // Resolved before the copy is chosen rather than inside it, because a
-    // withheld order changes what the message may say.
-    if (event.topic === "order.paid" && typeof event.payload.orderId === "string") {
-      const { data: withheld } = await supabase.rpc("is_order_withheld", {
-        target_order_id: event.payload.orderId,
-      })
-
-      event.payload = { ...event.payload, withheld: withheld === true }
-    }
-
-    const message = messageFor(event)
-
-    if (!message) {
-      // Nothing to say, so there is nothing to retry either.
-      await supabase.rpc("settle_outbox_event", {
-        p_event_id: event.id,
-        p_delivered: true,
-      })
-      skipped += 1
-      console.warn(`[outbox] no message for topic ${event.topic}`)
-      continue
-    }
-
-    // One lookup per event rather than one per recipient: the audience is the
-    // workspace's owners and admins, which does not change between events.
-    const { data: recipients, error: recipientError } = await supabase.rpc(
-      "workspace_notification_recipients",
-      { target_workspace_id: event.workspace_id }
-    )
-
-    const addresses = (recipients ?? [])
-      .map((row: { email: string }) => row.email)
-      .filter((email: string) => typeof email === "string" && email.includes("@"))
-
-    if (recipientError || addresses.length === 0) {
-      await supabase.rpc("settle_outbox_event", {
-        p_event_id: event.id,
-        p_delivered: false,
-        p_error: recipientError?.message ?? "No recipients in this workspace",
-      })
-      failed += 1
-      continue
-    }
-
-    const result = await sendEmail(addresses, message)
-
-    await supabase.rpc("settle_outbox_event", {
-      p_event_id: event.id,
-      p_delivered: result.ok,
-      p_error: result.ok ? undefined : result.error,
+export async function handleEmailEvent(
+  client: EventsClient,
+  event: OutboxEvent
+): Promise<HandlerResult> {
+  // Resolved before the copy is chosen rather than inside it, because a
+  // withheld order changes what the message may say.
+  if (event.topic === "order.paid" && typeof event.payload.orderId === "string") {
+    const { data: withheld } = await client.rpc("is_order_withheld", {
+      target_order_id: event.payload.orderId,
     })
 
-    if (result.ok) {
-      delivered += 1
-    } else {
-      failed += 1
-      console.error(`[outbox] delivery failed for ${event.topic}:`, result.error)
+    event.payload = { ...event.payload, withheld: withheld === true }
+  }
+
+  const message = messageFor(event)
+
+  if (!message) {
+    console.warn(`[outbox] no message for topic ${event.topic}`)
+    return { ok: true }
+  }
+
+  // One lookup per event rather than one per recipient: the audience is the
+  // workspace's owners and admins, which does not change between events.
+  const { data: recipients, error: recipientError } = await client.rpc(
+    "workspace_notification_recipients",
+    { target_workspace_id: event.workspace_id }
+  )
+
+  const addresses = (recipients ?? [])
+    .map((row) => row.email)
+    .filter((email): email is string => typeof email === "string" && email.includes("@"))
+
+  if (recipientError || addresses.length === 0) {
+    return {
+      ok: false,
+      error: recipientError?.message ?? "No recipients in this workspace",
     }
   }
 
-  return { claimed: events.length, delivered, failed, skipped }
+  return sendEmail(addresses, message)
 }

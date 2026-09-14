@@ -12,6 +12,7 @@ import {
   TwoFactorAccessIcon,
 } from "@hugeicons/core-free-icons"
 
+import { BrandLogo } from "@/components/brand"
 import { Button } from "@/components/ui/button"
 import {
   InputOTP,
@@ -39,10 +40,13 @@ const AccountSecurity = ({
   factors,
   hasVerifiedFactor,
   redirectTo = "/dashboard",
+  notice = null,
 }: {
   factors: MfaFactor[]
   hasVerifiedFactor: boolean
   redirectTo?: string
+  /** Why the visitor was sent here, when they were sent from somewhere else. */
+  notice?: string | null
 }) => {
   const router = useRouter()
   const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null)
@@ -147,6 +151,14 @@ const AccountSecurity = ({
       />
 
       <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#161616] p-8 shadow-[0_20px_60px_rgba(0,0,0,0.5)] sm:p-10">
+        <BrandLogo height={36} className="mx-auto mb-6" />
+
+        {notice && (
+          <p className="mb-6 rounded-lg border border-[#FF5C00]/30 bg-[#FF5C00]/[0.07] px-3 py-2 text-sm text-white/80">
+            {notice}
+          </p>
+        )}
+
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="mb-6 flex size-14 items-center justify-center rounded-full border border-[#FF5C00]/40 bg-[#FF5C00]/10">
             <HugeiconsIcon

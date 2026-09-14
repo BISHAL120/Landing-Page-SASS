@@ -16,7 +16,14 @@ import { Button } from "@/components/ui/button"
  * The response carries the address to continue to, so the destination comes from
  * our own stored attempt rather than from anything this component says.
  */
-export function TestGatewayButtons({ reference }: { reference: string }) {
+export function TestGatewayButtons({
+  reference,
+  confirmPath = "/api/v1/public/payments/test/confirm",
+}: {
+  reference: string
+  /** Which callback settles this payment. Store checkout by default. */
+  confirmPath?: string
+}) {
   const [busy, setBusy] = useState<"SUCCEEDED" | "FAILED" | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -25,7 +32,7 @@ export function TestGatewayButtons({ reference }: { reference: string }) {
     setError(null)
 
     try {
-      const response = await fetch("/api/v1/public/payments/test/confirm", {
+      const response = await fetch(confirmPath, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reference, outcome }),

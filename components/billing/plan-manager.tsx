@@ -106,7 +106,7 @@ export function PlanManager({
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-sm font-medium tracking-wide text-white/40 uppercase">
+      <h2 className="text-sm font-medium tracking-wide text-white/55 uppercase">
         Plan
       </h2>
 
@@ -163,14 +163,12 @@ export function PlanManager({
                 )}
               </p>
 
-              <p className="mt-1 text-sm text-white/60">
-                {amountMinor === 0
-                  ? "Free"
-                  : `${formatPrice(amountMinor, plan.currency).replace(/\.00$/, "")} / ${
-                      interval === "YEARLY" && plan.yearlyMinor !== null
-                        ? "year"
-                        : "month"
-                    }`}
+              <p className="mt-1 text-sm text-white/65">
+                {formatPrice(amountMinor, plan.currency).replace(/\.00$/, "")}{" "}
+                /{" "}
+                {interval === "YEARLY" && plan.yearlyMinor !== null
+                  ? "year"
+                  : "month"}
               </p>
 
               <Button
@@ -181,7 +179,7 @@ export function PlanManager({
                 className={cn(
                   "mt-3 h-9 rounded-lg text-sm font-semibold",
                   isCurrent
-                    ? "border-white/15 bg-transparent text-white/50"
+                    ? "border-white/15 bg-transparent text-white/60"
                     : "bg-[#FF5C00] text-white hover:bg-[#FF6A1A]"
                 )}
               >
@@ -210,7 +208,7 @@ export function PlanManager({
         </p>
       )}
 
-      <p className="text-xs leading-relaxed text-white/35">
+      <p className="text-xs leading-relaxed text-white/55">
         A paid plan starts with a 14-day free trial. Upgrades take effect
         immediately; a move to a lower plan waits until the period you have paid
         for ends.

@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import {
+  processPlatformPaymentResult,
+  type PlatformPaymentProcessing,
+} from "@/lib/billing/repository"
+import { withServiceTransaction } from "@/lib/db/tenant"
 import { getPaymentProvider, TEST_GATEWAY_KEY } from "@/lib/payments/registry"
-import { createServiceClient } from "@/lib/supabase/service"
 
 /**
  * The test gateway's callback for a subscription invoice.
@@ -45,49 +49,31 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const supabase = createServiceClient()
+  let processed: PlatformPaymentProcessing
 
-  const { data: attempt, error: attemptError } = await supabase
-    .from("platform_payment_attempts")
-    .select("id, amount_minor, currency, return_url, provider_key")
-    .eq("provider_key", provider.key)
-    .eq("provider_reference", result.providerReference)
-    .maybeSingle()
-
-  if (attemptError || !attempt) {
-    return failure("UNKNOWN_PAYMENT", "Unknown payment reference.", 404)
-  }
-
-  const { data: applied, error: applyError } = await supabase.rpc(
-    "apply_platform_payment_result",
-    {
-      payment_provider_key: provider.key,
-      reported_event_id: result.providerEventId,
-      reported_reference: result.providerReference,
-      reported_outcome: result.outcome,
-      // From our own attempt row: the test gateway is this app, so there is no
-      // independent figure for it to report, and the comparison inside the
-      // function is satisfied by construction rather than assumed.
-      reported_amount_minor: attempt.amount_minor,
-      reported_currency: attempt.currency,
-      reported_transaction_id: result.providerTransactionId ?? undefined,
-      provider_event_type: result.eventType ?? undefined,
-      raw_payload: (result.payload ?? {}) as never,
-    }
-  )
-
-  if (applyError) {
+  try {
+    processed = await withServiceTransaction((client) =>
+      processPlatformPaymentResult(client, {
+        providerKey: provider.key,
+        result,
+      })
+    )
+  } catch {
     return failure("APPLY_FAILED", "Could not record the payment.", 500)
   }
 
-  const outcome = applied?.[0]
+  if (processed.kind === "unknown_reference") {
+    return failure("UNKNOWN_PAYMENT", "Unknown payment reference.", 404)
+  }
+
+  const { attempt, outcome } = processed
 
   // The destination comes from our own attempt row, so nothing about where the
   // shopper is sent is client-supplied.
   return NextResponse.json({
-    subscriptionStatus: outcome?.subscription_status ?? null,
-    applied: outcome?.applied ?? false,
-    rejectionReason: outcome?.rejection_reason ?? null,
+    subscriptionStatus: outcome.subscription_status ?? null,
+    applied: outcome.applied ?? false,
+    rejectionReason: outcome.rejection_reason ?? null,
     returnUrl: attempt.return_url,
   })
 }

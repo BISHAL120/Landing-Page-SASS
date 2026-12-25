@@ -28,7 +28,7 @@ const Page = async ({
     notFound()
   }
 
-  const { tenant, operations } = detail
+  const { tenant, operations, provisioningJobs } = detail
   const failed = operations
     .filter((operation) => operation.state === "FAILED")
     .map((operation) => ({
@@ -45,9 +45,12 @@ const Page = async ({
 
   const facts = [
     { label: "Storage mode", value: tenant.storageMode },
-    { label: "Provisioning", value: tenant.provisioningStatus },
+    { label: "Status", value: tenant.status },
+    { label: "Legacy provisioning", value: tenant.provisioningStatus },
     { label: "Schema version", value: `v${tenant.schemaVersion}` },
     { label: "Region", value: tenant.region ?? "—" },
+    { label: "Provisioned", value: formatDate(tenant.provisionedAt) },
+    { label: "Retained until", value: formatDate(tenant.retainedUntil) },
     { label: "Last migrated", value: formatDate(tenant.lastMigratedAt) },
     { label: "Last verified", value: formatDate(tenant.lastVerifiedAt) },
     { label: "Last health check", value: formatDate(tenant.lastHealthAt) },
@@ -108,6 +111,7 @@ const Page = async ({
         storageMode={tenant.storageMode}
         failedOperations={failed}
         openOperations={open}
+        provisioningJobs={provisioningJobs}
       />
 
       <section className="flex flex-col gap-3">

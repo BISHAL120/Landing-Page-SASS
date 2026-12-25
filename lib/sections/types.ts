@@ -87,6 +87,7 @@ export type FieldKind =
   | "select"
   | "switch"
   | "number"
+  | "datetime"
   | "image"
   | "list"
 

@@ -155,7 +155,7 @@ export function SectionButton({
     <div className={cn(align === "center" && "flex justify-center")}>
       <a
         href={toSafeHref(href)}
-        className="inline-flex h-12 items-center justify-center rounded-lg px-7 text-sm font-semibold transition-opacity hover:opacity-90"
+        className="inline-flex h-12 items-center justify-center rounded-lg px-7 text-sm font-semibold transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70"
         style={{ backgroundColor: theme.accent, color: theme.accentText }}
       >
         {label}

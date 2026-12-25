@@ -1,14 +1,19 @@
 import { sslcommerz, sslcommerzConfigured, SSLCOMMERZ_KEY } from "./sslcommerz"
 import { testGateway, TEST_GATEWAY_KEY } from "./test-gateway"
+import {
+  uddoktapay,
+  uddoktapayConfigured,
+  UDDOKTAPAY_KEY,
+} from "./uddoktapay"
 import type { PaymentProvider } from "./types"
 
 /**
  * Which providers this deployment can take money through.
  *
  * Order is preference: the first is what a checkout uses when the shopper does
- * not choose, and what a store with a single option gets. SSLCommerz comes first
- * because it is the one that takes real money; the test gateway is a stand-in
- * and never appears in production.
+ * not choose, and what a store with a single option gets. UddoktaPay comes
+ * first because it is the provider chosen for now; SSLCommerz follows, and the
+ * test gateway is a stand-in that never appears in production.
  *
  * Resolved once at module load. Environment variables do not change while a
  * deployment is running, and re-reading them per request would make the list of
@@ -16,6 +21,7 @@ import type { PaymentProvider } from "./types"
  * asked.
  */
 const PROVIDERS: PaymentProvider[] = [
+  ...(uddoktapayConfigured() ? [uddoktapay] : []),
   ...(sslcommerzConfigured() ? [sslcommerz] : []),
   ...(process.env.NODE_ENV === "production" ? [] : [testGateway]),
 ]
@@ -61,4 +67,4 @@ export function publicProviders(): PublicProvider[] {
   }))
 }
 
-export { SSLCOMMERZ_KEY, TEST_GATEWAY_KEY }
+export { UDDOKTAPAY_KEY, SSLCOMMERZ_KEY, TEST_GATEWAY_KEY }

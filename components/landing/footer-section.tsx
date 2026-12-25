@@ -27,17 +27,17 @@ const FOOTER_COLUMNS = [
     links: [
       { label: "Features", href: "/#dashboard" },
       { label: "Dashboard", href: "/#dashboard" },
-      { label: "Integrations", href: "/#analytics" },
+      { label: "Analytics", href: "/#analytics" },
       { label: "Pricing", href: "/#pricing" },
     ],
   },
   {
     title: "Marketplace",
     links: [
-      { label: "All Sections", href: "/#marketplace" },
-      { label: "New Sections", href: "/#marketplace" },
-      { label: "Popular", href: "/#marketplace" },
-      { label: "Collections", href: "/#marketplace" },
+      { label: "Design Marketplace", href: "/#marketplace" },
+      { label: "Example Stores", href: "/#store-examples" },
+      { label: "Use Cases", href: "/#use-cases" },
+      { label: "FAQ", href: "/#faq" },
     ],
   },
   {
@@ -93,7 +93,8 @@ export function FooterSection() {
           <div className="col-span-2 sm:col-span-3 lg:col-span-1 lg:max-w-xs">
             <Logo />
             <p className="mt-4 text-sm leading-relaxed text-white/50">
-              The fastest way to build, launch and grow high-converting online stores.
+              The fastest way for Bangladeshi sellers to build, launch and grow
+              high-converting online stores.
             </p>
           </div>
 
@@ -107,13 +108,13 @@ export function FooterSection() {
                     {link.href ? (
                       <Link
                         href={link.href}
-                        className="text-sm text-white/50 transition-colors hover:text-white"
+                        className="rounded-sm text-sm text-white/55 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
                       >
                         {link.label}
                       </Link>
                     ) : (
                       <span
-                        className="text-sm text-white/30"
+                        className="text-sm text-white/50"
                         title="Coming soon"
                       >
                         {link.label}
@@ -128,15 +129,21 @@ export function FooterSection() {
 
         {/* Bottom bar */}
         <div className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 sm:flex-row">
-          <p className="text-xs text-white/40">&copy; 2026 Bikry</p>
+          <p className="text-xs text-white/55">&copy; 2026 Bikry</p>
 
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-1 text-xs text-white/40">
-              <Link href="/privacy" className="transition-colors hover:text-white">
+            <div className="flex items-center gap-1 text-xs text-white/55">
+              <Link
+                href="/privacy"
+                className="rounded-sm transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
+              >
                 Privacy
               </Link>
               <span aria-hidden="true">|</span>
-              <Link href="/terms" className="transition-colors hover:text-white">
+              <Link
+                href="/terms"
+                className="rounded-sm transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
+              >
                 Terms
               </Link>
             </div>
@@ -161,7 +168,7 @@ export function FooterSection() {
                     key={social.label}
                     aria-label={`${social.label} (coming soon)`}
                     title="Coming soon"
-                    className="flex size-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/30"
+                    className="flex size-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/45"
                   >
                     <HugeiconsIcon
                       icon={social.icon}

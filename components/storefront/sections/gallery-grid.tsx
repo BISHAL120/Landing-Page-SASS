@@ -22,21 +22,24 @@ export function GalleryGridSection({ props }: { props: GalleryGridProps }) {
     )
   }
 
-  // A fixed column count that collapses to one on small screens. Written as a
-  // style rather than a class because the count is data, and Tailwind cannot
-  // generate a class from a runtime value.
-  const columns = props.columns
+  // Responsive column classes (static so Tailwind emits them). A single image
+  // takes one readable column instead of a third of the row with two empty
+  // slots beside it.
+  const columns = Math.min(Math.max(props.columns, 1), images.length)
+  const gridClass =
+    columns === 1
+      ? "grid-cols-1 max-w-md"
+      : columns === 2
+        ? "grid-cols-1 sm:grid-cols-2"
+        : columns === 3
+          ? "grid-cols-1 sm:grid-cols-2 md:grid-cols-3"
+          : "grid-cols-1 sm:grid-cols-2 md:grid-cols-4"
 
   return (
     <SectionShell background={props.background} spacing={props.spacing}>
       <SectionHeading heading={props.heading} />
 
-      <ul
-        className="mt-8 grid gap-4"
-        style={{
-          gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-        }}
-      >
+      <ul className={`mt-8 grid gap-4 ${gridClass}`}>
         {images.map((image, index) => (
           <li
             key={image.storagePath}

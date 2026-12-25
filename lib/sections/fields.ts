@@ -68,6 +68,20 @@ export function numberField(
   return { name, label, kind: "number", ...options }
 }
 
+export function datetimeField(
+  name: string,
+  label: string,
+  options: { help?: string; required?: boolean } = {}
+): FieldDescriptor {
+  return {
+    name,
+    label,
+    kind: "datetime",
+    ...(options.help ? { help: options.help } : {}),
+    ...(options.required ? { required: true } : {}),
+  }
+}
+
 export function imageField(
   name: string,
   label: string,

@@ -4,31 +4,16 @@
 	"main": "src/index.ts",
 	"compatibility_date": "2026-09-12",
 	// nodejs_compat is what makes `process.env` carry the Worker's vars and
-	// secrets, which is how the email handler reads RESEND_API_KEY.
+	// secrets. The consumer no longer talks to Supabase or Postgres directly:
+	// it posts claimed outbox batches to the app's internal endpoint over HTTP.
 	"compatibility_flags": ["nodejs_compat"],
-	// The consumer shares the outbox with the app, so it needs the same project.
-	// The service role key is a secret, not a var:
-	//   pnpm wrangler secret put SUPABASE_SERVICE_ROLE_KEY \
-	//     -c workers/events-consumer/wrangler.jsonc
 	"vars": {
-		"NEXT_PUBLIC_SUPABASE_URL": "https://lcpshobrystlamnnjxug.supabase.co",
-		// Not used by this Worker, and it still has to be set. The bundle reaches
-		// `lib/supabase/config.ts` through `lib/supabase/service.ts`, and that
-		// module validates both values as it loads - so without this the Worker
-		// fails to *start* with "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is not set",
-		// which reads like a missing feature rather than a missing var and only
-		// shows up at deploy time. Deleting this line breaks the deploy.
-		//
-		// The real fix is for the config module to validate the URL for everyone
-		// and the publishable key only where a browser client is built. Recorded
-		// in plan/README.md rather than done here: it changes the module the live
-		// app's auth path loads, and it would need the app redeployed for a
-		// layering gain.
-		"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_OtM_uQCl9WMsOGnrWN--lQ_CS6Txahz"
+		// Origin of the VPS app that owns the Neon connection pool.
+		"BIKRY_APP_URL": "https://bikry.store"
 	},
-	// The database owns retries (see src/index.ts), so max_retries is a safety
-	// net for infrastructure faults only, and the dead-letter queue exists so a
-	// message that repeatedly crashes the handler is visible instead of lost.
+	// The internal shared secret is a Worker secret, not a var:
+	//   pnpm wrangler secret put MAINTENANCE_SECRET \
+	//     -c workers/events-consumer/wrangler.jsonc
 	"queues": {
 		"consumers": [
 			{

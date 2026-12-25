@@ -2,23 +2,20 @@
 
 import { revalidatePath, revalidateTag } from "next/cache"
 
+import { databaseError } from "@/lib/db/errors"
+import { withServiceTransaction, withTenantTransaction } from "@/lib/db/tenant"
 import { STOREFRONT_CACHE_TAG } from "@/lib/storefront/resolve"
-import { createClient } from "@/lib/supabase/server"
-import { createServiceClient } from "@/lib/supabase/service"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 
 import { decryptConversionToken, encryptConversionToken } from "./crypto"
 import { getConversionProvider } from "./registry"
+import {
+  getConversionIntegrationSecretFromDb,
+  markStoreConversionIntegrationVerifiedFromDb,
+  removeStoreConversionIntegrationFromDb,
+  saveStoreConversionIntegrationFromDb,
+} from "./repository"
 import type { ConversionSend } from "./types"
-
-/**
- * Configuring a store's Meta conversion tracking.
- *
- * The token is encrypted here before it is stored, and is never read back into
- * a response: the form may write it, and after that the dashboard shows only the
- * hint. `verifyConversionIntegration` is the one place the token is decrypted on
- * a merchant's behalf, and it does so to send a test event, not to return it.
- */
 
 export type IntegrationResult =
   | { ok: true; message: string }
@@ -26,10 +23,6 @@ export type IntegrationResult =
 
 function revalidateStorefront(workspaceSlug: string, storeId: string): void {
   revalidatePath(`/dashboard/${workspaceSlug}/stores/${storeId}/integrations`)
-  // The storefront resolver is cached and carries the Pixel id, so a change has
-  // to invalidate it or the page keeps the old configuration for its TTL.
-  // `revalidateTag` with an explicit zero expiry, not `updateTag`: the resolver
-  // is cached with `unstable_cache`, which only `revalidateTag` invalidates.
   revalidateTag(STOREFRONT_CACHE_TAG, { expire: 0 })
 }
 
@@ -39,11 +32,13 @@ export async function saveConversionIntegration(input: {
   pixelId: string
   testEventCode: string
   enabled: boolean
-  /** A newly entered token. Blank leaves the stored one untouched. */
   token: string
   clearToken?: boolean
 }): Promise<IntegrationResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "integration.manage")
+  const { user, workspace } = await requireWorkspaceBySlug(
+    input.workspaceSlug,
+    "integration.manage"
+  )
 
   const replacing = input.clearToken === true || input.token.trim().length > 0
 
@@ -56,8 +51,6 @@ export async function saveConversionIntegration(input: {
       ciphertext = sealed.ciphertext
       hint = sealed.hint
     } else {
-      // Encrypting is impossible without the key, and storing the token in the
-      // clear is not an option, so the save fails loudly instead.
       return {
         ok: false,
         error:
@@ -66,29 +59,29 @@ export async function saveConversionIntegration(input: {
     }
   }
 
-  const supabase = await createClient()
+  try {
+    await withTenantTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) =>
+        saveStoreConversionIntegrationFromDb(client, {
+          storeId: input.storeId,
+          pixelId: input.pixelId,
+          testEventCode: input.testEventCode,
+          enabled: input.enabled,
+          replaceToken: replacing,
+          ...(ciphertext === null ? {} : { tokenCiphertext: ciphertext }),
+          ...(hint === null ? {} : { tokenHint: hint }),
+        })
+    )
+  } catch (error) {
+    const info = databaseError(error)
+    console.error("[conversions] could not save the integration:", info.message)
 
-  const { error } = await supabase.rpc("save_store_conversion_integration", {
-    target_store_id: input.storeId,
-    p_pixel_id: input.pixelId,
-    p_test_event_code: input.testEventCode,
-    p_enabled: input.enabled,
-    p_replace_token: replacing,
-    p_token_ciphertext: ciphertext ?? undefined,
-    p_token_hint: hint ?? undefined,
-  })
-
-  if (error) {
-    console.error("[conversions] could not save the integration:", error.message)
-
-    // The database writes the merchant-facing wording for a validation failure.
     return {
       ok: false,
-      // 22023 is a validation message and 42501 is the plan gate; both are
-      // written for the merchant, so both are passed through.
       error:
-        error.code === "22023" || error.code === "42501"
-          ? error.message
+        info.code === "22023" || info.code === "42501"
+          ? info.message
           : "Could not save. Try again.",
     }
   }
@@ -102,16 +95,21 @@ export async function removeConversionIntegration(input: {
   workspaceSlug: string
   storeId: string
 }): Promise<IntegrationResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "integration.manage")
+  const { user, workspace } = await requireWorkspaceBySlug(
+    input.workspaceSlug,
+    "integration.manage"
+  )
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("remove_store_conversion_integration", {
-    target_store_id: input.storeId,
-  })
-
-  if (error) {
-    console.error("[conversions] could not remove the integration:", error.message)
+  try {
+    await withTenantTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) => removeStoreConversionIntegrationFromDb(client, input.storeId)
+    )
+  } catch (error) {
+    console.error(
+      "[conversions] could not remove the integration:",
+      databaseError(error).message
+    )
     return { ok: false, error: "Could not remove. Try again." }
   }
 
@@ -120,19 +118,14 @@ export async function removeConversionIntegration(input: {
   return { ok: true, message: "Conversion tracking removed." }
 }
 
-/**
- * Sends a test event and records the outcome.
- *
- * Reads the token through the service role because the column is not granted to
- * a merchant - after the membership check above, which is what makes that safe.
- * Meta accepts the event even under a test code, so a success here means the
- * Pixel id and token are both valid.
- */
 export async function verifyConversionIntegration(input: {
   workspaceSlug: string
   storeId: string
 }): Promise<IntegrationResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "integration.manage")
+  const { user, workspace } = await requireWorkspaceBySlug(
+    input.workspaceSlug,
+    "integration.manage"
+  )
 
   const provider = getConversionProvider("META")
 
@@ -140,13 +133,20 @@ export async function verifyConversionIntegration(input: {
     return { ok: false, error: "Meta tracking is not available." }
   }
 
-  const service = createServiceClient()
+  let secret: Awaited<ReturnType<typeof getConversionIntegrationSecretFromDb>>
 
-  const { data: secrets } = await service.rpc("conversion_integration_secret", {
-    target_store_id: input.storeId,
-  })
-
-  const secret = (secrets ?? [])[0]
+  try {
+    secret = await withServiceTransaction(
+      (client) => getConversionIntegrationSecretFromDb(client, input.storeId),
+      { workspaceId: workspace.id }
+    )
+  } catch (error) {
+    console.error(
+      "[conversions] could not read the integration secret:",
+      databaseError(error).message
+    )
+    secret = null
+  }
 
   if (!secret?.pixel_id || !secret.token_ciphertext) {
     return { ok: false, error: "Add a Pixel id and an access token first." }
@@ -180,13 +180,22 @@ export async function verifyConversionIntegration(input: {
     event
   )
 
-  const supabase = await createClient()
-
-  await supabase.rpc("mark_store_conversion_integration_verified", {
-    target_store_id: input.storeId,
-    p_ok: result.ok,
-    p_error: result.ok ? undefined : result.error,
-  })
+  try {
+    await withTenantTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) =>
+        markStoreConversionIntegrationVerifiedFromDb(client, {
+          storeId: input.storeId,
+          ok: result.ok,
+          ...(result.ok ? {} : { error: result.error }),
+        })
+    )
+  } catch (error) {
+    console.error(
+      "[conversions] could not record the verification:",
+      databaseError(error).message
+    )
+  }
 
   revalidateStorefront(input.workspaceSlug, input.storeId)
 

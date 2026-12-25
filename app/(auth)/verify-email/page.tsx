@@ -1,8 +1,8 @@
 import { cookies } from "next/headers"
 
 import VerifyEmail from "@/components/auth/verifyEmail/verify-email"
+import { SIGNUP_EMAIL_COOKIE } from "@/lib/auth/cookies"
 import { getCurrentUser } from "@/lib/auth/session"
-import { SIGNUP_EMAIL_COOKIE } from "@/lib/supabase/cookies"
 
 const Page = async () => {
   // The address comes from a short-lived cookie set at signup, not from the

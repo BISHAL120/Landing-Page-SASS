@@ -1,3 +1,5 @@
+import { BD_LOCALE, BD_TIME_ZONE } from "@/lib/locale/bd"
+
 const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const
 
 export function formatBytes(bytes: number | null): string {
@@ -24,40 +26,49 @@ export function formatNumber(value: number | null): string {
     return "Unlimited"
   }
 
-  return value.toLocaleString("en-US")
+  return value.toLocaleString(BD_LOCALE)
 }
 
 /**
- * A stored timestamp as a date, in the platform's locale.
+ * A stored timestamp as a date, in the platform's locale and Bangladesh time.
  *
- * An explicit locale rather than the runtime default: these are rendered on the
- * server, and a date that changes shape between the server and the browser is a
- * hydration mismatch waiting to happen.
+ * An explicit locale and time zone rather than the runtime default: these are
+ * rendered on the server, and a date that changes shape between the server and
+ * the browser is a hydration mismatch waiting to happen. Dhaka time makes a
+ * UTC instant render as the local day a Bangladeshi merchant expects.
  */
-export function formatDate(value: string | null): string {
+export function formatDate(
+  value: string | null,
+  timeZone: string = BD_TIME_ZONE
+): string {
   if (!value) {
     return "—"
   }
 
-  return new Date(value).toLocaleDateString("en-US", {
+  return new Date(value).toLocaleDateString(BD_LOCALE, {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone,
   })
 }
 
-/** The same, with the time of day. Used where "when exactly" matters. */
-export function formatDateTime(value: string | null): string {
+/** The same, with the time of day, also in Bangladesh time by default. */
+export function formatDateTime(
+  value: string | null,
+  timeZone: string = BD_TIME_ZONE
+): string {
   if (!value) {
     return "—"
   }
 
-  return new Date(value).toLocaleString("en-US", {
+  return new Date(value).toLocaleString(BD_LOCALE, {
     day: "numeric",
     month: "short",
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone,
   })
 }
 

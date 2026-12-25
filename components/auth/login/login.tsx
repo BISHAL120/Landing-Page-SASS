@@ -93,7 +93,7 @@ const Login = ({
               placeholder="you@example.com"
               autoComplete="email"
               aria-invalid={Boolean(errors.email)}
-              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
               {...register("email")}
             />
             {errors.email && (
@@ -114,14 +114,14 @@ const Login = ({
                 placeholder="••••••••"
                 autoComplete="current-password"
                 aria-invalid={Boolean(errors.password)}
-                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
+                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
                 {...register("password")}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-white/40 transition-colors hover:text-white/70"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-white/55 transition-colors hover:text-white/80 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FF5C00]"
               >
                 <HugeiconsIcon
                   icon={showPassword ? EyeOffIcon : EyeIcon}
@@ -154,7 +154,7 @@ const Login = ({
             </label>
             <Link
               href="/forgot-password"
-              className="text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+              className="rounded-sm text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
             >
               Forgot password?
             </Link>
@@ -183,13 +183,13 @@ const Login = ({
                 ? `?next=${encodeURIComponent(redirectTo)}`
                 : ""
             }`}
-            className="font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+            className="rounded-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
           >
             Create an account
           </Link>
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-white/40">
+        <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-white/55">
           <HugeiconsIcon icon={LockIcon} className="size-3.5" />
           <span>Secure sign in</span>
         </div>

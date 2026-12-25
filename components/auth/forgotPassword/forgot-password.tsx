@@ -83,7 +83,7 @@ const ForgotPassword = () => {
               placeholder="you@example.com"
               autoComplete="email"
               aria-invalid={Boolean(errors.email)}
-              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
               {...register("email")}
             />
             {errors.email && (
@@ -116,22 +116,22 @@ const ForgotPassword = () => {
 
         <div className="mt-8 flex items-center gap-4">
           <div className="h-px flex-1 bg-white/10" />
-          <span className="text-xs text-white/40">or</span>
+          <span className="text-xs text-white/55">or</span>
           <div className="h-px flex-1 bg-white/10" />
         </div>
 
         <div className="mt-6 text-center text-sm">
           <Link
             href="/login"
-            className="font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+            className="rounded-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
           >
             Back to sign in
           </Link>
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-white/40">
+        <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-white/55">
           <HugeiconsIcon icon={Shield01Icon} className="size-3.5" />
-          <span>For security, the link expires in 30 minutes.</span>
+          <span>For security, the link expires in 60 minutes.</span>
         </div>
       </div>
     </div>

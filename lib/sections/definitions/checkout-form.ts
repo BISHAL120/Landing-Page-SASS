@@ -49,7 +49,7 @@ export const checkoutForm: SectionDefinition<CheckoutFormProps> = {
       maxLength: 120,
     }),
     textareaField("subheading", "Supporting text", {
-      placeholder: "Delivery within 3-5 working days.",
+      placeholder: "We will confirm delivery after you order.",
       maxLength: 300,
     }),
     textField("buttonLabel", "Button label", {

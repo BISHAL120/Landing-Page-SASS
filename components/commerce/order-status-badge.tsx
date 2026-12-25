@@ -13,6 +13,7 @@ import type { OrderStatus, PaymentAttemptRow } from "@/lib/commerce/queries"
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   DRAFT: "Draft",
   PENDING_PAYMENT: "Awaiting payment",
+  PENDING_CONFIRMATION: "Pending confirmation",
   PAID: "Paid",
   PROCESSING: "Processing",
   COMPLETED: "Completed",
@@ -27,6 +28,7 @@ const STATUS_STYLES: Record<OrderStatus, string> = {
   // Amber rather than red: an unpaid order is usually a shopper mid-checkout,
   // not a problem.
   PENDING_PAYMENT: "border-amber-500/40 text-amber-400",
+  PENDING_CONFIRMATION: "border-amber-500/40 text-amber-400",
   PAID: "border-emerald-500/40 text-emerald-400",
   PROCESSING: "border-sky-500/40 text-sky-400",
   COMPLETED: "border-white/20 text-white/70",
@@ -62,6 +64,10 @@ export const PAYMENT_ATTEMPT_LABELS: Record<
 export const ORDER_FILTERS: { value: OrderStatus | "ALL"; label: string }[] = [
   { value: "ALL", label: "All" },
   { value: "PENDING_PAYMENT", label: ORDER_STATUS_LABELS.PENDING_PAYMENT },
+  {
+    value: "PENDING_CONFIRMATION",
+    label: ORDER_STATUS_LABELS.PENDING_CONFIRMATION,
+  },
   { value: "PAID", label: ORDER_STATUS_LABELS.PAID },
   { value: "PROCESSING", label: ORDER_STATUS_LABELS.PROCESSING },
   { value: "COMPLETED", label: ORDER_STATUS_LABELS.COMPLETED },

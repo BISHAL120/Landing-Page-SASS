@@ -141,7 +141,7 @@ async function main() {
 
   // A probe that throws must be reported unknown rather than omitted.
   const broken = {
-    from() {
+    async query() {
       throw new Error("database unavailable")
     },
   } as unknown as Parameters<typeof getPlatformHealth>[0]

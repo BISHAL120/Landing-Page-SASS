@@ -1,13 +1,14 @@
 /**
  * Alert severity, transition detection and dispatch.
  *
- * Pure - the database client and the webhook are stubbed. What is being tested
- * is the decision: which component pages, which changes are worth notifying on,
- * and that an UNKNOWN is a ticket rather than silence.
+ * Mocked - the database client and the webhook are stubbed. What is being
+ * tested is the decision: which component pages, which changes are worth
+ * notifying on, and that an UNKNOWN is a ticket rather than silence.
  *
  *   pnpm test:units
  */
 import { createChecker } from "../helpers/env.ts"
+import type { QueryClient } from "../../lib/db/query.ts"
 import {
   alertableStatus,
   dispatchAlertTransitions,
@@ -36,22 +37,23 @@ function healthOf(
 }
 
 function stubClient(results: Record<string, string>) {
-  const calls: { name: string; args: Record<string, unknown> }[] = []
+  const calls: { name: string; args: unknown[] }[] = []
 
-  const client = {
-    rpc(name: string, args: Record<string, unknown>) {
-      calls.push({ name, args })
+  const client: QueryClient = {
+    async query(text, params = []) {
+      const match = text.match(/FROM\s+([a-z_]+)\(/)
+      const name = match?.[1] ?? ""
+      calls.push({ name, args: params })
 
-      return Promise.resolve({ data: results[name] ?? null, error: null })
+      const value = results[name]
+      return { rows: value === undefined ? [] : [{ value }] }
     },
-  } as unknown as StubClient
+  }
 
-  return { client, calls }
+  return { client: client as StubClient, calls }
 }
 
 async function main() {
-  // --- Severity ------------------------------------------------------------
-
   check("a dead-lettered outbox pages", severityFor("outbox") === "PAGE")
 
   check(
@@ -74,10 +76,6 @@ async function main() {
   check("unhealthy is alertable", alertableStatus("UNHEALTHY"))
   check("unknown is alertable", alertableStatus("UNKNOWN"))
 
-  // --- Transitions ---------------------------------------------------------
-
-  // A degraded PAGE component opens once; a healthy one that was alerting
-  // resolves; a component still broken (UPDATED) does not re-notify.
   const opening = stubClient({
     record_platform_alert: "OPENED",
     resolve_platform_alert: "RESOLVED",
@@ -130,8 +128,6 @@ async function main() {
     stillBrokenTransitions
   )
 
-  // UNKNOWN is a monitoring blind spot: a ticket even for a component that
-  // would page if it were readable.
   const blind = stubClient({ record_platform_alert: "OPENED" })
 
   const blindTransitions = await evaluateAlerts(
@@ -146,8 +142,6 @@ async function main() {
       blindTransitions[0]?.detail.startsWith("UNKNOWN"),
     blindTransitions
   )
-
-  // --- Dispatch ------------------------------------------------------------
 
   delete process.env.ALERT_WEBHOOK_URL
 
@@ -204,8 +198,6 @@ async function main() {
     body
   )
 
-  // A webhook that refuses must be reported, not thrown - it must not fail the
-  // sweep that does the real work.
   globalThis.fetch = (async () =>
     new Response("nope", { status: 500 })) as typeof fetch
 

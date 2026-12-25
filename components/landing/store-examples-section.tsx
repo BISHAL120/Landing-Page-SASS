@@ -87,7 +87,7 @@ function StoreCard({ store }: { store: (typeof STORES)[number] }) {
     <article className="group relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-[#121212] transition-colors hover:border-[#FF5C00]/40">
       <Image
         src={store.image}
-        alt={`${store.name} storefront`}
+        alt={`${store.name} example storefront`}
         fill
         sizes="(min-width: 1024px) 20vw, (min-width: 640px) 50vw, 100vw"
         className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
@@ -121,9 +121,6 @@ export function StoreExamplesSection() {
       // heading when the nav links here.
       className="relative isolate scroll-mt-28 overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
-      <h2 id="store-examples-heading" className="sr-only">
-        Stores built with Bikry
-      </h2>
       <BackgroundArcs />
       <div
         aria-hidden="true"
@@ -134,13 +131,17 @@ export function StoreExamplesSection() {
         {/* Intro */}
         <div className="mx-auto max-w-3xl text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF5C00]">
-            Real Stores. Real Results.
+            Example Storefronts
           </p>
-          <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          <h2
+            id="store-examples-heading"
+            className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+          >
             Stores Built with Bikry
           </h2>
           <p className="mt-4 text-base text-pretty text-white/60 sm:text-lg">
-            See how merchants turn one product into a focused storefront.
+            Example storefronts built with Bikry sections — templates that show
+            what a single-product store can look like, not live merchants.
           </p>
         </div>
 
@@ -169,7 +170,7 @@ export function StoreExamplesSection() {
         <div className="mt-12 text-center sm:mt-14">
           <Link
             href="/#marketplace"
-            className="inline-flex items-center gap-2 rounded-full border-2 border-[#FF5C00] px-8 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF5C00] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)]"
+            className="inline-flex items-center gap-2 rounded-full border-2 border-[#FF5C00] px-8 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF5C00] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
           >
             View More Examples
           </Link>

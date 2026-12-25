@@ -1,24 +1,16 @@
-import { consumeMessages, settleEvent } from "./consume"
+import { rpc } from "../db/query"
+import { consumeMessages, settleEvent } from "./consume.ts"
 import type {
   DispatchResult,
   EventsClient,
   OutboxEvent,
   OutboxSend,
-} from "./outbox"
+} from "./outbox.ts"
 
-/**
- * Moves claimed outbox rows onto the transport.
- *
- * The outbox is the queue of record and the database owns retrying, so this is
- * a publisher and nothing more: claim a batch, hand it over, and let the
- * consumer settle each row. What it must never do is claim rows it cannot
- * deliver - a row claimed and then dropped would burn one of its five attempts
- * without anyone having tried.
- *
- * With no `send` (plain `next dev`, where no queue binding exists) the batch is
- * consumed in-process instead, so local development exercises the same handlers
- * the deployed consumer runs.
- */
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 export async function dispatchPendingOutbox({
   client,
   send,
@@ -28,16 +20,14 @@ export async function dispatchPendingOutbox({
   send?: OutboxSend
   limit?: number
 }): Promise<DispatchResult> {
-  const { data, error } = await client.rpc("claim_outbox_events", {
-    p_limit: limit,
-  })
+  let events: OutboxEvent[]
 
-  if (error) {
-    console.error("[outbox] could not claim events:", error.message)
+  try {
+    events = await rpc<OutboxEvent>(client, "claim_outbox_events", [limit])
+  } catch (error) {
+    console.error("[outbox] could not claim events:", messageOf(error))
     return { claimed: 0, inline: false }
   }
-
-  const events = (data ?? []) as OutboxEvent[]
 
   if (events.length === 0) {
     return { claimed: 0, inline: false }
@@ -54,9 +44,6 @@ export async function dispatchPendingOutbox({
     return { claimed: events.length, inline: false }
   }
 
-  // The transport refused the batch, so nothing was delivered. Settling each row
-  // as failed puts it back with the normal backoff (rather than leaving it
-  // PROCESSING until the lease lapses), and keeps the attempt ceiling honest.
   console.error("[outbox] could not publish batch:", published.error)
 
   for (const event of events) {

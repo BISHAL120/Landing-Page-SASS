@@ -1,57 +1,38 @@
+import { rpc, rpcScalar } from "../../db/query.ts"
 import type {
   EventsClient,
   HandlerResult,
   OutboxEvent,
-} from "../outbox"
-
-/**
- * The notification email for an event.
- *
- * Moved here from `lib/notifications/dispatch.ts` when the outbox gained a real
- * transport: the copy is unchanged, but the caller is now the queue consumer
- * rather than the maintenance sweep.
- */
+} from "../outbox.ts"
 
 type Message = {
   subject: string
   body: string
 }
 
-/** Minor units to a readable amount, for the message body. */
 function formatAmount(minor: unknown, currency: unknown): string {
   if (typeof minor !== "number") {
     return ""
   }
 
-  const code = typeof currency === "string" && currency ? currency : "USD"
+  const code = typeof currency === "string" && currency ? currency : "BDT"
 
   try {
-    return new Intl.NumberFormat("en-US", {
+    return new Intl.NumberFormat("en-BD", {
       style: "currency",
       currency: code,
+      currencyDisplay: "narrowSymbol",
     }).format(minor / 100)
   } catch {
-    // An unrecognised currency code is not worth failing a notification over.
     return `${minor / 100} ${code}`
   }
 }
 
-/**
- * What to say for a topic.
- *
- * An unknown topic returns null rather than a generic message: a row nobody has
- * written copy for is a deployment that is ahead of its consumer, and delivering
- * "something happened" helps nobody. It is marked delivered so it stops being
- * retried, and the gap is the missing case in this switch.
- */
 function messageFor(event: OutboxEvent): Message | null {
   const store = event.store_id ? "your store" : "your workspace"
 
   switch (event.topic) {
     case "order.paid":
-      // A withheld order's amount is the detail the plan limit holds back, so
-      // the email announces the sale without it. Telling a merchant "$25" and
-      // then refusing to say what it was for would be worse than either.
       if (event.payload.withheld === true) {
         return {
           subject: "A new order came in — past your plan's limit",
@@ -95,9 +76,6 @@ function messageFor(event: OutboxEvent): Message | null {
       }
 
     case "order.paid_after_close":
-      // The one outcome a merchant cannot see in their own dashboard: money
-      // taken for an order that will not be fulfilled. Worth an email of its own
-      // rather than a line in a summary.
       return {
         subject: "Action needed: payment received for a closed order",
         body:
@@ -121,9 +99,6 @@ async function sendEmail(
   const sender = process.env.EMAIL_SENDER
   const senderName = process.env.EMAIL_SENDER_NAME ?? "Bikry"
 
-  // Nothing to send with. Reported as a failure rather than swallowed, so the
-  // event stays pending and an operator sees the queue growing instead of
-  // finding out from a merchant who was never told.
   if (!apiKey || !sender) {
     return { ok: false, error: "RESEND_API_KEY or EMAIL_SENDER is not set" }
   }
@@ -163,14 +138,19 @@ export async function handleEmailEvent(
   client: EventsClient,
   event: OutboxEvent
 ): Promise<HandlerResult> {
-  // Resolved before the copy is chosen rather than inside it, because a
-  // withheld order changes what the message may say.
   if (event.topic === "order.paid" && typeof event.payload.orderId === "string") {
-    const { data: withheld } = await client.rpc("is_order_withheld", {
-      target_order_id: event.payload.orderId,
-    })
+    let withheld = false
 
-    event.payload = { ...event.payload, withheld: withheld === true }
+    try {
+      const value = await rpcScalar<boolean>(client, "is_order_withheld", [
+        event.payload.orderId,
+      ])
+      withheld = value === true
+    } catch {
+      withheld = false
+    }
+
+    event.payload = { ...event.payload, withheld }
   }
 
   const message = messageFor(event)
@@ -180,21 +160,27 @@ export async function handleEmailEvent(
     return { ok: true }
   }
 
-  // One lookup per event rather than one per recipient: the audience is the
-  // workspace's owners and admins, which does not change between events.
-  const { data: recipients, error: recipientError } = await client.rpc(
-    "workspace_notification_recipients",
-    { target_workspace_id: event.workspace_id }
-  )
+  let recipients: { email: string | null }[] = []
+  let recipientError: string | null = null
 
-  const addresses = (recipients ?? [])
+  try {
+    recipients = await rpc<{ email: string | null }>(
+      client,
+      "workspace_notification_recipients",
+      [event.workspace_id]
+    )
+  } catch (error) {
+    recipientError = error instanceof Error ? error.message : String(error)
+  }
+
+  const addresses = recipients
     .map((row) => row.email)
     .filter((email): email is string => typeof email === "string" && email.includes("@"))
 
   if (recipientError || addresses.length === 0) {
     return {
       ok: false,
-      error: recipientError?.message ?? "No recipients in this workspace",
+      error: recipientError ?? "No recipients in this workspace",
     }
   }
 

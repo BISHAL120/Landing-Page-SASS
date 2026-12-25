@@ -1,33 +1,21 @@
-import { createClient } from "@supabase/supabase-js"
-
-import { deliverPendingConversionsWith } from "../../../lib/conversions/deliver"
-import { consumeMessages } from "../../../lib/events/consume"
-import type { OutboxEvent } from "../../../lib/events/outbox"
-import type { Database } from "../../../lib/supabase/types"
+import { isOutboxEvent, type OutboxEvent } from "../../../lib/events/outbox"
 
 /**
  * The outbox queue consumer.
  *
- * A Worker of its own rather than a handler on the app. `@opennextjs/cloudflare`
- * generates the app's worker entry and overwrites it on every build, and it
- * exports no `queue()` — so there is nowhere for this to live in that bundle.
- * Keeping it separate also means a slow delivery cannot occupy the worker that
- * serves storefronts.
- *
- * It does not decide retries. The database owns them: `claim_outbox_events` took
- * a lease on every message in the batch, and `consumeMessages` settles each row
- * through `settle_outbox_event`, which applies the backoff and dead-letters at
- * the attempt ceiling. So this deliberately never throws — a thrown error would
- * make the queue redeliver work whose outcome was already recorded, and a
- * merchant would be emailed twice for one sale.
+ * Cloudflare Workers cannot open the TCP sockets the Node pg driver needs for
+ * Neon, so this Worker does not hold a database client. It forwards each
+ * claimed batch to the app's secret-gated internal endpoint, which runs the
+ * outbox settlement and conversion delivery on the VPS app process through the
+ * shared pg pool. That keeps the worker free of Supabase and Neon credentials:
+ * it only needs the app origin and the internal shared secret.
  */
 
 type Env = {
-  NEXT_PUBLIC_SUPABASE_URL: string
-  SUPABASE_SERVICE_ROLE_KEY: string
+  BIKRY_APP_URL: string
+  MAINTENANCE_SECRET: string
 }
 
-/** The parts of the queue message API this handler uses. */
 type QueueMessage<T> = {
   id: string
   body: T
@@ -39,28 +27,6 @@ type QueueMessage<T> = {
 type MessageBatch<T> = {
   queue: string
   messages: QueueMessage<T>[]
-}
-
-/**
- * Narrows a message body to an outbox event.
- *
- * A message that arrived before a producer was redeployed, or a hand-sent test
- * message, should be dropped rather than crash the batch.
- */
-function isOutboxEvent(body: unknown): body is OutboxEvent {
-  if (typeof body !== "object" || body === null) {
-    return false
-  }
-
-  const candidate = body as Partial<OutboxEvent>
-
-  return (
-    typeof candidate.id === "string" &&
-    typeof candidate.topic === "string" &&
-    typeof candidate.workspace_id === "string" &&
-    candidate.payload !== null &&
-    typeof candidate.payload === "object"
-  )
 }
 
 const consumer = {
@@ -81,34 +47,54 @@ const consumer = {
       return
     }
 
-    const client = createClient<Database>(
-      env.NEXT_PUBLIC_SUPABASE_URL,
-      env.SUPABASE_SERVICE_ROLE_KEY,
-      { auth: { persistSession: false, autoRefreshToken: false } }
-    )
+    const origin = env.BIKRY_APP_URL?.trim().replace(/\/+$/, "")
+    const secret = env.MAINTENANCE_SECRET?.trim()
 
-    const result = await consumeMessages(client, events)
+    if (!origin || !secret) {
+      console.warn(
+        "[consumer] BIKRY_APP_URL or MAINTENANCE_SECRET is not configured; dropping batch"
+      )
+      return
+    }
 
-    console.log(
-      `[consumer] queue=${batch.queue} handled=${result.handled} ` +
-        `failed=${result.failed} skipped=${result.skipped}`
-    )
+    try {
+      const response = await fetch(`${origin}/api/v1/internal/events-consumer`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${secret}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ events }),
+        signal: AbortSignal.timeout(20_000),
+      })
 
-    // A verified payment queues a Purchase conversion in the same transaction
-    // that records the payment. Draining here is what makes it go out
-    // promptly rather than at the next maintenance sweep - the sweep is the
-    // backstop. Never throws, so a slow ad provider cannot fail the batch and
-    // cause the merchants' notifications to be redelivered.
-    const conversions = await deliverPendingConversionsWith(client)
+      if (!response.ok) {
+        console.warn(
+          `[consumer] internal endpoint answered ${response.status}; rows keep their lease and are reclaimable`
+        )
+        return
+      }
 
-    if (conversions.claimed > 0) {
+      const body = (await response.json().catch(() => null)) as {
+        handled?: number
+        failed?: number
+        skipped?: number
+        conversions?: { claimed?: number; delivered?: number; failed?: number }
+      } | null
+
       console.log(
-        `[consumer] conversions claimed=${conversions.claimed} ` +
-          `delivered=${conversions.delivered} failed=${conversions.failed}`
+        `[consumer] queue=${batch.queue} handled=${body?.handled ?? 0} ` +
+          `failed=${body?.failed ?? 0} skipped=${body?.skipped ?? 0}` +
+          (body?.conversions?.claimed
+            ? ` conversions claimed=${body.conversions.claimed} delivered=${body.conversions.delivered} failed=${body.conversions.failed}`
+            : "")
+      )
+    } catch (error) {
+      console.warn(
+        `[consumer] could not reach the app: ${error instanceof Error ? error.message : String(error)}`
       )
     }
   },
 }
 
 export default consumer
-

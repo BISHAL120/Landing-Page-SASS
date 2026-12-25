@@ -28,12 +28,22 @@ export const MAX_PRODUCT_IMAGE_BYTES = 1_572_864 // 1.5 * 1024 * 1024
  * The limit that actually applies to a workspace.
  *
  * `null` means the plan sets no limit, in which case the platform cap is the
- * only constraint.
+ * only constraint. A plan limit can only tighten that cap. Anything that is
+ * not a usable byte count fails closed at 0 (the same value `getLimit`
+ * returns when the entitlement is not granted or cannot be read): a `NaN`
+ * limit would otherwise slip past every `size > limit` comparison and turn
+ * the upload ceiling into no ceiling at all.
  */
 export function effectiveImageLimit(planLimit: number | null): number {
-  return planLimit === null
-    ? MAX_PRODUCT_IMAGE_BYTES
-    : Math.min(planLimit, MAX_PRODUCT_IMAGE_BYTES)
+  if (planLimit === null) {
+    return MAX_PRODUCT_IMAGE_BYTES
+  }
+
+  if (Number.isNaN(planLimit) || planLimit <= 0) {
+    return 0
+  }
+
+  return Math.min(planLimit, MAX_PRODUCT_IMAGE_BYTES)
 }
 
 /**

@@ -1,6 +1,7 @@
 "use client"
 
 import { SectionButton, SectionShell } from "../section-shell"
+import { ProductWhatsAppButton } from "../whatsapp-button"
 import { useStorefrontData, useStorefrontTheme } from "../context"
 import { formatPrice } from "@/lib/stores/schema"
 import type { ProductDetailsProps } from "@/lib/sections/definitions/product-details"
@@ -130,7 +131,10 @@ export function ProductDetailsSection({
           </div>
         )}
 
-        <SectionButton label={props.ctaLabel} href={props.ctaHref} />
+        <div className="flex flex-wrap items-center gap-3">
+          <SectionButton label={props.ctaLabel} href={props.ctaHref} />
+          <ProductWhatsAppButton />
+        </div>
       </div>
     </SectionShell>
   )

@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { BD_PHONE_ERROR, normalizeBdPhone } from "@/lib/locale/bd"
+
 /**
  * Validation contracts shared by the auth forms and the server actions.
  *
@@ -28,6 +30,14 @@ export const signUpSchema = z
   .object({
     fullName: z.string().min(2, "Full name must be at least 2 characters"),
     email: emailSchema,
+    // Bangladesh-only launch: a BD mobile is required at signup so the
+    // merchant can be reached for COD/courier/account recovery. Stored
+    // normalised to +8801XXXXXXXXX by the transform.
+    phone: z
+      .string()
+      .min(1, "Mobile number is required")
+      .refine((value) => normalizeBdPhone(value) !== null, BD_PHONE_ERROR)
+      .transform((value) => normalizeBdPhone(value) ?? value),
     password: passwordSchema,
     // Typed twice so a slip cannot become an account the person cannot sign in
     // to. The rule lives in the shared schema rather than only in the form, so

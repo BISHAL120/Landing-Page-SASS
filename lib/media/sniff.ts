@@ -74,3 +74,21 @@ export function sniffImageType(bytes: Uint8Array): string | null {
 
   return null
 }
+
+/**
+ * True only when the bytes are exactly the image type the request declared.
+ *
+ * The sniffer only ever returns one of the four accepted types, so equality
+ * also proves the declared type is an accepted one. This is the comparison
+ * the upload endpoint makes before storing anything; it lives here so the
+ * endpoint and its tests exercise the same code rather than two copies of
+ * the rule.
+ */
+export function declaredImageTypeMatches(
+  declared: string,
+  bytes: Uint8Array
+): boolean {
+  const sniffed = sniffImageType(bytes)
+
+  return sniffed !== null && sniffed === declared
+}

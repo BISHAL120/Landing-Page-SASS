@@ -1,0 +1,37 @@
+# Caddy reverse proxy for the VPS deployment.
+#
+# Replace `bikry.store` with the production domain in every site address below
+# (and in the placeholder email). Cloudflare DNS points the apex, www and the
+# storefront wildcard at this host, proxied.
+#
+# TLS (recommended, proxied DNS): Cloudflare Origin CA certificate mounted at
+# deploy/certs/origin.pem + origin.key, Cloudflare SSL/TLS mode Full (strict).
+# TLS (direct/automatic, wildcard): Caddy's built-in ACME cannot issue a
+# wildcard certificate over HTTP-01; build Caddy with the Cloudflare DNS plugin
+# (xcaddy build --with github.com/caddy-dns/cloudflare) and replace the `tls`
+# line with:
+#
+#   tls {$ACME_EMAIL:ops@bikry.store} {
+#       dns cloudflare {env.CLOUDFLARE_DNS_API_TOKEN}
+#   }
+#
+# which uses Let's Encrypt DNS-01 for the apex and *.bikry.store.
+
+{
+	email ops@bikry.store
+}
+
+bikry.store, www.bikry.store, *.bikry.store {
+	tls /etc/caddy/certs/origin.pem /etc/caddy/certs/origin.key
+
+	reverse_proxy app:3000 {
+		# Disable response buffering so Next.js streaming/Suspense works.
+		flush_interval -1
+	}
+
+	encode zstd gzip
+
+	header {
+		-Server
+	}
+}

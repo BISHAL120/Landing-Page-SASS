@@ -36,13 +36,13 @@ const Page = async () => {
           >
             <p className="text-sm text-white/50">{card.label}</p>
             <p className="mt-2 text-2xl font-semibold text-white">{card.value}</p>
-            {card.hint && <p className="mt-1.5 text-xs text-white/35">{card.hint}</p>}
+            {card.hint && <p className="mt-1.5 text-xs text-white/55">{card.hint}</p>}
           </div>
         ))}
       </div>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium tracking-wide text-white/40 uppercase">
+        <h2 className="text-sm font-medium tracking-wide text-white/55 uppercase">
           Workspaces per plan
         </h2>
 
@@ -95,7 +95,7 @@ const Page = async () => {
             className="flex flex-col gap-0.5 rounded-xl border border-white/10 bg-[#121212] px-4 py-3 transition-colors hover:border-[#FF5C00]/40 hover:bg-white/[0.03]"
           >
             <span className="text-sm font-medium text-white">{link.label}</span>
-            <span className="text-xs text-white/40">{link.hint}</span>
+            <span className="text-xs text-white/55">{link.hint}</span>
           </Link>
         ))}
       </section>

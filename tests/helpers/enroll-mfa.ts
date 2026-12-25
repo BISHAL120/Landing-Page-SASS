@@ -1,59 +1,77 @@
 /**
- * Enrolls a TOTP factor for a user and prints the secret.
+ * Enrolls a TOTP factor for a user in the application-owned auth tables and
+ * prints the secret.
  *
- * There is no MFA enrollment UI yet (it belongs with account settings in a
- * later phase), so this makes the 2FA sign-in flow testable now.
+ * Replaces the removed Supabase Auth helper: the factor is stored encrypted in
+ * public.auth_totp_factors, and the code an authenticator app produces is
+ * verified by lib/auth/totp.ts.
  *
- *   node --env-file=.env.local --experimental-strip-types tests/helpers/enroll-mfa.ts <email> <password>
+ *   node --env-file-if-exists=.env --env-file-if-exists=.env.local \
+ *     --experimental-strip-types tests/helpers/enroll-mfa.ts <email>
  */
-import { createClient } from "@supabase/supabase-js"
+import { Pool } from "pg"
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+import { encryptTotpSecret } from "../../lib/auth/secret-box.ts"
+import { generateTotpSecret } from "../../lib/auth/totp.ts"
 
-if (!url || !anonKey) {
-  console.error("Missing env. Is .env.local populated?")
+const connectionString =
+  process.env.DATABASE_URL_UNPOOLED?.trim() || process.env.DATABASE_URL?.trim()
+const email = process.argv[2]?.trim().toLowerCase()
+
+if (!connectionString) {
+  console.error("Missing DATABASE_URL (or DATABASE_URL_UNPOOLED).")
   process.exit(2)
 }
-const [email, password] = process.argv.slice(2)
 
-if (!email || !password) {
-  console.error("Usage: enroll-mfa.ts <email> <password>")
+if (!email) {
+  console.error("Usage: enroll-mfa.ts <email>")
   process.exit(2)
 }
 
-const supabase = createClient(url, anonKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-})
-
-const { error: signInError } = await supabase.auth.signInWithPassword({
-  email,
-  password,
-})
-
-if (signInError) {
-  console.error("Sign-in failed:", signInError.message)
-  process.exit(1)
+if (!process.env.AUTH_TOTP_ENCRYPTION_KEY?.trim()) {
+  console.error("Missing AUTH_TOTP_ENCRYPTION_KEY.")
+  process.exit(2)
 }
 
-// Clear anything half-finished so repeated runs do not accumulate factors.
-const { data: existing } = await supabase.auth.mfa.listFactors()
+const pool = new Pool({ connectionString })
+const client = await pool.connect()
 
-for (const factor of existing?.all ?? []) {
-  if (factor.status === "unverified") {
-    await supabase.auth.mfa.unenroll({ factorId: factor.id })
+try {
+  await client.query("begin")
+  await client.query("select set_config($1, $2, true)", ["app.actor", "service"])
+
+  const user = await client.query(
+    "select id::text as id from public.auth_users where lower(email) = $1",
+    [email]
+  )
+  const userId = (user.rows[0] as { id: string } | undefined)?.id
+
+  if (!userId) {
+    throw new Error(`No auth user for ${email}`)
   }
+
+  await client.query(
+    "delete from public.auth_totp_factors where user_id = $1 and verified_at is null",
+    [userId]
+  )
+
+  const secret = generateTotpSecret()
+  const factor = await client.query(
+    `insert into public.auth_totp_factors (user_id, secret_encrypted)
+     values ($1, $2)
+     returning id::text as id`,
+    [userId, encryptTotpSecret(secret)]
+  )
+  const factorId = (factor.rows[0] as { id: string }).id
+
+  await client.query("commit")
+  console.log(`factorId: ${factorId}`)
+  console.log(`secret:   ${secret}`)
+} catch (error) {
+  await client.query("rollback").catch(() => {})
+  console.error(error instanceof Error ? error.message : String(error))
+  process.exitCode = 1
+} finally {
+  client.release()
+  await pool.end()
 }
-
-const { data, error } = await supabase.auth.mfa.enroll({
-  factorType: "totp",
-  friendlyName: "Test Authenticator",
-})
-
-if (error || !data?.totp) {
-  console.error("Enroll failed:", error?.message ?? "no totp returned")
-  process.exit(1)
-}
-
-console.log(`factorId: ${data.id}`)
-console.log(`secret:   ${data.totp.secret}`)

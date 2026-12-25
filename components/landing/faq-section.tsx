@@ -16,6 +16,16 @@ import {
 
 const FAQ_ITEMS = [
   {
+    question: "Is Bikry built for Bangladeshi sellers?",
+    answer:
+      "Yes. Bikry is focused on Bangladesh: plans and stores are priced in BDT (৳), checkouts take local payments through UddoktaPay (bKash, Nagad, Rocket and bank) or SSLCommerz (cards, bank and mobile banking), and delivery is arranged by each merchant.",
+  },
+  {
+    question: "Which currency are prices in?",
+    answer:
+      "All store and plan prices are in Bangladeshi Taka (BDT, ৳). Other currencies are not supported at launch.",
+  },
+  {
     question: "Can I use my own domain?",
     answer:
       "Yes. Premium stores can connect a verified custom domain while keeping their Bikry subdomain.",
@@ -28,17 +38,17 @@ const FAQ_ITEMS = [
   {
     question: "Which payment methods are supported?",
     answer:
-      "We support all major credit cards, PayPal, Apple Pay, and Google Pay. Payments are processed securely through our integrated checkout.",
+      "Store checkouts integrate with UddoktaPay (bKash, Nagad, Rocket and bank payments) and SSLCommerz (cards, bank and mobile banking). Which options a checkout shows depends on the providers enabled for the deployment.",
   },
   {
-    question: "Can I export my orders?",
+    question: "Can I manage orders and customers?",
     answer:
-      "Yes. You can export your orders and customer data as CSV anytime from the dashboard, perfect for accounting or migrating to another platform.",
+      "Yes. Orders, payment status and customer details are available from your dashboard, with fulfilment controls for paid orders.",
   },
   {
     question: "Is there a transaction fee?",
     answer:
-      "No. Bikry has no hidden transaction fees. You keep 100% of your sales on every plan, including the free tier.",
+      "Bikry does not add a per-order transaction fee on any plan, including Free. Payment providers may charge their own processing fees.",
   },
 ]
 
@@ -87,7 +97,10 @@ function FaqHeader() {
       <p className="mt-5 text-xs font-semibold uppercase tracking-[0.2em] text-[#FF5C00]">
         Frequently Asked Questions
       </p>
-      <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+      <h2
+        id="faq-heading"
+        className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+      >
         Everything You Need to Know
       </h2>
       <p className="mt-4 max-w-md text-base text-pretty text-white/60 sm:text-lg">
@@ -102,7 +115,7 @@ function FaqHeader() {
         />
         <Link
           href="/support"
-          className="relative inline-flex items-center gap-2 rounded-xl border border-[#FF5C00] bg-black/60 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF5C00]/10"
+          className="relative inline-flex items-center gap-2 rounded-xl border border-[#FF5C00] bg-black/60 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF5C00]/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
         >
           <HugeiconsIcon icon={HeadsetIcon} className="size-4 text-[#FF5C00]" strokeWidth={2} />
           Contact Support
@@ -155,9 +168,6 @@ export function FaqSection() {
       aria-labelledby="faq-heading"
       className="relative isolate overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
-      <h2 id="faq-heading" className="sr-only">
-        Frequently asked questions
-      </h2>
       <BackgroundArc />
 
       <div className="relative mx-auto max-w-[1440px]">

@@ -1,8 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import {
+  processOrderPaymentResult,
+  type OrderPaymentProcessing,
+} from "@/lib/commerce/payments"
+import { databaseError } from "@/lib/db/errors"
+import { withServiceTransaction } from "@/lib/db/tenant"
 import { dispatchOutboxInBackground } from "@/lib/events/queue"
 import { getPaymentProvider } from "@/lib/payments/registry"
-import { createServiceClient } from "@/lib/supabase/service"
 
 /**
  * Payment provider notifications.
@@ -62,16 +67,28 @@ export async function POST(
     })
   }
 
-  const supabase = createServiceClient()
+  let processed: OrderPaymentProcessing
 
-  const { data: attempt, error: attemptError } = await supabase
-    .from("payment_attempts")
-    .select("id, amount_minor, currency, return_url")
-    .eq("provider_key", provider.key)
-    .eq("provider_reference", result.providerReference)
-    .maybeSingle()
+  try {
+    processed = await withServiceTransaction((client) =>
+      processOrderPaymentResult(client, {
+        providerKey: provider.key,
+        result,
+        // The provider's own figures, so apply_payment_result can reject an
+        // amount or currency it could not verify.
+        reportedFromAttempt: false,
+      })
+    )
+  } catch (error) {
+    console.error(
+      `[payments] ${provider.key} result could not be applied:`,
+      databaseError(error).message
+    )
 
-  if (attemptError || !attempt) {
+    return new NextResponse("Could not record the payment", { status: 500 })
+  }
+
+  if (processed.kind === "unknown_reference") {
     // A notification for a payment we have no record of. Usually the wrong
     // environment: live credentials pointed at a sandbox account, or the
     // reverse.
@@ -82,38 +99,9 @@ export async function POST(
     return new NextResponse("Unknown payment reference", { status: 404 })
   }
 
-  const { data: applied, error: applyError } = await supabase.rpc(
-    "apply_payment_result",
-    {
-      payment_provider_key: provider.key,
-      reported_event_id: result.providerEventId,
-      reported_reference: result.providerReference,
-      reported_outcome: result.outcome,
-      // The provider's own figures, which apply_payment_result compares against
-      // this attempt before anything is applied.
-      reported_amount_minor: result.amountMinor ?? undefined,
-      reported_currency: result.currency ?? undefined,
-      // Recorded on the attempt so a refund has something to reverse against.
-      // The adapter is the only thing that knows which field its provider puts
-      // it in.
-      reported_transaction_id: result.providerTransactionId ?? undefined,
-      provider_event_type: result.eventType ?? undefined,
-      raw_payload: (result.payload ?? {}) as never,
-    }
-  )
+  const { attempt, outcome } = processed
 
-  if (applyError) {
-    console.error(
-      `[payments] ${provider.key} result could not be applied:`,
-      applyError.message
-    )
-
-    return new NextResponse("Could not record the payment", { status: 500 })
-  }
-
-  const outcome = applied?.[0]
-
-  if (outcome?.rejection_reason) {
+  if (outcome.rejection_reason) {
     // A real payment that we refused, most likely because the amount does not
     // match the order. Nothing else will surface this, so it is logged at the
     // level an operator will notice.
@@ -126,7 +114,7 @@ export async function POST(
   // at the next sweep. Fire-and-forget on purpose: a slow mail provider must not
   // delay the provider's acknowledgement, and the sweep delivers anything this
   // misses.
-  if (outcome?.applied) {
+  if (outcome.applied) {
     void dispatchOutboxInBackground()
   }
 

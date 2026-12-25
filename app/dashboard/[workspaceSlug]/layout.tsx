@@ -16,9 +16,10 @@ import {
   SIDEBAR_COOKIE,
   SIDEBAR_FEATURE_KEYS,
 } from "@/lib/dashboard/sidebar"
+import { getSubscriptionAccessBlocked } from "@/lib/billing/queries"
 import { canUseFeature } from "@/lib/entitlements/service"
+import { countLowStockAlerts } from "@/lib/orderops/queries"
 import { hasPermission, ROLE_LABELS } from "@/lib/permissions"
-import { createClient } from "@/lib/supabase/server"
 import { listWorkspacesForUser, requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { getPlanSummary, getWorkspaceAllowance } from "@/lib/workspaces/queries"
 
@@ -54,13 +55,10 @@ const DashboardLayout = async ({
   // cannot forget it - requirement 9.3 asks for a check on every protected
   // request, and this layout is the only place every protected request passes
   // through.
-  const supabase = await createClient()
-
-  const [plan, blocked, ...featureFlags] = await Promise.all([
+  const [plan, blocked, lowStockCount, ...featureFlags] = await Promise.all([
     getPlanSummary(workspace.id),
-    supabase.rpc("subscription_access_blocked", {
-      target_workspace_id: workspace.id,
-    }),
+    getSubscriptionAccessBlocked(workspace.id),
+    countLowStockAlerts(workspace.id),
     ...SIDEBAR_FEATURE_KEYS.map((key) => canUseFeature(workspace.id, key)),
   ])
 
@@ -86,7 +84,7 @@ const DashboardLayout = async ({
     // be working while not running at all.
     console.error(
       "[billing] could not read subscription state, allowing access:",
-      blocked.error.message
+      blocked.error
     )
   }
 
@@ -162,6 +160,7 @@ const DashboardLayout = async ({
             features={features}
             planName={plan?.planName ?? null}
             canUpgrade={plan?.planKey !== "PREMIUM"}
+            lowStockCount={lowStockCount}
           >
             {children}
           </DashboardBody>

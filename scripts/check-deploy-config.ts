@@ -17,6 +17,7 @@
 import { readFileSync } from "node:fs"
 
 import {
+  CONSUMER_REQUIRED_VARS,
   checkEnv,
   checkQueueWiring,
   checkWranglerConfig,
@@ -45,11 +46,23 @@ const target = process.argv.includes("--consumer") ? "consumer" : "app"
 const app = read(APP_CONFIG)
 const consumer = read(CONSUMER_CONFIG)
 
+const consumerIssues: ConfigIssue[] = CONSUMER_REQUIRED_VARS.flatMap((key) => {
+  const value = consumer.vars?.[key]
+  if (!value?.trim()) {
+    return [{ level: "error" as const, message: `workers/events-consumer/wrangler.jsonc is missing the var ${key}.` }]
+  }
+  if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(value)) {
+    return [{ level: "error" as const, message: `${key} is ${value} - the consumer must reach the deployed app.` }]
+  }
+  return []
+})
+
 const issues: ConfigIssue[] = [
   ...checkWranglerConfig(app),
   // Checked for both targets: the queue is one name written in two files, and a
   // mismatch only shows up as notifications that never arrive.
   ...checkQueueWiring(app, consumer),
+  ...consumerIssues,
   ...checkEnv(target, process.env),
 ]
 

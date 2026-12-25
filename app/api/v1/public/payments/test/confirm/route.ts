@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import {
+  processOrderPaymentResult,
+  type OrderPaymentProcessing,
+} from "@/lib/commerce/payments"
+import { withServiceTransaction } from "@/lib/db/tenant"
 import { getPaymentProvider, TEST_GATEWAY_KEY } from "@/lib/payments/registry"
-import { createServiceClient } from "@/lib/supabase/service"
 
 /**
  * The test gateway's callback.
@@ -52,50 +56,36 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const supabase = createServiceClient()
+  let processed: OrderPaymentProcessing
 
-  const { data: attempt, error: attemptError } = await supabase
-    .from("payment_attempts")
-    .select("id, order_id, provider_key, amount_minor, currency, return_url")
-    .eq("provider_key", provider.key)
-    .eq("provider_reference", result.providerReference)
-    .maybeSingle()
-
-  if (attemptError || !attempt) {
-    return failure("UNKNOWN_PAYMENT", "Unknown payment reference.", 404)
-  }
-
-  const { data: applied, error: applyError } = await supabase.rpc(
-    "apply_payment_result",
-    {
-      payment_provider_key: provider.key,
-      reported_event_id: result.providerEventId,
-      reported_reference: result.providerReference,
-      reported_outcome: result.outcome,
-      // Taken from our own attempt row, not from the callback body. A real
-      // provider reports these itself and the comparison inside
-      // apply_payment_result is what catches a mismatch; the test gateway is
-      // this app, so there is no independent figure for it to report.
-      reported_amount_minor: attempt.amount_minor,
-      reported_currency: attempt.currency,
-      reported_transaction_id: result.providerTransactionId ?? undefined,
-      provider_event_type: result.eventType ?? undefined,
-      raw_payload: (result.payload ?? {}) as never,
-    }
-  )
-
-  if (applyError) {
+  try {
+    processed = await withServiceTransaction((client) =>
+      processOrderPaymentResult(client, {
+        providerKey: provider.key,
+        result,
+        // Taken from our own attempt row, not from the callback body. The test
+        // gateway is this app, so there is no independent figure for it to
+        // report; a real provider reports its own and the comparison inside
+        // apply_payment_result is what catches a mismatch.
+        reportedFromAttempt: true,
+      })
+    )
+  } catch {
     return failure("APPLY_FAILED", "Could not record the payment.", 500)
   }
 
-  const outcome = applied?.[0]
+  if (processed.kind === "unknown_reference") {
+    return failure("UNKNOWN_PAYMENT", "Unknown payment reference.", 404)
+  }
+
+  const { attempt, outcome } = processed
 
   // The destination comes from our own attempt row rather than from the caller,
   // so nothing about where a shopper is sent is client-supplied.
   return NextResponse.json({
-    orderStatus: outcome?.order_status ?? null,
-    applied: outcome?.applied ?? false,
-    rejectionReason: outcome?.rejection_reason ?? null,
+    orderStatus: outcome.order_status ?? null,
+    applied: outcome.applied ?? false,
+    rejectionReason: outcome.rejection_reason ?? null,
     returnUrl: attempt.return_url,
   })
 }

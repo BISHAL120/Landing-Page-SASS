@@ -18,11 +18,14 @@ const NAV_LINKS = [
 ]
 
 const PRIMARY_ACTION =
-  "rounded-lg bg-[#FF5C00] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)]"
+  "rounded-lg bg-[#FF5C00] px-5 py-2.5 text-sm font-semibold text-white transition-all hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
 
 function Logo() {
   return (
-    <Link href="/" className="flex items-center">
+    <Link
+      href="/"
+      className="flex items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#FF5C00]"
+    >
       {/* Above the fold on every page that renders this header, so it is not
           lazy-loaded — a late logo is the one thing a visitor always sees. */}
       <BrandLogo height={44} priority />
@@ -57,7 +60,7 @@ export function SiteHeaderClient({
             <Link
               key={link.href}
               href={link.href}
-              className="rounded-md px-3.5 py-2 text-sm font-medium text-white/70 transition-colors hover:text-white"
+              className="rounded-md px-3.5 py-2 text-sm font-medium text-white/70 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
             >
               {link.label}
             </Link>
@@ -73,7 +76,7 @@ export function SiteHeaderClient({
             <>
               <Link
                 href="/login"
-                className="text-sm font-medium text-white/80 transition-colors hover:text-white"
+                className="rounded-md text-sm font-medium text-white/80 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
               >
                 Log in
               </Link>
@@ -87,7 +90,7 @@ export function SiteHeaderClient({
         <button
           type="button"
           onClick={() => setMenuOpen((prev) => !prev)}
-          className="inline-flex size-10 items-center justify-center rounded-md text-white transition-colors hover:bg-white/10 lg:hidden"
+          className="inline-flex size-10 items-center justify-center rounded-md text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00] lg:hidden"
           aria-expanded={menuOpen}
           aria-controls="mobile-menu"
           aria-label={menuOpen ? "Close menu" : "Open menu"}
@@ -118,7 +121,7 @@ export function SiteHeaderClient({
               key={link.href}
               href={link.href}
               onClick={() => setMenuOpen(false)}
-              className="rounded-md px-3 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+              className="rounded-md px-3 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
             >
               {link.label}
             </Link>

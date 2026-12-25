@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import {
+  processPlatformPaymentResult,
+  type PlatformPaymentProcessing,
+} from "@/lib/billing/repository"
+import { databaseError } from "@/lib/db/errors"
+import { withServiceTransaction } from "@/lib/db/tenant"
 import { getPaymentProvider } from "@/lib/payments/registry"
-import { createServiceClient } from "@/lib/supabase/service"
 
 /**
  * Where to send a shopper when the attempt has no return URL of its own.
@@ -57,16 +62,25 @@ export async function POST(
     return new NextResponse("Callback could not be verified", { status: 400 })
   }
 
-  const supabase = createServiceClient()
+  let processed: PlatformPaymentProcessing
 
-  const { data: attempt, error: attemptError } = await supabase
-    .from("platform_payment_attempts")
-    .select("id, amount_minor, currency, return_url, provider_key")
-    .eq("provider_key", provider.key)
-    .eq("provider_reference", result.providerReference)
-    .maybeSingle()
+  try {
+    processed = await withServiceTransaction((client) =>
+      processPlatformPaymentResult(client, {
+        providerKey: provider.key,
+        result,
+      })
+    )
+  } catch (error) {
+    console.error(
+      `[billing] could not apply ${provider.key} result:`,
+      databaseError(error).message
+    )
 
-  if (attemptError || !attempt) {
+    return new NextResponse("Could not record the payment", { status: 500 })
+  }
+
+  if (processed.kind === "unknown_reference") {
     // Logged, because a callback for a reference we do not hold is either a
     // misconfigured callback URL or somebody probing, and both are worth seeing.
     console.error(
@@ -77,36 +91,9 @@ export async function POST(
     return new NextResponse("Unknown payment reference", { status: 404 })
   }
 
-  const { data: applied, error: applyError } = await supabase.rpc(
-    "apply_platform_payment_result",
-    {
-      payment_provider_key: provider.key,
-      reported_event_id: result.providerEventId,
-      reported_reference: result.providerReference,
-      reported_outcome: result.outcome,
-      // The provider's own figures when it reports them. The test gateway is
-      // this app and reports none, so it is filled from our own row - the
-      // comparison inside the function is what catches a real mismatch.
-      reported_amount_minor: result.amountMinor ?? attempt.amount_minor,
-      reported_currency: result.currency ?? attempt.currency,
-      reported_transaction_id: result.providerTransactionId ?? undefined,
-      provider_event_type: result.eventType ?? undefined,
-      raw_payload: (result.payload ?? {}) as never,
-    }
-  )
+  const { attempt, outcome } = processed
 
-  if (applyError) {
-    console.error(
-      `[billing] could not apply ${provider.key} result:`,
-      applyError.message
-    )
-
-    return new NextResponse("Could not record the payment", { status: 500 })
-  }
-
-  const outcome = applied?.[0]
-
-  if (outcome?.rejection_reason) {
+  if (outcome.rejection_reason) {
     // A payment we refused. Nothing else surfaces it, so it is logged where an
     // operator will find it.
     console.error(

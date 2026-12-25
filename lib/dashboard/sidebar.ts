@@ -36,4 +36,4 @@ export const SIDEBAR_FEATURE_KEYS = ["analytics.basic"] as const
  * is worse than a sentence.
  */
 export const SIDEBAR_UPGRADE_HINT =
-  "Analytics, custom domains and Meta tracking need a higher plan — see Billing."
+  "Advanced analytics and custom domains need a higher plan — see Billing."

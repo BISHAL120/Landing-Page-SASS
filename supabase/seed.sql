@@ -4,5 +4,5 @@
 -- (password hashing and identity rows are owned by Supabase Auth), and every
 -- application table is derived from an auth user.
 --
--- Create test accounts through the app, or run `pnpm test:isolation` which
--- provisions isolated users and workspaces through the Admin API.
+-- Create test accounts through the app, or run `pnpm test:isolation:neon`,
+-- which provisions isolated users and workspaces on the local PGlite harness.

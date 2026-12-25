@@ -179,3 +179,29 @@ export function storefrontUrl(hostname: string): string {
   // on 443 whatever port the marketing site happens to be configured with.
   return isLocal ? `http://${host}${sitePort()}` : `https://${host}`
 }
+
+/**
+ * The origin the shopper actually used, for same-storefront redirects.
+ *
+ * `storefrontUrl` builds the canonical production address (HTTPS, no port),
+ * which is right for links sent elsewhere but wrong for sending a shopper
+ * back to the page they are already on: a storefront reached over plain
+ * HTTP or a non-standard port (custom domain before its certificate, local
+ * preview) would be redirected to an HTTPS address that may not answer.
+ * The host is re-derived from the normalized hostname and only the port is
+ * carried over from the header, so a crafted Host cannot inject a path.
+ */
+export function requestStorefrontOrigin(headers: Headers): string {
+  const rawHost = headers.get("host") ?? ""
+  const hostname = normalizeHost(rawHost)
+  const portMatch = rawHost.trim().match(/:(\d{1,5})$/)
+  const port = portMatch ? `:${portMatch[1]}` : ""
+  const forwarded = headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
+  const proto =
+    forwarded === "http" || forwarded === "https"
+      ? forwarded
+      : port
+        ? "http"
+        : "https"
+  return `${proto}://${hostname}${port}`
+}

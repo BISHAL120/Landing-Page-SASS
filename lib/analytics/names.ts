@@ -11,6 +11,7 @@ export const STOREFRONT_EVENT_NAMES = [
   "VIEW_CONTENT",
   "ADD_TO_CART",
   "INITIATE_CHECKOUT",
+  "WHATSAPP_CLICK",
 ] as const
 
 export type StorefrontEventName = (typeof STOREFRONT_EVENT_NAMES)[number]

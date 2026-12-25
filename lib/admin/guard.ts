@@ -1,7 +1,11 @@
 import { notFound, redirect } from "next/navigation"
 
-import { getMfaState, requireUser, type SessionUser } from "@/lib/auth/session"
-import { createClient } from "@/lib/supabase/server"
+import {
+  getMfaState,
+  isPlatformAdminUser,
+  requireUser,
+  type SessionUser,
+} from "@/lib/auth/session"
 
 /**
  * The gate for the platform-operator area.
@@ -17,19 +21,11 @@ export async function requirePlatformAdmin(): Promise<SessionUser> {
   // `next` is the destination the operator was after, so a step-up returns them
   // to the console rather than the 2FA page's default.
   const user = await requireUser("/admin")
-  const supabase = await createClient()
 
-  const { data, error } = await supabase.rpc("is_platform_admin")
-
-  if (error) {
-    // Fails closed, unlike the order gate: refusing a genuine operator a page
-    // they can retry is a smaller mistake than showing the panel to someone who
-    // is not one.
-    console.error("[admin] could not check platform admin status:", error.message)
-    notFound()
-  }
-
-  if (data !== true) {
+  // Control-plane flag, intentionally separate from workspace roles. The read
+  // fails closed inside isPlatformAdminUser (false on error), so a database
+  // fault cannot admit a non-operator.
+  if (!(await isPlatformAdminUser(user.id))) {
     // Logged, because the answer to the browser is deliberately a 404. Without
     // this line, "your account is not an operator" and "the panel is missing"
     // are indistinguishable from the outside — and the first one is the usual

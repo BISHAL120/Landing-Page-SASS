@@ -16,10 +16,10 @@
 const DAY_MS = 24 * 60 * 60 * 1000
 
 function hashSecret(): string | null {
-  // A dedicated secret is preferred, but the service role key is always present
-  // on the server and is already secret, so an unconfigured deployment degrades
-  // to a keyed hash rather than to an unkeyed one.
-  return process.env.ANALYTICS_HASH_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || null
+  // A dedicated secret is preferred, but DATABASE_URL is always present on the
+  // server and is already secret, so an unconfigured deployment degrades to a
+  // keyed hash rather than to an unkeyed one.
+  return process.env.ANALYTICS_HASH_SECRET || process.env.DATABASE_URL || null
 }
 
 /** The UTC day number, which is what makes the key rotate. */

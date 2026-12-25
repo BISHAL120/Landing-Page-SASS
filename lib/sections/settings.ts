@@ -11,6 +11,7 @@ export type StorefrontSettings = {
   supportUrl: string
   seoTitle: string
   seoDescription: string
+  whatsappNumber: string
 }
 
 /**
@@ -39,5 +40,6 @@ export function toStorefrontSettings(raw: unknown): StorefrontSettings {
     supportUrl: read("supportUrl"),
     seoTitle: read("seoTitle"),
     seoDescription: read("seoDescription"),
+    whatsappNumber: read("whatsappNumber"),
   }
 }

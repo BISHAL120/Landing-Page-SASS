@@ -31,17 +31,18 @@ function configuredSiteUrl(): URL | undefined {
 export const metadata: Metadata = {
   metadataBase: configuredSiteUrl(),
   title: {
-    default: "Bikry - Build a Storefront That Sells",
+    default: "Bikry - Build a Storefront That Sells in Bangladesh",
     template: "%s - Bikry",
   },
   description:
-    "Bikry turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
+    "Bikry turns one product into a high-converting storefront for Bangladeshi sellers. Pick a layout, add your product, take BDT payments through UddoktaPay (bKash, Nagad, Rocket, bank) or SSLCommerz, and publish on your own domain.",
   openGraph: {
     type: "website",
     siteName: "Bikry",
-    title: "Bikry - Build a Storefront That Sells",
+    locale: "en_BD",
+    title: "Bikry - Build a Storefront That Sells in Bangladesh",
     description:
-      "Bikry turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
+      "Bikry turns one product into a high-converting storefront for Bangladeshi sellers. Pick a layout, add your product, take BDT payments through UddoktaPay or SSLCommerz, and publish on your own domain.",
     // Resolved against `metadataBase`, so a link shared from any page previews
     // as an absolute image URL — a relative one is silently dropped by most
     // scrapers. 1200x630 is what a `summary_large_image` card is laid out for;
@@ -57,9 +58,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Bikry - Build a Storefront That Sells",
+    title: "Bikry - Build a Storefront That Sells in Bangladesh",
     description:
-      "Bikry turns one product into a high-converting storefront. Pick a layout, add your product, and publish on your own domain.",
+      "Bikry turns one product into a high-converting storefront for Bangladeshi sellers. BDT prices, local payments through UddoktaPay or SSLCommerz, and your own domain.",
     images: [{ url: "/logo/og.png", alt: "Bikry" }],
   },
 }

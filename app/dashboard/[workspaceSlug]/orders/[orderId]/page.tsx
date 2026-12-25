@@ -3,6 +3,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { UserGroupIcon, Store01Icon } from "@hugeicons/core-free-icons"
 import { notFound } from "next/navigation"
 
+import { OrderCodAdvanceControls } from "@/components/commerce/order-cod-advance-controls"
+import { OrderCourierControls } from "@/components/commerce/order-courier-controls"
 import { OrderFulfillmentControls } from "@/components/commerce/order-fulfillment-controls"
 import { OrderRefundControls } from "@/components/commerce/order-refund-controls"
 import {
@@ -10,9 +12,27 @@ import {
   OrderStatusBadge,
   PAYMENT_ATTEMPT_LABELS,
 } from "@/components/commerce/order-status-badge"
+import { DuplicateWarningBanner } from "@/components/orderops/duplicate-warning"
+import { OrderConfirmationBadge } from "@/components/orderops/order-confirmation-badge"
+import { OrderConfirmationControls } from "@/components/orderops/order-confirmation-controls"
+import { RiskBadge } from "@/components/orderops/risk-badge"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  COD_ADVANCE_STATUS_LABELS,
+  COD_ZONE_LABELS,
+} from "@/lib/commerce/cod"
 import { getOrderDetail, isOrderWithheld } from "@/lib/commerce/queries"
+import { computeOrderDueMinor } from "@/lib/courier/booking"
+import { getOrderCourierState } from "@/lib/courier/queries"
 import { formatDateTime } from "@/lib/format"
+import {
+  getDuplicateFlagForOrder,
+  getPhoneHistory,
+  getStorePhoneRisk,
+  isPhoneBlocked,
+  listOrderCallAttempts,
+} from "@/lib/orderops/queries"
 import { hasPermission } from "@/lib/permissions"
 import { formatPrice } from "@/lib/stores/schema"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
@@ -68,8 +88,27 @@ const Page = async ({
   }
 
   const { order, items, history, attempts, refunds, customer, store } = detail
+  const courierState = await getOrderCourierState(
+    workspace.id,
+    order.id,
+    store?.id ?? null
+  )
+  const courierDueMinor = computeOrderDueMinor({
+    status: order.status,
+    paidAt: order.paid_at,
+    totalMinor: order.total_minor,
+  })
   const canManage = hasPermission(membership.role, "order.manage")
   const base = `/dashboard/${workspaceSlug}/orders`
+
+  const [callAttempts, duplicateFlag, phoneHistory, riskResult, phoneBlocked] =
+    await Promise.all([
+      listOrderCallAttempts(workspace.id, order.id),
+      getDuplicateFlagForOrder(workspace.id, order.id),
+      getPhoneHistory(workspace.id, order.customer_phone),
+      getStorePhoneRisk(workspace.id, order.store_id, order.customer_phone),
+      isPhoneBlocked(workspace.id, order.store_id, order.customer_phone),
+    ])
 
   return (
     <div className="flex flex-col gap-8">
@@ -92,7 +131,8 @@ const Page = async ({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <OrderConfirmationBadge state={order.confirmation_state} />
             <OrderStatusBadge status={order.status} />
             <span className="text-lg font-semibold text-white">
               {formatPrice(order.total_minor, order.currency)}
@@ -100,6 +140,11 @@ const Page = async ({
           </div>
         </div>
       </div>
+
+      <DuplicateWarningBanner
+        workspaceSlug={workspaceSlug}
+        flag={duplicateFlag}
+      />
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="flex flex-col gap-8 lg:col-span-2">
@@ -132,12 +177,62 @@ const Page = async ({
                   {formatPrice(order.subtotal_minor, order.currency)}
                 </span>
               </li>
+              {(order.payment_method === "cod" ||
+                order.delivery_charge_minor > 0) && (
+                <li className="flex items-baseline justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">
+                    Delivery
+                    {order.delivery_zone
+                      ? ` (${COD_ZONE_LABELS[order.delivery_zone]})`
+                      : ""}
+                  </span>
+                  <span className="text-sm text-white/70">
+                    {formatPrice(order.delivery_charge_minor, order.currency)}
+                  </span>
+                </li>
+              )}
+              {order.advance_minor > 0 && (
+                <li className="flex items-baseline justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">
+                    Advance ({COD_ADVANCE_STATUS_LABELS[order.advance_status]})
+                  </span>
+                  <span className="text-sm text-white/70">
+                    - {formatPrice(order.advance_minor, order.currency)}
+                  </span>
+                </li>
+              )}
+              {order.discount_minor > 0 && (
+                <li className="flex items-baseline justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">
+                    Discount
+                    {order.coupon_code && ` (${order.coupon_code})`}
+                  </span>
+                  <span className="text-sm text-emerald-400">
+                    −{formatPrice(order.discount_minor, order.currency)}
+                  </span>
+                </li>
+              )}
               <li className="flex items-baseline justify-between px-4 py-3">
                 <span className="text-sm font-medium text-white">Total</span>
                 <span className="text-base font-semibold text-white">
                   {formatPrice(order.total_minor, order.currency)}
                 </span>
               </li>
+              {order.payment_method === "cod" && (
+                <li className="flex items-baseline justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">
+                    {order.advance_status === "PENDING"
+                      ? "Due (advance pending)"
+                      : "Due on delivery"}
+                  </span>
+                  <span className="text-sm font-medium text-white">
+                    {formatPrice(
+                      order.amount_due_minor ?? order.total_minor,
+                      order.currency
+                    )}
+                  </span>
+                </li>
+              )}
             </ul>
           </Section>
 
@@ -146,6 +241,93 @@ const Page = async ({
               <p className="rounded-xl border border-white/10 bg-[#121212] px-4 py-3 text-sm whitespace-pre-wrap text-white/70">
                 {order.customer_notes}
               </p>
+            </Section>
+          )}
+
+          {order.payment_method === "cod" && (
+            <Section title="Cash on delivery">
+              <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-[#121212] p-4">
+                <dl className="grid gap-2 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-white/40">Delivery area</dt>
+                    <dd className="mt-0.5 text-white/80">
+                      {order.delivery_zone
+                        ? COD_ZONE_LABELS[order.delivery_zone]
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-white/40">Delivery charge</dt>
+                    <dd className="mt-0.5 text-white/80">
+                      {formatPrice(
+                        order.delivery_charge_minor,
+                        order.currency
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-white/40">Advance</dt>
+                    <dd className="mt-0.5 text-white/80">
+                      {formatPrice(order.advance_minor, order.currency)} ·{" "}
+                      {COD_ADVANCE_STATUS_LABELS[order.advance_status]}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-white/40">Due</dt>
+                    <dd className="mt-0.5 font-medium text-white">
+                      {formatPrice(
+                        order.amount_due_minor ?? order.total_minor,
+                        order.currency
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+
+                {order.delivery_address && (
+                  <div>
+                    <p className="text-xs text-white/40">Delivery address</p>
+                    <p className="mt-1 text-sm whitespace-pre-wrap text-white/75">
+                      {order.delivery_address}
+                    </p>
+                  </div>
+                )}
+
+                {(order.advance_trx_id || order.advance_sender) && (
+                  <div className="flex flex-col gap-1 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-sm">
+                    {order.advance_trx_id && (
+                      <p className="text-white/70">
+                        TrxID:{" "}
+                        <span className="font-mono text-white/90">
+                          {order.advance_trx_id}
+                        </span>
+                      </p>
+                    )}
+                    {order.advance_sender && (
+                      <p className="text-white/70">
+                        Sender: {order.advance_sender}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {order.advance_verified_at && (
+                  <p className="text-xs text-white/40">
+                    Advance verified {formatDateTime(order.advance_verified_at)}
+                  </p>
+                )}
+
+                {order.advance_status === "PENDING" &&
+                  (canManage ? (
+                    <OrderCodAdvanceControls
+                      workspaceId={workspace.id}
+                      orderId={order.id}
+                    />
+                  ) : (
+                    <p className="text-sm text-white/40">
+                      Your role can see this order but not verify its advance.
+                    </p>
+                  ))}
+              </div>
             </Section>
           )}
 
@@ -173,6 +355,91 @@ const Page = async ({
                 </li>
               ))}
             </ul>
+          </Section>
+
+          <Section title="Customer history by phone">
+            {order.customer_phone ? (
+              <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-[#121212] p-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div>
+                    <p className="text-xs text-white/40">Past orders</p>
+                    <p className="mt-1 text-lg font-semibold text-white">
+                      {phoneHistory.summary.totalOrders}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-white/40">Delivered</p>
+                    <p className="mt-1 text-lg font-semibold text-emerald-300">
+                      {phoneHistory.summary.deliveredCount}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-white/40">Returned</p>
+                    <p className="mt-1 text-lg font-semibold text-amber-300">
+                      {phoneHistory.summary.returnedCount}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-white/40">Total spent</p>
+                    <p className="mt-1 text-lg font-semibold text-white">
+                      {formatPrice(
+                        phoneHistory.summary.totalSpentMinor,
+                        order.currency
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {phoneHistory.orders.length > 0 && (
+                  <ul className="flex flex-col divide-y divide-white/[0.06] border-t border-white/10 pt-2">
+                    {phoneHistory.orders.slice(0, 5).map((entry) => (
+                      <li key={entry.id}>
+                        <Link
+                          href={`/dashboard/${workspaceSlug}/orders/${entry.id}`}
+                          className="flex items-center justify-between gap-3 py-1.5 text-xs text-white/60 transition-colors hover:text-white"
+                        >
+                          <span className="font-mono">{entry.publicId}</span>
+                          <span className="truncate text-white/40">
+                            {entry.storeName}
+                          </span>
+                          <span>
+                            {formatPrice(entry.totalMinor, order.currency)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-white/15 px-4 py-6 text-sm text-white/45">
+                This order has no phone number, so phone history is unavailable.
+              </p>
+            )}
+          </Section>
+
+          <Section title="Call attempts">
+            {callAttempts.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-white/15 px-4 py-6 text-sm text-white/45">
+                No calls logged yet.
+              </p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/10 bg-[#121212]">
+                {callAttempts.map((attempt) => (
+                  <li key={attempt.id} className="flex flex-col gap-1 px-4 py-3">
+                    <p className="text-xs text-white/45">
+                      <span className="font-medium text-white/75">
+                        {attempt.callerLabel || "Team member"}
+                      </span>{" "}
+                      · {formatDateTime(attempt.createdAt)}
+                    </p>
+                    <p className="text-sm whitespace-pre-wrap text-white/75">
+                      {attempt.note || "No note added."}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Section>
 
           {attempts.length > 0 && (
@@ -207,6 +474,88 @@ const Page = async ({
         </div>
 
         <div className="flex flex-col gap-8">
+          <Section title="Order confirmation">
+            <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-[#121212] p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <OrderConfirmationBadge state={order.confirmation_state} />
+                {phoneBlocked && (
+                  <Badge
+                    variant="outline"
+                    className="border-red-500/40 text-red-300"
+                  >
+                    Phone blocked at checkout
+                  </Badge>
+                )}
+              </div>
+              {order.confirmation_note && (
+                <p className="text-xs whitespace-pre-wrap text-white/55">
+                  {order.confirmation_note}
+                </p>
+              )}
+              {order.confirmation_updated_at && (
+                <p className="text-[11px] text-white/35">
+                  Last updated {formatDateTime(order.confirmation_updated_at)}
+                </p>
+              )}
+              <OrderConfirmationControls
+                workspaceSlug={workspaceSlug}
+                orderId={order.id}
+                state={order.confirmation_state}
+                canManage={canManage}
+              />
+              {phoneBlocked && canManage && store && (
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-8 w-fit rounded-lg border-white/15 bg-transparent text-xs text-white/80 hover:bg-white/5 hover:text-white"
+                >
+                  <Link
+                    href={`/dashboard/${workspaceSlug}/stores/${store.id}/blocked-phones`}
+                  >
+                    Manage blocked phones
+                  </Link>
+                </Button>
+              )}
+            </div>
+          </Section>
+
+          <Section title="Fraud risk · own-store history only">
+            <div className="rounded-xl border border-white/10 bg-[#121212] p-4">
+              <RiskBadge assessment={riskResult.risk} />
+            </div>
+          </Section>
+
+          <Section title="Documents">
+            <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-[#121212] p-4">
+              <Button
+                asChild
+                variant="outline"
+                className="h-9 w-full rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+              >
+                <Link
+                  href={`/print/${workspaceSlug}/orders/${order.id}/invoice`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Printable invoice
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                className="h-9 w-full rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+              >
+                <Link
+                  href={`/print/${workspaceSlug}/orders/${order.id}/packing-label`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Packing label
+                </Link>
+              </Button>
+            </div>
+          </Section>
+
           <Section title="Customer">
             <div className="rounded-xl border border-white/10 bg-[#121212] p-4">
               <div className="flex items-center gap-2.5">
@@ -314,12 +663,31 @@ const Page = async ({
                   workspaceId={workspace.id}
                   orderId={order.id}
                   status={order.status}
+                  advanceStatus={order.advance_status}
                 />
               ) : (
                 <p className="text-sm text-white/40">
                   Your role can see this order but not change it.
                 </p>
               )}
+            </div>
+          </Section>
+
+          <Section title="Courier">
+            <div className="rounded-xl border border-white/10 bg-[#121212] p-4">
+              <OrderCourierControls
+                workspaceSlug={workspaceSlug}
+                storeId={store?.id ?? null}
+                orderId={order.id}
+                canManage={canManage}
+                shipment={courierState.shipment}
+                integrations={courierState.integrations}
+                stateError={courierState.error}
+                defaultAddress={order.customer_notes ?? ""}
+                defaultPhone={order.customer_phone ?? ""}
+                dueMinor={courierDueMinor}
+                currency={order.currency}
+              />
             </div>
           </Section>
         </div>

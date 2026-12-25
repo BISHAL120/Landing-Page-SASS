@@ -81,7 +81,7 @@ const METRICS: MetricData[] = [
   {
     key: "revenue",
     label: "Revenue",
-    value: "$24,560",
+    value: "৳24,560",
     change: "8.4%",
     changeColor: "text-emerald-400",
     data: makeData(
@@ -90,7 +90,7 @@ const METRICS: MetricData[] = [
     ),
     rawThis: [14, 24, 32, 37, 37, 33, 28, 22, 18, 18, 23, 31, 41, 51, 60, 64, 64, 61, 55, 49, 45, 46, 50, 58, 68, 79, 87, 91, 91, 88, 82],
     rawLast: [24, 27, 26, 23, 18, 14, 11, 13, 17, 25, 33, 41, 47, 50, 49, 46, 41, 37, 35, 36, 41, 48, 57, 65, 71, 73, 72, 69, 64, 60, 58],
-    unit: "$",
+    unit: "৳",
   },
   {
     key: "orders",
@@ -109,7 +109,7 @@ const METRICS: MetricData[] = [
   {
     key: "averageOrder",
     label: "Average Order",
-    value: "$56.85",
+    value: "৳56.85",
     change: "6.1%",
     changeColor: "text-emerald-400",
     data: makeData(
@@ -118,7 +118,7 @@ const METRICS: MetricData[] = [
     ),
     rawThis: [30, 37, 42, 45, 45, 43, 40, 36, 34, 34, 37, 43, 49, 56, 61, 64, 64, 62, 59, 55, 53, 54, 57, 62, 68, 75, 80, 83, 83, 81, 78],
     rawLast: [33, 35, 35, 33, 30, 28, 27, 28, 31, 36, 41, 46, 50, 52, 52, 50, 47, 45, 44, 45, 48, 53, 58, 63, 67, 69, 69, 67, 64, 62, 61],
-    unit: "$",
+    unit: "৳",
   },
   {
     key: "conversion",
@@ -145,19 +145,19 @@ const FUNNEL = [
 ]
 
 const TOP_SOURCES = [
-  { label: "Direct", revenue: "$8,542", change: "+9.6%", icon: GlobeIcon },
-  { label: "Organic Search", revenue: "$6,230", change: "+8.1%", icon: Search01Icon },
-  { label: "Paid Search", revenue: "$4,210", change: "+6.3%", icon: DollarSignIcon },
-  { label: "Social Media", revenue: "$2,310", change: "+3.7%", icon: Chat01Icon },
-  { label: "Email", revenue: "$1,268", change: "+5.4%", icon: Mail01Icon },
+  { label: "Direct", revenue: "৳8,542", change: "+9.6%", icon: GlobeIcon },
+  { label: "Organic Search", revenue: "৳6,230", change: "+8.1%", icon: Search01Icon },
+  { label: "Paid Search", revenue: "৳4,210", change: "+6.3%", icon: DollarSignIcon },
+  { label: "Social Media", revenue: "৳2,310", change: "+3.7%", icon: Chat01Icon },
+  { label: "Email", revenue: "৳1,268", change: "+5.4%", icon: Mail01Icon },
 ]
 
 const TOP_PRODUCTS = [
-  { label: "Sonic One Headphones", revenue: "$12,460", thumb: "#FF5C00" },
-  { label: "Travel Backpack", revenue: "$4,230", thumb: "#4A7DFF" },
-  { label: "Wireless Charger", revenue: "$3,120", thumb: "#2EC4B6" },
-  { label: "Audio Cable", revenue: "$2,790", thumb: "#9B5DE5" },
-  { label: "Glow Light", revenue: "$1,960", thumb: "#F5A524" },
+  { label: "Sonic One Headphones", revenue: "৳12,460", thumb: "#FF5C00" },
+  { label: "Travel Backpack", revenue: "৳4,230", thumb: "#4A7DFF" },
+  { label: "Wireless Charger", revenue: "৳3,120", thumb: "#2EC4B6" },
+  { label: "Audio Cable", revenue: "৳2,790", thumb: "#9B5DE5" },
+  { label: "Glow Light", revenue: "৳1,960", thumb: "#F5A524" },
 ]
 
 function MiniChart({
@@ -221,7 +221,7 @@ function StatCard({
       type="button"
       onClick={onSelect}
       className={cn(
-        "group flex w-full flex-col rounded-xl border bg-[#121212] p-3.5 text-left transition-all sm:p-4",
+        "group flex w-full flex-col rounded-xl border bg-[#121212] p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00] sm:p-4",
         selected
           ? "border-[#FF5C00] shadow-[0_0_24px_rgba(255,92,0,0.25)]"
           : "border-white/10 hover:border-white/25",
@@ -236,21 +236,10 @@ function StatCard({
         </p>
       </div>
 
-      {/* Full-width mini chart */}
+      {/* Full-width mini chart. It plots this period only, so it carries no
+          "last period" legend that could not be read off the line. */}
       <div className="mt-3">
         <MiniChart data={metric.data} id={`${metric.key}-${index}`} />
-      </div>
-
-      {/* Mini chart legend */}
-      <div className="mt-2 flex items-center gap-4 text-[10px] text-white/50">
-        <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-[#FF5C00]" />
-          This Period
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-white/30" />
-          Last Period
-        </span>
       </div>
     </button>
   )
@@ -265,18 +254,33 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
     lastPeriod: { label: "Last Period", color: "#8A8A8A" },
   } satisfies ChartConfig
 
+  // One unique day label per plotted point. The old mapping reused the five
+  // DATES buckets across 31 points, so the axis printed "May 1" three times in
+  // a row.
   const filteredData = React.useMemo(() => {
     const daysToKeep = timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : 31
+    const start = metric.rawThis.length - daysToKeep
     return metric.rawThis
       .slice(-daysToKeep)
       .map((thisValue, i) => ({
-        date: DATES[
-          Math.min(Math.floor(((metric.rawThis.length - daysToKeep + i) / 31) * DATES.length), DATES.length - 1)
-        ],
+        date: `May ${start + i + 1}`,
         thisPeriod: thisValue,
         lastPeriod: metric.rawLast[metric.rawLast.length - daysToKeep + i],
       }))
   }, [metric, timeRange])
+
+  const ticks = React.useMemo(() => {
+    const count = filteredData.length
+    if (count === 0) return []
+    const step = Math.max(1, Math.ceil(count / 5))
+    const values: string[] = []
+    for (let index = 0; index < count; index += step) {
+      values.push(filteredData[index]!.date)
+    }
+    const last = filteredData[count - 1]!.date
+    if (values[values.length - 1] !== last) values.push(last)
+    return values
+  }, [filteredData])
 
   return (
     <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
@@ -314,7 +318,7 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
         className="mt-4 h-44 w-full"
         initialDimension={{ width: 560, height: 176 }}
       >
-        <AreaChart accessibilityLayer data={filteredData} margin={{ top: 5, right: 5, bottom: 0, left: 5 }}>
+        <AreaChart accessibilityLayer data={filteredData} margin={{ top: 5, right: 14, bottom: 0, left: 14 }}>
           <defs>
             <linearGradient id={`main-fill-${id}`} x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="var(--color-thisPeriod)" stopOpacity={0.35} />
@@ -327,8 +331,10 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
             tickLine={false}
             axisLine={false}
             tickMargin={8}
-            tick={{ fontSize: 10, fill: "rgba(255,255,255,0.4)" }}
-            minTickGap={24}
+            tick={{ fontSize: 10, fill: "rgba(255,255,255,0.55)" }}
+            ticks={ticks}
+            interval={0}
+            padding={{ left: 10, right: 10 }}
           />
           <ChartTooltip
             cursor={false}
@@ -352,7 +358,9 @@ function MainChart({ metric, id }: { metric: MetricData; id: string }) {
           <ChartLegend
             verticalAlign="top"
             align="right"
-            content={<ChartLegendContent className="gap-4" />}
+            content={
+              <ChartLegendContent className="gap-4 text-[11px] text-white/65" />
+            }
           />
         </AreaChart>
       </ChartContainer>
@@ -419,7 +427,7 @@ function TopSources() {
     <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
       <p className="text-sm font-semibold text-white">Top Sources</p>
       <div className="mt-3">
-        <div className="flex items-center justify-between border-b border-white/10 pb-2 text-[10px] font-medium uppercase tracking-wide text-white/40">
+        <div className="flex items-center justify-between border-b border-white/10 pb-2 text-[10px] font-medium uppercase tracking-wide text-white/55">
           <span>Source</span>
           <span className="flex gap-6">
             <span>Revenue</span>
@@ -450,7 +458,7 @@ function TopProducts() {
     <div className="rounded-xl border border-white/10 bg-[#121212] p-4 sm:p-5">
       <p className="text-sm font-semibold text-white">Top Products</p>
       <div className="mt-3">
-        <div className="flex items-center justify-between border-b border-white/10 pb-2 text-[10px] font-medium uppercase tracking-wide text-white/40">
+        <div className="flex items-center justify-between border-b border-white/10 pb-2 text-[10px] font-medium uppercase tracking-wide text-white/55">
           <span>Product</span>
           <span>Revenue</span>
         </div>
@@ -619,9 +627,6 @@ export function AnalyticsSection() {
       aria-labelledby="analytics-heading"
       className="relative isolate overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
-      <h2 id="analytics-heading" className="sr-only">
-        Powerful analytics
-      </h2>
       <BackgroundArcs />
 
       <div className="relative mx-auto max-w-360">
@@ -632,9 +637,12 @@ export function AnalyticsSection() {
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF5C00]">
               Know What Converts
             </p>
-            <h3 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+            <h2
+              id="analytics-heading"
+              className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+            >
               Powerful Analytics
-            </h3>
+            </h2>
             <p className="mt-4 text-base text-pretty text-white/60 sm:text-lg">
               Understand your storefront and improve performance with clear, actionable insights.
             </p>
@@ -654,7 +662,7 @@ export function AnalyticsSection() {
                 until the in-app analytics views exist. */}
             <Link
               href="/#pricing"
-              className="mt-8 inline-flex items-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A]"
+              className="mt-8 inline-flex items-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
             >
               Explore Analytics
             </Link>

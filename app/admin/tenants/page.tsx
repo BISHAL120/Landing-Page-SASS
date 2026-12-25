@@ -114,14 +114,14 @@ const Page = async ({
                     variant="outline"
                     className={cn(
                       "border-white/15",
-                      tenant.provisioningStatus === "READY"
+                      tenant.status === "active"
                         ? "text-emerald-400"
-                        : tenant.provisioningStatus === "FAILED"
+                        : tenant.status === "failed"
                           ? "text-red-300"
                           : "text-amber-300"
                     )}
                   >
-                    {tenant.provisioningStatus}
+                    {tenant.status}
                   </Badge>
                 </div>
               </Link>

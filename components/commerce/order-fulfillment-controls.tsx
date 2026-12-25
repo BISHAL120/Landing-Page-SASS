@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
 import { updateOrderFulfillment } from "@/lib/commerce/actions"
+import type { CodAdvanceStatus } from "@/lib/commerce/cod"
 import type { OrderStatus } from "@/lib/commerce/queries"
 
 /**
@@ -21,10 +22,12 @@ export function OrderFulfillmentControls({
   workspaceId,
   orderId,
   status,
+  advanceStatus,
 }: {
   workspaceId: string
   orderId: string
   status: OrderStatus
+  advanceStatus?: CodAdvanceStatus
 }) {
   const router = useRouter()
   const [note, setNote] = useState("")
@@ -38,14 +41,18 @@ export function OrderFulfillmentControls({
       ? ["PROCESSING", "COMPLETED"]
       : status === "PROCESSING"
         ? ["COMPLETED"]
-        : []
+        : status === "PENDING_CONFIRMATION" && advanceStatus !== "PENDING"
+          ? ["PROCESSING", "COMPLETED"]
+          : []
 
   if (nextSteps.length === 0) {
     return (
       <p className="text-sm text-white/40">
         {status === "COMPLETED"
           ? "This order is complete."
-          : "This order cannot be fulfilled yet."}
+          : status === "PENDING_CONFIRMATION" && advanceStatus === "PENDING"
+            ? "Verify the advance payment before confirming this order."
+            : "This order cannot be fulfilled yet."}
       </p>
     )
   }

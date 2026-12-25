@@ -9,9 +9,9 @@
  * restored in `finally` — a suite that leaves a section premium breaks the next
  * one to run.
  *
- *   pnpm test:purchases
+ *   pnpm legacy:purchases
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

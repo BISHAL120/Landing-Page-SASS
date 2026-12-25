@@ -1,230 +1,367 @@
 import { cache } from "react"
+import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
+import { query, queryOne } from "@/lib/db/query"
+import { withServiceTransaction } from "@/lib/db/tenant"
 import { isSafeRelativePath } from "@/lib/auth/redirect"
-import { createClient } from "@/lib/supabase/server"
+import { createPgAuthStore } from "@/lib/auth/service"
+import { validateSession, type SessionRecord } from "@/lib/auth/sessions"
+import {
+  SESSION_COOKIE_NAME,
+  isSessionTokenFormatValid,
+} from "@/lib/auth/cookies"
+import {
+  buildMfaState,
+  evaluateMfaStepUp,
+  evaluateSuspendedRead,
+  hasVerifiedFactor,
+  resolveSessionUser,
+  sessionHasFullAssurance,
+  type ApiUserResult,
+  type MfaFactorRow,
+  type MfaState,
+  type SessionResolution,
+  type SessionUser,
+} from "@/lib/auth/session-core"
 
-export type SessionUser = {
-  id: string
-  email: string | null
-}
+export type {
+  ApiUserResult,
+  MfaFactor,
+  MfaState,
+  SessionUser,
+} from "@/lib/auth/session-core"
 
 /**
- * The authenticated user for this request, or null.
+ * Session and authorization reads for the own-auth core.
  *
- * `cache` dedupes the lookup so a layout, a page and several components can all
- * ask for the user without repeating the JWT verification.
+ * The browser carries only an opaque token; validity lives in the Neon
+ * control-plane auth_sessions table and is checked here on every auth
+ * decision. `getCurrentUser` only returns a user for a fully authenticated
+ * session - a password step that still owes a second factor is never a user.
  */
-export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
-  const supabase = await createClient()
 
-  // getClaims() verifies the JWT signature against the project's public keys.
-  // getSession() would only decode the cookie, which the client controls.
-  const { data, error } = await supabase.auth.getClaims()
+type FactorDbRow = {
+  id: string
+  user_id: string
+  verified_at: Date | string | null
+  created_at: Date | string
+}
 
-  if (error || !data?.claims) {
-    return null
-  }
+type SessionContext = {
+  hasSession: boolean
+  session: SessionRecord | null
+  factors: MfaFactorRow[]
+  fullAssurance: boolean
+  user: SessionUser | null
+  userId: string | null
+}
 
-  const { sub, email } = data.claims
+function toDate(value: Date | string): Date {
+  return value instanceof Date ? value : new Date(value)
+}
 
-  if (!sub) {
-    return null
-  }
-
+function mapFactorRow(row: FactorDbRow): MfaFactorRow {
   return {
-    id: sub,
-    email: typeof email === "string" ? email : null,
+    id: row.id,
+    userId: row.user_id,
+    verifiedAt: row.verified_at === null ? null : toDate(row.verified_at),
+    createdAt: toDate(row.created_at),
+  }
+}
+
+function logSessionFailure(operation: string, error: unknown): void {
+  const message = error instanceof Error ? error.message : "unknown error"
+  console.error(`[auth] ${operation} failed:`, message)
+}
+
+async function readSessionToken(): Promise<string | null> {
+  const cookieStore = await cookies()
+  const value = cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null
+
+  return isSessionTokenFormatValid(value) ? value : null
+}
+
+async function loadSessionContext(token: string): Promise<SessionContext> {
+  return withServiceTransaction(async (client) => {
+    const store = createPgAuthStore(client)
+    const now = new Date()
+    const validated = await validateSession(store, token, { now })
+
+    if (!validated.ok) {
+      return {
+        hasSession: false,
+        session: null,
+        factors: [],
+        fullAssurance: false,
+        user: null,
+        userId: null,
+      }
+    }
+
+    const session = validated.session
+    const rows = await query<FactorDbRow>(
+      client,
+      `select id, user_id, verified_at, created_at
+       from public.auth_totp_factors
+       where user_id = $1`,
+      [session.userId]
+    )
+    const factors = rows.map(mapFactorRow)
+    const fullAssurance = sessionHasFullAssurance(session, factors)
+    let user: SessionUser | null = null
+
+    if (fullAssurance) {
+      const found = await store.findUserById(session.userId)
+      user = found ? { id: found.id, email: found.email } : null
+    }
+
+    return {
+      hasSession: true,
+      session,
+      factors,
+      fullAssurance,
+      user,
+      userId: session.userId,
+    }
+  })
+}
+
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  const token = await readSessionToken()
+
+  if (!token) {
+    return null
+  }
+
+  try {
+    const context = await loadSessionContext(token)
+    return context.session && context.fullAssurance ? context.user : null
+  } catch (error) {
+    // Fail closed: a session that cannot be verified is not a session.
+    logSessionFailure("session read", error)
+    return null
   }
 })
 
 /**
- * True when the session has not completed a required second factor.
- *
- * A password sign-in for an account with a verified authenticator produces an
- * aal1 session that is otherwise fully valid, so every protected entry point
- * has to check this - the 2FA screen is not a gate on its own.
+ * True when this session must complete a second factor before it is fully
+ * authenticated. A factors read failure when a session exists fails closed.
  */
 export const isMfaStepUpRequired = cache(async (): Promise<boolean> => {
-  const supabase = await createClient()
+  const token = await readSessionToken()
 
-  const { data, error } =
-    await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
-
-  if (error || !data) {
-    // The assurance level could not be read, so fall back to the factor list
-    // rather than assuming "not required": a transient read failure must not
-    // let a refund or a plan change through at aal1. Failing closed outright
-    // would send a factor-less user to a challenge they cannot pass (a dead
-    // end), so the requirement stands only when the account actually has a
-    // verified factor to use - and if even the list is unreadable, there is
-    // nothing to require.
-    const mfa = await getMfaState()
-
-    console.warn(
-      "[auth] could not read the MFA assurance level; falling back to the factor list:",
-      error?.message ?? "no data"
-    )
-
-    return mfa.hasVerifiedFactor && mfa.currentLevel !== "aal2"
+  if (!token) {
+    return false
   }
 
-  return data.nextLevel === "aal2" && data.currentLevel !== data.nextLevel
+  try {
+    const context = await loadSessionContext(token)
+
+    if (!context.session) {
+      return false
+    }
+
+    return evaluateMfaStepUp({
+      hasSession: true,
+      hasVerifiedFactor: hasVerifiedFactor(context.factors),
+      fullAssurance: context.fullAssurance,
+    })
+  } catch (error) {
+    logSessionFailure("MFA state read", error)
+    return true
+  }
 })
 
-export type MfaFactor = {
-  id: string
-  name: string
-  status: string
-  createdAt: string
-}
-
-export type MfaState = {
-  /** `aal1` or `aal2` for this session, or null if it could not be read. */
-  currentLevel: string | null
-  /** What the account could reach; `aal2` once a verified factor exists. */
-  nextLevel: string | null
-  hasVerifiedFactor: boolean
-  factors: MfaFactor[]
+function emptyMfaState(): MfaState {
+  return {
+    currentLevel: null,
+    nextLevel: null,
+    hasVerifiedFactor: false,
+    factors: [],
+  }
 }
 
 /**
- * The account's second-factor state.
- *
- * Reads the assurance level *and* the factor list, because they answer different
- * questions: the level says whether this session has stepped up, the list says
- * whether the account can. An operator with no verified factor can never reach
- * aal2, so the guard needs both to tell "has not stepped up yet" from "has
- * nothing to step up with" — the first sends them to the challenge, the second
- * to enrollment.
+ * The account's second-factor state for this session: the factor list comes
+ * from auth_totp_factors and the assurance level from the session's
+ * pending_totp flag plus whether the session postdates the verified factor.
  */
 export const getMfaState = cache(async (): Promise<MfaState> => {
-  const supabase = await createClient()
+  const token = await readSessionToken()
 
-  const [{ data: assurance }, { data: factors }] = await Promise.all([
-    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
-    supabase.auth.mfa.listFactors(),
-  ])
+  if (!token) {
+    return emptyMfaState()
+  }
 
-  const all = factors?.all ?? []
-
-  return {
-    currentLevel: assurance?.currentLevel ?? null,
-    nextLevel: assurance?.nextLevel ?? null,
-    hasVerifiedFactor: all.some((factor) => factor.status === "verified"),
-    factors: all.map((factor) => ({
-      id: factor.id,
-      name: factor.friendly_name ?? "Authenticator",
-      status: factor.status,
-      createdAt: factor.created_at,
-    })),
+  try {
+    const context = await loadSessionContext(token)
+    return buildMfaState({
+      session: context.session,
+      factors: context.factors,
+    })
+  } catch (error) {
+    logSessionFailure("MFA state read", error)
+    return emptyMfaState()
   }
 })
 
 /**
  * True when an operator has suspended this account.
  *
- * Supabase Auth owns sign-in, so a suspended account can still authenticate — it
- * gets a perfectly valid session. The database predicates
- * (`is_workspace_member`, `is_platform_admin`) are what actually contain it; this
- * is how the application tells the person, instead of showing them a dashboard
- * that returns nothing.
+ * Fails open on a transient read failure: the read is not evidence of a
+ * suspension, and locking every merchant out of the product over a database
+ * hiccup is the worse failure. Database predicates still deny them data until
+ * the control-plane read recovers.
  */
-export const isProfileSuspended = cache(async (userId: string): Promise<boolean> => {
-  const supabase = await createClient()
+export const isProfileSuspended = cache(
+  async (userId: string): Promise<boolean> => {
+    try {
+      const row = await withServiceTransaction((client) =>
+        queryOne<{ status: string | null }>(
+          client,
+          `select status from public.auth_users where id = $1`,
+          [userId]
+        )
+      )
 
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("status")
-    .eq("id", userId)
-    .maybeSingle()
-
-  if (error || !data) {
-    // Fails open. A profile read that cannot be made is not evidence of a
-    // suspension, and locking every merchant out over a transient error is the
-    // worse failure; the database predicates still deny them data.
-    return false
+      return evaluateSuspendedRead({
+        readFailed: false,
+        status: row?.status,
+      })
+    } catch (error) {
+      logSessionFailure("account status read", error)
+      return evaluateSuspendedRead({ readFailed: true, status: null })
+    }
   }
+)
 
-  return data.status === "SUSPENDED"
-})
+/**
+ * Control-plane platform-admin flag. Separate from workspace roles; this only
+ * answers the operator-surface question.
+ */
+export const isPlatformAdminUser = cache(
+  async (userId: string): Promise<boolean> => {
+    try {
+      const row = await withServiceTransaction((client) =>
+        queryOne<{ is_platform_admin: boolean }>(
+          client,
+          `select is_platform_admin from public.auth_users where id = $1`,
+          [userId]
+        )
+      )
+
+      return row?.is_platform_admin === true
+    } catch (error) {
+      logSessionFailure("platform admin read", error)
+      return false
+    }
+  }
+)
+
+function loginRedirect(next?: string): never {
+  redirect(
+    next && isSafeRelativePath(next)
+      ? `/login?next=${encodeURIComponent(next)}`
+      : "/login"
+  )
+}
+
+function twoFactorRedirect(next?: string): never {
+  redirect(
+    next && isSafeRelativePath(next)
+      ? `/two-factor-authentication?next=${encodeURIComponent(next)}`
+      : "/two-factor-authentication"
+  )
+}
 
 /**
  * Requires a fully authenticated user, redirecting otherwise.
  *
  * Called from Server Components and Server Actions. Never rely on the proxy for
- * this - a matcher change can silently remove its coverage.
+ * this - a matcher change can silently remove its coverage. A partial session
+ * (still owing TOTP) is sent to the challenge, not treated as signed in.
  */
 export async function requireUser(next?: string): Promise<SessionUser> {
-  const user = await getCurrentUser()
+  const token = await readSessionToken()
 
-  if (!user) {
-    // The destination is carried through sign-in as well as through the
-    // second-factor challenge. Without it, somebody who follows a link to
-    // /admin while signed out signs in and lands on onboarding, which reads as
-    // the page they asked for not existing.
-    redirect(
-      next && isSafeRelativePath(next)
-        ? `/login?next=${encodeURIComponent(next)}`
-        : "/login"
-    )
+  if (!token) {
+    loginRedirect(next)
+  }
+
+  let context: SessionContext | null = null
+
+  try {
+    context = await loadSessionContext(token)
+  } catch (error) {
+    logSessionFailure("session read", error)
+  }
+
+  if (!context?.session || !context.userId) {
+    loginRedirect(next)
   }
 
   // Checked before the MFA step-up: a suspended account must not be able to
   // complete a second factor into a session it cannot use anyway.
-  if (await isProfileSuspended(user.id)) {
+  if (await isProfileSuspended(context.userId)) {
     redirect("/account-suspended")
   }
 
-  if (await isMfaStepUpRequired()) {
-    // Carry the destination through the challenge, or the caller (an operator
-    // opening /admin, say) lands on the 2FA page's default and never returns.
-    redirect(
-      next && isSafeRelativePath(next)
-        ? `/two-factor-authentication?next=${encodeURIComponent(next)}`
-        : "/two-factor-authentication"
-    )
+  if (!context.fullAssurance || !context.user) {
+    // A pending token whose verified factor no longer exists cannot be stepped
+    // up; send the person to sign in again rather than to a dead-end challenge.
+    if (!hasVerifiedFactor(context.factors)) {
+      loginRedirect(next)
+    }
+
+    twoFactorRedirect(next)
   }
 
-  return user
+  return context.user
 }
-
-/**
- * Why a request from a route handler was refused.
- *
- * `unauthenticated` and `mfa_required` are both refusals but they are not the
- * same answer: one is "sign in", the other is "finish signing in". A route that
- * collapsed them would tell a merchant with a second factor to do something they
- * have already done.
- */
-export type ApiUserResult =
-  | { ok: true; user: SessionUser }
-  | { ok: false; reason: "unauthenticated" | "suspended" | "mfa_required" }
 
 /**
  * The authenticated user for a route handler, or why there isn't one.
  *
- * The same checks `requireUser` makes, without the redirects: a JSON endpoint has
- * to answer 401 rather than send a `fetch` to an HTML sign-in page. It lives here,
- * beside the redirecting version, so the two cannot drift - an endpoint that only
- * verified the session was reachable at aal1 by an account that had a verified
- * second factor it had not used, which is exactly the gap the dashboard closes on
- * every page load.
+ * Same checks as requireUser without redirects. A pending-MFA session is a
+ * distinct refusal so an API caller is told to finish signing in rather than
+ * being collapsed into "unauthenticated".
  */
 export const requireApiUser = cache(async (): Promise<ApiUserResult> => {
-  const user = await getCurrentUser()
+  const token = await readSessionToken()
 
-  if (!user) {
+  if (!token) {
     return { ok: false, reason: "unauthenticated" }
   }
 
-  if (await isProfileSuspended(user.id)) {
+  let context: SessionContext | null = null
+
+  try {
+    context = await loadSessionContext(token)
+  } catch (error) {
+    logSessionFailure("session read", error)
+    return { ok: false, reason: "unauthenticated" }
+  }
+
+  if (!context.session || !context.userId) {
+    return { ok: false, reason: "unauthenticated" }
+  }
+
+  if (await isProfileSuspended(context.userId)) {
     return { ok: false, reason: "suspended" }
   }
 
-  if (await isMfaStepUpRequired()) {
+  if (!context.fullAssurance || !context.user) {
+    if (!hasVerifiedFactor(context.factors)) {
+      return { ok: false, reason: "unauthenticated" }
+    }
+
     return { ok: false, reason: "mfa_required" }
   }
 
-  return { ok: true, user }
+  return { ok: true, user: context.user }
 })
+
+// Re-exported for tests that exercise the pure resolution directly.
+export { resolveSessionUser }
+export type { SessionResolution }

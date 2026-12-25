@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Controller, useForm } from "react-hook-form"
+import { Controller, useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { EyeIcon, EyeOffIcon, LockIcon } from "@hugeicons/core-free-icons"
@@ -57,20 +57,20 @@ const SignUp = ({
     register,
     control,
     handleSubmit,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm<SignUpValues>({
     resolver: zodResolver(signUpSchema),
     defaultValues: {
       fullName: "",
       email: "",
+      phone: "",
       password: "",
       confirmPassword: "",
       agreeToTerms: false,
     },
   })
 
-  const password = watch("password")
+  const password = useWatch({ control, name: "password" })
   const strength = useMemo(() => passwordStrength(password), [password])
 
   const onSubmit = async (values: SignUpValues) => {
@@ -114,7 +114,7 @@ const SignUp = ({
             is not a surprise. */}
         {chosenPlan && (
           <div className="mb-6 rounded-lg border border-[#FF5C00]/30 bg-[#FF5C00]/[0.06] px-3.5 py-3">
-            <p className="text-xs text-white/45">Selected plan</p>
+            <p className="text-xs text-white/55">Selected plan</p>
             <p className="mt-0.5 text-sm font-medium text-white">
               {chosenPlan.name}
               {chosenPlan.price && (
@@ -125,7 +125,7 @@ const SignUp = ({
                 </span>
               )}
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-white/45">
+            <p className="mt-1 text-xs leading-relaxed text-white/55">
               {chosenPlan.paid
                 ? "Starts with a 14-day free trial. You will set up your store next."
                 : "You will name your workspace next, and can change plan there."}
@@ -148,7 +148,7 @@ const SignUp = ({
               placeholder="Your name"
               autoComplete="name"
               aria-invalid={Boolean(errors.fullName)}
-              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
               {...register("fullName")}
             />
             {errors.fullName && (
@@ -168,12 +168,33 @@ const SignUp = ({
               placeholder="you@example.com"
               autoComplete="email"
               aria-invalid={Boolean(errors.email)}
-              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
               {...register("email")}
             />
             {errors.email && (
               <p role="alert" className="text-sm text-red-400">
                 {errors.email.message}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="phone" className="text-white">
+              Mobile number
+            </Label>
+            <Input
+              id="phone"
+              type="tel"
+              placeholder="01XXXXXXXXX"
+              autoComplete="tel"
+              inputMode="tel"
+              aria-invalid={Boolean(errors.phone)}
+              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+              {...register("phone")}
+            />
+            {errors.phone && (
+              <p role="alert" className="text-sm text-red-400">
+                {errors.phone.message}
               </p>
             )}
           </div>
@@ -189,14 +210,14 @@ const SignUp = ({
                 placeholder="••••••••"
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.password)}
-                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
+                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
                 {...register("password")}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-white/40 transition-colors hover:text-white/70"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-white/55 transition-colors hover:text-white/80 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FF5C00]"
               >
                 <HugeiconsIcon
                   icon={showPassword ? EyeOffIcon : EyeIcon}
@@ -249,7 +270,7 @@ const SignUp = ({
                 placeholder="••••••••"
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.confirmPassword)}
-                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
+                className="h-11 rounded-lg border-white/15 bg-white/[0.03] pr-11 tracking-[0.2em] text-white placeholder:text-base placeholder:tracking-[0.2em] placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30 md:text-base md:placeholder:text-base"
                 {...register("confirmPassword")}
               />
               <button
@@ -260,7 +281,7 @@ const SignUp = ({
                     ? "Hide confirm password"
                     : "Show confirm password"
                 }
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-white/40 transition-colors hover:text-white/70"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-white/55 transition-colors hover:text-white/80 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FF5C00]"
               >
                 <HugeiconsIcon
                   icon={showConfirmPassword ? EyeOffIcon : EyeIcon}
@@ -303,14 +324,14 @@ const SignUp = ({
                 I agree to the{" "}
                 <Link
                   href="/terms"
-                  className="font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+                  className="rounded-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
                 >
                   Terms of Service
                 </Link>{" "}
                 and{" "}
                 <Link
                   href="/privacy"
-                  className="font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+                  className="rounded-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
                 >
                   Privacy Policy
                 </Link>
@@ -342,13 +363,13 @@ const SignUp = ({
           <span className="text-white/50">Already have an account? </span>
           <Link
             href="/login"
-            className="font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+            className="rounded-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
           >
             Sign in
           </Link>
         </div>
 
-        <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-white/40">
+        <div className="mt-6 flex items-center justify-center gap-1.5 text-xs text-white/55">
           <HugeiconsIcon icon={LockIcon} className="size-3.5" />
           <span>Secure sign up</span>
         </div>

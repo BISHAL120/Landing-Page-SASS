@@ -9,9 +9,9 @@
  * - two sessions must not silently overwrite each other
  * - a rollback must not rewrite history
  *
- *   pnpm test:pages
+ *   pnpm legacy:pages
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 import { PLATFORM_DOMAIN } from "../../lib/stores/schema.ts"

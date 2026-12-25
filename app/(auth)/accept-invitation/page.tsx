@@ -2,8 +2,8 @@ import Link from "next/link"
 
 import AcceptInvitation from "@/components/auth/acceptInvitation/accept-invitation"
 import { hashInvitationToken } from "@/lib/auth/invitation-token"
+import { createNeonInvitationGateway } from "@/lib/auth/invitation-neon"
 import { getCurrentUser } from "@/lib/auth/session"
-import { createClient } from "@/lib/supabase/server"
 
 const InvitationShell = ({
   heading,
@@ -94,15 +94,22 @@ const Page = async ({
     )
   }
 
-  const supabase = await createClient()
+  const gateway = createNeonInvitationGateway()
+  const invitation = await gateway.findInvitationByTokenHash(
+    hashInvitationToken(token)
+  )
+  const now = new Date()
+  const live =
+    invitation !== null &&
+    invitation.acceptedAt === null &&
+    invitation.revokedAt === null &&
+    invitation.expiresAt.getTime() > now.getTime()
+  const matchesEmail =
+    invitation !== null &&
+    invitation.email.trim().toLowerCase() ===
+      (user.email ?? "").trim().toLowerCase()
 
-  const { data, error } = await supabase.rpc("get_invitation", {
-    invitation_token_hash: hashInvitationToken(token),
-  })
-
-  const invitation = data?.[0]
-
-  if (error || !invitation) {
+  if (!invitation || !live || !matchesEmail) {
     return (
       <InvitationShell
         heading="Invitation unavailable"
@@ -122,11 +129,11 @@ const Page = async ({
   return (
     <AcceptInvitation
       token={token}
-      workspaceName={invitation.workspace_name}
-      workspaceSlug={invitation.workspace_slug}
+      workspaceName={invitation.workspaceName}
+      workspaceSlug={invitation.workspaceSlug}
       role={invitation.role}
       email={invitation.email}
-      inviterName={invitation.inviter_name}
+      inviterName={invitation.inviterName}
     />
   )
 }

@@ -1,19 +1,31 @@
 import Link from "next/link"
 
+import { CourierOrderList } from "@/components/commerce/courier-order-list"
 import {
   ORDER_FILTERS,
   ORDER_STATUS_LABELS,
   OrderStatusBadge,
 } from "@/components/commerce/order-status-badge"
+import { OrderConfirmationBadge } from "@/components/orderops/order-confirmation-badge"
+import { DuplicateWarningBadge } from "@/components/orderops/duplicate-warning"
 import { Button } from "@/components/ui/button"
+import {
+  COD_ADVANCE_STATUS_LABELS,
+  COD_ZONE_LABELS,
+} from "@/lib/commerce/cod"
 import {
   getCommerceSummary,
   listOrders,
   LIST_PAGE_SIZE,
   type OrderStatus,
 } from "@/lib/commerce/queries"
+import { listOrderCourierShipments } from "@/lib/courier/queries"
+import {
+  getDuplicateFlagsForOrders,
+} from "@/lib/orderops/queries"
 import { formatDate, formatNumber } from "@/lib/format"
 import { formatPrice } from "@/lib/stores/schema"
+import { hasPermission } from "@/lib/permissions"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { cn } from "@/lib/utils"
 
@@ -39,7 +51,10 @@ const Page = async ({
   const { workspaceSlug } = await params
   const { status, offset } = await searchParams
 
-  const { workspace } = await requireWorkspaceBySlug(workspaceSlug, "order.view")
+  const { membership, workspace } = await requireWorkspaceBySlug(
+    workspaceSlug,
+    "order.view"
+  )
 
   const activeStatus = isOrderStatus(status) ? status : undefined
   // Clamped at zero: a negative offset would be sent to the database as a
@@ -50,6 +65,16 @@ const Page = async ({
     listOrders(workspace.id, { status: activeStatus, offset: pageOffset }),
     getCommerceSummary(workspace.id),
   ])
+  const duplicateFlags = await getDuplicateFlagsForOrders(
+    workspace.id,
+    orders.map((order) => order.id)
+  )
+
+  const shipments = await listOrderCourierShipments(
+    workspace.id,
+    orders.map((order) => order.id)
+  )
+  const canManage = hasPermission(membership.role, "order.manage")
 
   const base = `/dashboard/${workspaceSlug}/orders`
   const href = (next: { status?: string; offset?: number }) => {
@@ -87,6 +112,13 @@ const Page = async ({
                 } in this workspace.`}
           </p>
         </div>
+
+        <Link
+          href={`/dashboard/${workspaceSlug}/call-queue`}
+          className="text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+        >
+          Call queue &rarr;
+        </Link>
       </div>
 
       {commerce.ordersWithheld > 0 && (
@@ -158,6 +190,7 @@ const Page = async ({
           )}
         </div>
       ) : (
+        <>
         <ul className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/10 bg-[#121212]">
           {orders.map((order) => (
             <li key={order.id}>
@@ -175,9 +208,21 @@ const Page = async ({
                   <p className="mt-0.5 truncate text-xs text-white/40">
                     {order.storeName || "Store"} · {formatDate(order.createdAt)}
                   </p>
+                  {order.paymentMethod === "cod" && (
+                    <p className="mt-0.5 truncate text-xs text-white/50">
+                      COD
+                      {order.deliveryZone
+                        ? ` · ${COD_ZONE_LABELS[order.deliveryZone]}`
+                        : ""}{" "}
+                      · Due {formatPrice(order.amountDueMinor, order.currency)}{" "}
+                      · {COD_ADVANCE_STATUS_LABELS[order.advanceStatus]}
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-4">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                  <OrderConfirmationBadge state={order.confirmationState} />
+                  <DuplicateWarningBadge flag={duplicateFlags[order.id]} />
                   <OrderStatusBadge status={order.status} />
                   <span className="w-24 text-right text-sm font-medium text-white">
                     {formatPrice(order.totalMinor, order.currency)}
@@ -187,6 +232,13 @@ const Page = async ({
             </li>
           ))}
         </ul>
+        <CourierOrderList
+          workspaceSlug={workspaceSlug}
+          canManage={canManage}
+          orders={orders}
+          shipments={shipments}
+        />
+        </>
       )}
 
       {total > LIST_PAGE_SIZE && (

@@ -117,6 +117,7 @@ export function DashboardBody({
   features,
   planName,
   canUpgrade,
+  lowStockCount,
   children,
 }: {
   workspaceSlug: string
@@ -126,6 +127,7 @@ export function DashboardBody({
   features: Record<string, boolean>
   planName: string | null
   canUpgrade: boolean
+  lowStockCount: number
   children: ReactNode
 }) {
   const { collapsed } = useSidebar()
@@ -152,6 +154,7 @@ export function DashboardBody({
             features={features}
             planName={planName}
             canUpgrade={canUpgrade}
+            lowStockCount={lowStockCount}
           />
         </aside>
       )}

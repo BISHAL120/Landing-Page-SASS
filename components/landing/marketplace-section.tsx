@@ -168,7 +168,10 @@ function Intro() {
       <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#FF5C00]">
         Built to Convert
       </p>
-      <h2 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+      <h2
+        id="marketplace-heading"
+        className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+      >
         Design Marketplace
       </h2>
       <p className="mt-4 max-w-md text-base text-white/60">
@@ -178,7 +181,7 @@ function Intro() {
           page's marketplace section for now. */}
       <Link
         href="/#marketplace"
-        className="mt-8 inline-flex items-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A]"
+        className="mt-8 inline-flex items-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
       >
         Browse All Sections
       </Link>
@@ -325,9 +328,6 @@ export function MarketplaceSection() {
       aria-labelledby="marketplace-heading"
       className="relative isolate scroll-mt-28 overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
-      <h2 id="marketplace-heading" className="sr-only">
-        Design marketplace
-      </h2>
       <BackgroundArcs />
       <div
         aria-hidden="true"

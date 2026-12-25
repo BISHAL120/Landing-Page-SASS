@@ -46,7 +46,7 @@ export const callToActionBanner: SectionDefinition<CallToActionBannerProps> = {
   schema,
   defaults: {
     heading: "Ready when you are",
-    description: "Free shipping and thirty-day returns.",
+    description: "Order today and we will confirm delivery with you.",
     ctaLabel: "Buy now",
     ctaHref: "#checkout",
     background: "accent",

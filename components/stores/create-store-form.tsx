@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Store01Icon } from "@hugeicons/core-free-icons"
@@ -37,24 +37,35 @@ const CreateStoreForm = ({
   const router = useRouter()
   const [serverError, setServerError] = useState<string | null>(null)
   const [subdomainEdited, setSubdomainEdited] = useState(false)
-  const [availability, setAvailability] = useState<
-    "idle" | "checking" | SubdomainAvailability
-  >("idle")
+  // Last completed check, tagged with the subdomain it answered. "idle" and
+  // "checking" are derived from the current input instead of being written back
+  // to state by the effect.
+  const [checked, setChecked] = useState<{
+    subdomain: string
+    result: SubdomainAvailability
+  } | null>(null)
 
   const {
     register,
+    control,
     handleSubmit,
-    watch,
     setValue,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<CreateStoreValues>({
     resolver: zodResolver(createStoreSchema),
-    defaultValues: { name: "", subdomain: "", currency: "USD" },
+    defaultValues: { name: "", subdomain: "", currency: "BDT" },
   })
 
-  const name = watch("name")
-  const subdomain = watch("subdomain")
+  const name = useWatch({ control, name: "name" })
+  const subdomain = useWatch({ control, name: "subdomain" })
+
+  const availability: "idle" | "checking" | SubdomainAvailability =
+    !subdomain || subdomain.length < 3
+      ? "idle"
+      : checked && checked.subdomain === subdomain
+        ? checked.result
+        : "checking"
 
   // Follow the store name until the user takes over the subdomain field; after
   // that a suggestion would fight them for control of the input.
@@ -67,24 +78,25 @@ const CreateStoreForm = ({
   // Debounced so typing does not fire a request per keystroke.
   useEffect(() => {
     if (!subdomain || subdomain.length < 3) {
-      setAvailability("idle")
       return
     }
 
     let cancelled = false
-    setAvailability("checking")
 
     const timer = setTimeout(async () => {
       const result = await checkSubdomainAvailability(subdomain)
 
       if (!cancelled) {
-        setAvailability(result)
+        setChecked({ subdomain, result })
       }
     }, 400)
 
     return () => {
       cancelled = true
       clearTimeout(timer)
+      // Drop the previous subdomain's answer so returning to it starts a fresh
+      // check instead of rendering a stale availability.
+      setChecked(null)
     }
   }, [subdomain])
 

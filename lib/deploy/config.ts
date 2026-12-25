@@ -31,41 +31,105 @@ export type ConfigIssue = {
   message: string
 }
 
-/** Secrets each Worker cannot work without. */
+/** Secrets each deployment cannot work without. */
 export const REQUIRED_SECRETS: Record<"app" | "consumer", string[]> = {
   app: [
-    // Checkout and every payment callback run as the service role.
-    "SUPABASE_SERVICE_ROLE_KEY",
+    // Neon pooled connection string. Every query, checkout and payment callback
+    // runs against it; unset means the first query throws instead of serving.
+    "DATABASE_URL",
     // Guards the maintenance sweep and the health check. Unset means closed,
     // so the sweeps silently never run.
     "MAINTENANCE_SECRET",
     // Encrypts each store's Conversions API token. Unset means every conversion
     // delivery fails at decryption.
     "CONVERSION_TOKEN_KEY",
+    // Encrypts TOTP authenticator secrets. Unset means two-factor enrolment
+    // fails and existing factors cannot be read.
+    "AUTH_TOTP_ENCRYPTION_KEY",
+    // Encrypts premium tenant database connection strings. Unset means premium
+    // provisioning and dedicated routing cannot decrypt credentials.
+    "TENANT_DB_ENCRYPTION_KEY",
     // Cloudflare for SaaS. Unset means custom domains never get a certificate.
     "CLOUDFLARE_API_TOKEN",
     "CLOUDFLARE_ZONE_ID",
-  ],
-  consumer: [
-    "SUPABASE_SERVICE_ROLE_KEY",
-    // The consumer reads the header the producer names; a mismatch means no
-    // notification and no conversion is ever delivered.
-    "CONVERSION_TOKEN_KEY",
+    // Transactional email (verification, password reset, invitations, order
+    // notifications). Unset means auth emails are never sent.
     "RESEND_API_KEY",
     "EMAIL_SENDER",
+  ],
+  consumer: [
+    // The consumer forwards claimed outbox batches to the app's internal
+    // endpoint over HTTP; the shared secret authenticates that call. The app
+    // process owns the Neon pool, Resend credentials and conversion key.
+    "MAINTENANCE_SECRET",
   ],
 }
 
 /**
- * Secrets with a documented fallback.
+ * Secrets with a documented fallback or an optional feature.
  *
  * Reported so they are visible, but not a failure: `ANALYTICS_HASH_SECRET`
- * falls back to the service role key, which works but cannot be rotated on its
- * own.
+ * falls back to `DATABASE_URL`, which works but cannot be rotated on its own;
+ * payment provider and Neon provisioning credentials are optional features.
  */
 export const RECOMMENDED_SECRETS: Record<"app" | "consumer", string[]> = {
-  app: ["ANALYTICS_HASH_SECRET", "SSLCOMMERZ_STORE_ID", "SSLCOMMERZ_STORE_PASSWORD"],
+  app: [
+    "DATABASE_URL_UNPOOLED",
+    "ANALYTICS_HASH_SECRET",
+    "NEON_API_KEY",
+    "NEON_ORG_ID",
+    "SSLCOMMERZ_STORE_ID",
+    "SSLCOMMERZ_STORE_PASSWORD",
+    "UDDOKTAPAY_BASE_URL",
+    "UDDOKTAPAY_API_KEY",
+    "ALERT_WEBHOOK_URL",
+    "DOMAIN_CNAME_TARGET",
+    "R2_ACCOUNT_ID",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "COURIER_ENCRYPTION_KEY",
+    "COURIER_WEBHOOK_SECRET",
+  ],
   consumer: [],
+}
+
+/** Public values the app reads at runtime, validated alongside the secrets. */
+export const REQUIRED_VARS_ENV: Record<"app" | "consumer", string[]> = {
+  app: ["NEXT_PUBLIC_SITE_URL", "NEXT_PUBLIC_MEDIA_BASE_URL"],
+  consumer: [],
+}
+
+/** Vars the events-consumer Worker needs in its wrangler.jsonc. */
+export const CONSUMER_REQUIRED_VARS = ["BIKRY_APP_URL"] as const
+
+const ENCRYPTION_KEY_SECRETS = [
+  "CONVERSION_TOKEN_KEY",
+  "AUTH_TOTP_ENCRYPTION_KEY",
+  "TENANT_DB_ENCRYPTION_KEY",
+  "COURIER_ENCRYPTION_KEY",
+] as const
+
+const R2_S3_SECRETS = [
+  "R2_ACCOUNT_ID",
+  "R2_ACCESS_KEY_ID",
+  "R2_SECRET_ACCESS_KEY",
+] as const
+
+function decodedKeyLength(raw: string): number | null {
+  const trimmed = raw.trim()
+
+  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+    return 32
+  }
+
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(trimmed)) {
+    return null
+  }
+
+  const normalized = trimmed.replaceAll("-", "+").replaceAll("_", "/")
+  const padding = normalized.length % 4 === 0 ? "" : "=".repeat(4 - (normalized.length % 4))
+  const bytes = Buffer.from(normalized + padding, "base64")
+  return bytes.length
 }
 
 /**
@@ -88,8 +152,6 @@ const MEDIA_BINDING = "MEDIA_BUCKET"
 
 /** Vars the app reads at build time and at run time. */
 const REQUIRED_VARS = [
-  "NEXT_PUBLIC_SUPABASE_URL",
-  "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
   "NEXT_PUBLIC_SITE_URL",
   // Where a product image is served from. Its own host, not the app's: images
   // come from the media bucket's custom domain, so the storefront does not spend
@@ -340,7 +402,7 @@ export function checkQueueWiring(
   return issues
 }
 
-/** Which required and recommended secrets are absent from the environment. */
+/** Which required and recommended environment values are absent or malformed. */
 export function checkEnv(
   target: "app" | "consumer",
   env: Record<string, string | undefined>
@@ -353,11 +415,125 @@ export function checkEnv(
     }
   }
 
+  for (const key of REQUIRED_VARS_ENV[target]) {
+    if (!env[key]?.trim()) {
+      issues.push({ level: "error", message: `${key} is not set.` })
+    }
+  }
+
   for (const key of RECOMMENDED_SECRETS[target]) {
     if (!env[key]?.trim()) {
       issues.push({
         level: "warn",
-        message: `${key} is not set - it has a fallback, but cannot be rotated on its own.`,
+        message: `${key} is not set - recommended for a complete production deployment.`,
+      })
+    }
+  }
+
+  if (target === "app") {
+    for (const key of ENCRYPTION_KEY_SECRETS) {
+      const raw = env[key]?.trim()
+
+      if (raw) {
+        const length = decodedKeyLength(raw)
+
+        if (length !== 32) {
+          issues.push({
+            level: "error",
+            message: `${key} must decode to 32 bytes as base64 or hex (got ${
+              length === null ? "an unrecognised encoding" : `${length} bytes`
+            }). Generate one with: openssl rand -base64 32`,
+          })
+        }
+      }
+    }
+
+    const siteUrl = env.NEXT_PUBLIC_SITE_URL?.trim()
+    if (siteUrl) {
+      if (isLocalUrl(siteUrl)) {
+        issues.push({
+          level: "error",
+          message: `NEXT_PUBLIC_SITE_URL is ${siteUrl} - auth and payment links are built from it.`,
+        })
+      } else if (!siteUrl.startsWith("https://")) {
+        issues.push({
+          level: "warn",
+          message: `NEXT_PUBLIC_SITE_URL is ${siteUrl} - production should use https://.`,
+        })
+      }
+    }
+
+    const mediaUrl = env.NEXT_PUBLIC_MEDIA_BASE_URL?.trim()
+    if (mediaUrl) {
+      if (isLocalUrl(mediaUrl)) {
+        issues.push({
+          level: "error",
+          message: `NEXT_PUBLIC_MEDIA_BASE_URL is ${mediaUrl} - storefront images are served from it.`,
+        })
+      } else if (!mediaUrl.startsWith("https://")) {
+        issues.push({
+          level: "warn",
+          message: `NEXT_PUBLIC_MEDIA_BASE_URL is ${mediaUrl} - production should use https://.`,
+        })
+      }
+    }
+
+    const databaseUrl = env.DATABASE_URL?.trim()
+    if (databaseUrl && !databaseUrl.includes("-pooler")) {
+      issues.push({
+        level: "warn",
+        message:
+          "DATABASE_URL does not look like the Neon pooled connection (host usually contains -pooler); the runtime pool is designed for it.",
+      })
+    }
+
+    const unpooled = env.DATABASE_URL_UNPOOLED?.trim()
+    if (unpooled && unpooled.includes("-pooler")) {
+      issues.push({
+        level: "error",
+        message:
+          "DATABASE_URL_UNPOOLED points at a pooler; migrations and admin scripts require the direct Neon connection.",
+      })
+    }
+
+    const r2Set = R2_S3_SECRETS.filter((key) => Boolean(env[key]?.trim()))
+
+    if (r2Set.length > 0 && r2Set.length < R2_S3_SECRETS.length) {
+      issues.push({
+        level: "error",
+        message: `R2 media credentials are partially set (${r2Set.join(", ")}); set all of ${R2_S3_SECRETS.join(", ")} or none.`,
+      })
+    } else if (r2Set.length === 0) {
+      issues.push({
+        level: "warn",
+        message:
+          "R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY are not set - media uploads on the VPS need R2 S3 credentials (the Cloudflare Worker deployment uses the MEDIA_BUCKET binding).",
+      })
+    }
+
+    const uddoktaConfigured = Boolean(
+      env.UDDOKTAPAY_BASE_URL?.trim() && env.UDDOKTAPAY_API_KEY?.trim()
+    )
+    const sslcommerzConfigured = Boolean(
+      env.SSLCOMMERZ_STORE_ID?.trim() && env.SSLCOMMERZ_STORE_PASSWORD?.trim()
+    )
+
+    if (!uddoktaConfigured && !sslcommerzConfigured) {
+      issues.push({
+        level: "warn",
+        message:
+          "No payment provider is configured; checkout will have no online gateway (the test gateway is disabled in production).",
+      })
+    }
+
+    if (
+      sslcommerzConfigured &&
+      env.SSLCOMMERZ_SANDBOX?.trim() !== "false"
+    ) {
+      issues.push({
+        level: "warn",
+        message:
+          "SSLCOMMERZ_SANDBOX is not \"false\" - SSLCommerz will stay on the sandbox environment and take no live payments.",
       })
     }
   }

@@ -3,6 +3,9 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { listCustomers, LIST_PAGE_SIZE } from "@/lib/commerce/queries"
 import { formatDate, formatNumber } from "@/lib/format"
+import { normalizeBdPhone } from "@/lib/locale/bd"
+import { listCustomerPhoneHistories } from "@/lib/orderops/queries"
+import { formatPrice } from "@/lib/stores/schema"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 
 /**
@@ -39,6 +42,10 @@ const Page = async ({
     search: search || undefined,
     offset: pageOffset,
   })
+  const phoneHistories = await listCustomerPhoneHistories(
+    workspace.id,
+    customers.map((customer) => customer.phone)
+  )
 
   const base = `/dashboard/${workspaceSlug}/customers`
   const pageHref = (next: { offset?: number }) => {
@@ -76,8 +83,8 @@ const Page = async ({
             type="search"
             name="q"
             defaultValue={search}
-            placeholder="Search by email"
-            aria-label="Search customers by email"
+            placeholder="Search by email or phone"
+            aria-label="Search customers by email or phone"
             className="h-9 w-56 rounded-lg border border-white/15 bg-white/[0.03] px-3 text-sm text-white placeholder:text-white/30 focus-visible:border-[#FF5C00] focus-visible:ring-3 focus-visible:ring-[#FF5C00]/30 focus-visible:outline-none"
           />
           <Button
@@ -112,39 +119,58 @@ const Page = async ({
         </div>
       ) : (
         <ul className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/10 bg-[#121212]">
-          {customers.map((customer) => (
-            <li key={customer.id}>
-              <Link
-                href={`${base}/${customer.id}`}
-                className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-white/[0.03]"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm text-white/85">
-                    {customer.name ?? "No name given"}
-                  </p>
-                  <p className="mt-0.5 truncate text-xs text-white/45">
-                    {customer.email}
-                    {customer.phone && ` · ${customer.phone}`}
-                  </p>
-                </div>
+          {customers.map((customer) => {
+            const phoneKey = normalizeBdPhone(customer.phone ?? "")
+            const phoneHistory = phoneKey ? phoneHistories[phoneKey] : undefined
 
-                <div className="shrink-0 text-right">
-                  <p className="text-sm text-white/70">
-                    {customer.orderCount === 0
-                      ? "No orders"
-                      : `${customer.orderCount} ${
-                          customer.orderCount === 1 ? "order" : "orders"
-                        }`}
-                  </p>
-                  <p className="mt-0.5 text-xs text-white/40">
-                    {customer.lastOrderAt
-                      ? `Last ${formatDate(customer.lastOrderAt)}`
-                      : `Added ${formatDate(customer.createdAt)}`}
-                  </p>
-                </div>
-              </Link>
-            </li>
-          ))}
+            return (
+              <li key={customer.id}>
+                <Link
+                  href={`${base}/${customer.id}`}
+                  className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-white/[0.03]"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm text-white/85">
+                      {customer.name ?? "No name given"}
+                    </p>
+                    <p className="mt-0.5 truncate text-xs text-white/45">
+                      {customer.email}
+                      {customer.phone && ` · ${customer.phone}`}
+                    </p>
+                    {customer.phone && (
+                      <p className="mt-0.5 truncate text-xs text-white/40">
+                        {phoneHistory
+                          ? `Phone history: ${phoneHistory.totalOrders} ${
+                              phoneHistory.totalOrders === 1 ? "order" : "orders"
+                            } · ${phoneHistory.deliveredCount} delivered · ${
+                              phoneHistory.returnedCount
+                            } returned · spent ${formatPrice(
+                              phoneHistory.totalSpentMinor,
+                              "BDT"
+                            )}`
+                          : "Phone history: no past orders yet"}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm text-white/70">
+                      {customer.orderCount === 0
+                        ? "No orders"
+                        : `${customer.orderCount} ${
+                            customer.orderCount === 1 ? "order" : "orders"
+                          }`}
+                    </p>
+                    <p className="mt-0.5 text-xs text-white/40">
+                      {customer.lastOrderAt
+                        ? `Last ${formatDate(customer.lastOrderAt)}`
+                        : `Added ${formatDate(customer.createdAt)}`}
+                    </p>
+                  </div>
+                </Link>
+              </li>
+            )
+          })}
         </ul>
       )}
 

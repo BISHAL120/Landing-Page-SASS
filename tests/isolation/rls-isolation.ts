@@ -7,9 +7,9 @@
  * Runs against the local Supabase stack using real user sessions, so it
  * exercises the same RLS policies the application hits - not a simulation.
  *
- *   pnpm test:isolation
+ *   pnpm legacy:isolation
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

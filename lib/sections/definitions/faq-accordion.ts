@@ -40,7 +40,7 @@ export const faqAccordion: SectionDefinition<FaqAccordionProps> = {
       "Questions",
       [
         textField("question", "Question", {
-          placeholder: "How long does shipping take?",
+          placeholder: "Do you deliver across Bangladesh?",
           required: true,
           maxLength: 200,
         }),
@@ -59,12 +59,13 @@ export const faqAccordion: SectionDefinition<FaqAccordionProps> = {
     subheading: "",
     items: [
       {
-        question: "How long does shipping take?",
-        answer: "Two to four working days, and it is free.",
+        question: "Do you deliver across Bangladesh?",
+        answer:
+          "Delivery is arranged by the store. We will confirm the delivery time with you after you order.",
       },
       {
         question: "Can I return it?",
-        answer: "Within thirty days, for a full refund.",
+        answer: "Returns are handled by the store — contact us to arrange one.",
       },
     ],
     background: "default",

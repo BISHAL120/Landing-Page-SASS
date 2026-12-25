@@ -74,17 +74,14 @@
 	},
 	// Public values, inlined into the client bundle at build time.
 	//
-	// These are NOT secrets and are safe to commit: the Supabase URL and
-	// publishable key are shipped to every browser by design. The service role key
-	// and the SSLCommerz credentials are Worker secrets, set with
-	// `wrangler secret put` and deliberately absent from this file.
+	// These are NOT secrets and are safe to commit: they are shipped to every
+	// browser by design. Runtime secrets (DATABASE_URL, MAINTENANCE_SECRET,
+	// SSLCommerz, UddoktaPay, Cloudflare and email credentials) are Worker
+	// secrets, set with `wrangler secret put` and deliberately absent here.
 	//
-	// Change these to the production project's values before the first real
-	// deploy, and set NEXT_PUBLIC_SITE_URL to the domain the app is served on -
-	// it is what auth emails and the payment return URLs are built from.
+	// Set NEXT_PUBLIC_SITE_URL to the domain the app is served on - it is what
+	// auth emails and the payment return URLs are built from.
 	"vars": {
-		"NEXT_PUBLIC_SUPABASE_URL": "https://lcpshobrystlamnnjxug.supabase.co",
-		"NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_OtM_uQCl9WMsOGnrWN--lQ_CS6Txahz",
 		"NEXT_PUBLIC_SITE_URL": "https://bikry.store",
 		// Where product images are served from: the app's own media route, on the
 		// platform host. Not the bucket's custom domain, which cannot be used on this

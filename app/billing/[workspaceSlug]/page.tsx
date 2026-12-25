@@ -4,8 +4,8 @@ import { BrandLogo } from "@/components/brand"
 import { PlanManager } from "@/components/billing/plan-manager"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { getBillingOverview } from "@/lib/billing/queries"
 import { listPublicPlans } from "@/lib/plans/public"
-import { createClient } from "@/lib/supabase/server"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import { formatDate, isPast } from "@/lib/format"
 import { formatPrice } from "@/lib/stores/schema"
@@ -40,43 +40,17 @@ const Page = async ({
     "billing.manage"
   )
 
-  const supabase = await createClient()
-
-  const [summaryResult, invoicesResult, subscriptionResult, plans] =
-    await Promise.all([
-      supabase.rpc("subscription_billing_summary", {
-        target_workspace_id: workspace.id,
-      }),
-      supabase.rpc("workspace_invoices", { target_workspace_id: workspace.id }),
-      supabase
-        .from("subscriptions")
-        .select("scheduled_change_at, plan_versions(plans(key))")
-        .eq("workspace_id", workspace.id)
-        .maybeSingle(),
-      listPublicPlans(),
-    ])
-
-  // The embedded shapes are single rows, but PostgREST types a to-one join as an
-  // array in some cases, so both are handled rather than assumed.
-  const embeddedVersion = Array.isArray(subscriptionResult.data?.plan_versions)
-    ? subscriptionResult.data?.plan_versions[0]
-    : subscriptionResult.data?.plan_versions
-
-  const embeddedPlan = Array.isArray(embeddedVersion?.plans)
-    ? embeddedVersion?.plans[0]
-    : embeddedVersion?.plans
-
-  const currentPlanKey = embeddedPlan?.key ?? null
-  const scheduledAt = subscriptionResult.data?.scheduled_change_at ?? null
+  const [overview, plans] = await Promise.all([
+    getBillingOverview(workspace.id),
+    listPublicPlans(),
+  ])
+  const { summary, invoices, currentPlanKey, scheduledAt, error } = overview
 
   // An unreadable billing read is UNKNOWN, never a negative answer: showing
   // "No subscription is recorded" for a failed query would state as fact
   // something we do not know.
-  if (summaryResult.error || invoicesResult.error) {
-    console.error(
-      "[billing] could not read the billing summary:",
-      summaryResult.error?.message ?? invoicesResult.error?.message
-    )
+  if (error) {
+    console.error("[billing] could not read the billing summary:", error)
 
     return (
       <div className="min-h-svh bg-[#0a0a0a] text-white">
@@ -96,10 +70,12 @@ const Page = async ({
       </div>
     )
   }
-
-  const summary = summaryResult.data?.[0] ?? null
-  const invoices = invoicesResult.data ?? []
   const lapsed = isPast(summary?.current_period_end ?? null)
+  const periodVerb = lapsed
+    ? "Ended"
+    : summary?.status === "TRIALING"
+      ? "Trial ends"
+      : "Renews"
 
   return (
     <div className="min-h-svh bg-[#0a0a0a] text-white">
@@ -118,7 +94,7 @@ const Page = async ({
             </span>
           </div>
 
-          <span className="hidden truncate text-xs text-white/40 md:inline">
+          <span className="hidden truncate text-xs text-white/55 md:inline">
             {user.email}
           </span>
         </div>
@@ -163,15 +139,14 @@ const Page = async ({
         </div>
 
         <section className="flex flex-col gap-3">
-          <h2 className="text-sm font-medium tracking-wide text-white/40 uppercase">
+          <h2 className="text-sm font-medium tracking-wide text-white/55 uppercase">
             Current period
           </h2>
 
           <div className="rounded-xl border border-white/10 bg-[#121212] px-4 py-3 text-sm text-white/75">
             {summary ? (
               <>
-                {lapsed ? "Ended" : "Renews"}{" "}
-                {formatDate(summary.current_period_end)}
+                {periodVerb} {formatDate(summary.current_period_end)}
                 {summary.cancels_at && (
                   <span className="text-amber-300/80">
                     {" "}
@@ -209,12 +184,12 @@ const Page = async ({
             no way to collect. */}
 
         <section className="flex flex-col gap-3">
-          <h2 className="text-sm font-medium tracking-wide text-white/40 uppercase">
+          <h2 className="text-sm font-medium tracking-wide text-white/55 uppercase">
             Invoices
           </h2>
 
           {invoices.length === 0 ? (
-            <p className="text-xs text-white/40">
+            <p className="text-xs text-white/55">
               No invoices yet. One is issued for each renewal period.
             </p>
           ) : (
@@ -228,7 +203,7 @@ const Page = async ({
                     <p className="font-mono text-xs text-white/80">
                       {invoice.number}
                     </p>
-                    <p className="mt-0.5 text-xs text-white/40">
+                    <p className="mt-0.5 text-xs text-white/55">
                       {formatDate(invoice.period_start)} –{" "}
                       {formatDate(invoice.period_end)}
                       {invoice.paid_at
@@ -250,7 +225,7 @@ const Page = async ({
                         invoice.status === "PAID"
                           ? "text-emerald-400"
                           : invoice.status === "VOID"
-                            ? "text-white/40"
+                            ? "text-white/55"
                             : "text-amber-300"
                       )}
                     >
@@ -263,7 +238,7 @@ const Page = async ({
           )}
         </section>
 
-        <p className="text-xs text-white/40">
+        <p className="text-xs text-white/55">
           Payments are collected by the gateway above. If a card is not an option
           for you,{" "}
           <Link

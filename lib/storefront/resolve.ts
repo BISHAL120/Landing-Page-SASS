@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache"
 
-import { createPublicClient } from "@/lib/supabase/public"
+import { withPublicTransaction } from "@/lib/db/tenant"
 import {
   type StorefrontData,
   type StorefrontImage,
@@ -8,6 +8,11 @@ import {
   type StorefrontVariant,
 } from "@/lib/sections/context"
 import { toStorefrontSettings } from "@/lib/sections/settings"
+import {
+  resolveStorefrontConsentFromDb,
+  resolveStorefrontConversionFromDb,
+  resolveStorefrontFromDb,
+} from "@/lib/storefront/repository"
 import { registryHostnameFor } from "@/lib/storefront/host"
 
 /**
@@ -172,36 +177,40 @@ function toImages(raw: unknown): StorefrontImage[] {
 async function resolveUncached(
   registryHostname: string
 ): Promise<StorefrontResolution | null> {
-  const supabase = createPublicClient()
+  let row: Awaited<ReturnType<typeof resolveStorefrontFromDb>>
 
-  const { data, error } = await supabase.rpc("resolve_storefront", {
-    request_hostname: registryHostname,
-  })
-
-  if (error || !data || data.length === 0) {
+  try {
+    row = await withPublicTransaction((client) =>
+      resolveStorefrontFromDb(client, registryHostname)
+    )
+  } catch {
     return null
   }
 
-  const row = data[0]
-
-  if (!row.publication_id || !row.store_id) {
+  if (
+    !row ||
+    !row.publication_id ||
+    !row.store_id ||
+    !row.workspace_id
+  ) {
     return null
   }
 
-  const currency = row.store_currency ?? "USD"
+  const currency = row.store_currency ?? "BDT"
 
   // Through a function that returns only the Pixel id and the consent mode.
   // The integration row itself also holds the Conversions API token, and this
-  // path runs as `anon`, so it must not be able to reach the table.
-  const { data: conversion } = await supabase.rpc("resolve_storefront_conversion", {
-    request_hostname: registryHostname,
-  })
-
-  // Served unconditionally, because it governs the analytics beacon as well as
-  // the Pixel, and the banner has to be able to ask before either sends.
-  const { data: consentMode } = await supabase.rpc("resolve_storefront_consent", {
-    request_hostname: registryHostname,
-  })
+  // path runs as `public`, so it must not be able to reach the table.
+  const [conversion, consentMode] = await Promise.all([
+    withPublicTransaction((client) =>
+      resolveStorefrontConversionFromDb(client, registryHostname)
+    ).catch(() => null),
+    // Served unconditionally, because it governs the analytics beacon as well as
+    // the Pixel, and the banner has to be able to ask before either sends.
+    withPublicTransaction((client) =>
+      resolveStorefrontConsentFromDb(client, registryHostname)
+    ).catch(() => null),
+  ])
 
   return {
     storeId: row.store_id,
@@ -210,8 +219,8 @@ async function resolveUncached(
     canonicalHostname: row.canonical_hostname ?? "",
     document: row.document,
     conversion: {
-      pixelId: conversion?.[0]?.pixel_id ?? null,
-      consentMode: conversion?.[0]?.consent_mode ?? "OPTIONAL",
+      pixelId: conversion?.pixel_id ?? null,
+      consentMode: conversion?.consent_mode ?? "OPTIONAL",
     },
     consentMode: consentMode ?? "OPTIONAL",
     data: {

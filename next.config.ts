@@ -26,6 +26,11 @@ const SECURITY_HEADERS = [
 ]
 
 const nextConfig: NextConfig = {
+  // The VPS deployment runs the traced server bundle directly
+  // (`node server.js`), which keeps the container image free of dev
+  // dependencies and the pnpm store. OpenNext reads the same standalone
+  // directory when building the Cloudflare Worker bundle.
+  output: "standalone",
   async headers() {
     return [
       {

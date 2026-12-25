@@ -1,4 +1,14 @@
-import { createClient } from "@/lib/supabase/server"
+import { getCurrentUser } from "@/lib/auth/session"
+import { withControlPlaneTransaction } from "@/lib/db/tenant"
+
+import {
+  getWorkspaceAccessStateFromDb,
+  listSuspendedWorkspacesFromDb,
+  type SuspendedWorkspace,
+  type WorkspaceAccessState,
+} from "./repository"
+
+export type { SuspendedWorkspace, WorkspaceAccessState } from "./repository"
 
 /**
  * The access state of a workspace the caller belongs to.
@@ -13,38 +23,23 @@ import { createClient } from "@/lib/supabase/server"
  * requires an ACTIVE membership of the workspace whose slug was asked for, and it
  * returns the status and the operator's reason and nothing else.
  */
-
-export type WorkspaceAccessState = {
-  workspaceId: string
-  status: string
-  suspendedReason: string | null
-}
-
 export async function getWorkspaceAccessState(
   slug: string
 ): Promise<WorkspaceAccessState | null> {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
 
-  const { data, error } = await supabase.rpc("workspace_access_state", {
-    p_slug: slug,
-  })
-
-  const row = data?.[0]
-
-  if (error || !row) {
+  if (!user) {
     return null
   }
 
-  return {
-    workspaceId: row.workspace_id,
-    status: row.status,
-    suspendedReason: row.suspended_reason ?? null,
+  try {
+    return await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => getWorkspaceAccessStateFromDb(client, slug)
+    )
+  } catch {
+    return null
   }
-}
-
-export type SuspendedWorkspace = {
-  slug: string
-  suspendedReason: string | null
 }
 
 /**
@@ -55,18 +50,19 @@ export type SuspendedWorkspace = {
  * with no explanation.
  */
 export async function listSuspendedWorkspaces(): Promise<SuspendedWorkspace[]> {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
 
-  const { data, error } = await supabase.rpc("workspace_suspensions")
+  if (!user) {
+    return []
+  }
 
-  if (error || !data) {
+  try {
+    return await withControlPlaneTransaction({ userId: user.id, actor: "user" }, (client) =>
+      listSuspendedWorkspacesFromDb(client)
+    )
+  } catch {
     // Nothing to explain, and the caller's next step (onboarding) is the same
     // either way: a failure here must not become a broken page.
     return []
   }
-
-  return data.map((row) => ({
-    slug: row.slug,
-    suspendedReason: row.suspended_reason ?? null,
-  }))
 }

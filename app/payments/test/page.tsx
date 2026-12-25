@@ -2,9 +2,11 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 
 import { TestGatewayButtons } from "@/components/payments/test-gateway-buttons"
-import { formatPrice } from "@/lib/stores/schema"
-import { createServiceClient } from "@/lib/supabase/service"
+import { findPlatformPaymentAttemptByReferenceFromDb } from "@/lib/billing/repository"
+import { getOrderTestPaymentViewFromDb } from "@/lib/commerce/payments"
+import { withServiceTransaction } from "@/lib/db/tenant"
 import { TEST_GATEWAY_KEY } from "@/lib/payments/registry"
+import { formatPrice } from "@/lib/stores/schema"
 
 /**
  * The test gateway's hosted payment page.
@@ -102,18 +104,17 @@ const Page = async ({
     notFound()
   }
 
-  const supabase = createServiceClient()
-
   // ---------------------------------------------------------------------------
   // A subscription invoice
   // ---------------------------------------------------------------------------
   if (callback === PLATFORM_CALLBACK) {
-    const { data: attempt } = await supabase
-      .from("platform_payment_attempts")
-      .select("id, status, amount_minor, currency")
-      .eq("provider_key", TEST_GATEWAY_KEY)
-      .eq("provider_reference", reference)
-      .maybeSingle()
+    const attempt = await withServiceTransaction((client) =>
+      findPlatformPaymentAttemptByReferenceFromDb(
+        client,
+        TEST_GATEWAY_KEY,
+        reference
+      )
+    ).catch(() => null)
 
     if (!attempt) {
       notFound()
@@ -139,27 +140,18 @@ const Page = async ({
   // ---------------------------------------------------------------------------
   // A store order
   // ---------------------------------------------------------------------------
-  const { data: attempt } = await supabase
-    .from("payment_attempts")
-    .select(
-      "id, status, amount_minor, currency, orders(public_id, status, stores(name))"
-    )
-    .eq("provider_key", TEST_GATEWAY_KEY)
-    .eq("provider_reference", reference)
-    .maybeSingle()
+  const attempt = await withServiceTransaction((client) =>
+    getOrderTestPaymentViewFromDb(client, TEST_GATEWAY_KEY, reference)
+  ).catch(() => null)
 
   if (!attempt) {
     notFound()
   }
 
-  const order = Array.isArray(attempt.orders)
-    ? attempt.orders[0]
-    : attempt.orders
-  const store = order
-    ? Array.isArray(order.stores)
-      ? order.stores[0]
-      : order.stores
+  const order = attempt.order_public_id
+    ? { public_id: attempt.order_public_id }
     : null
+  const store = attempt.store_name ? { name: attempt.store_name } : null
 
   const isSettled = attempt.status !== "CREATED" && attempt.status !== "PENDING"
 

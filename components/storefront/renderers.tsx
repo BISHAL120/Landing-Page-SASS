@@ -9,6 +9,7 @@ import { CallToActionBannerSection } from "./sections/call-to-action-banner"
 import { CheckoutFormSection } from "./sections/checkout-form"
 import { FaqAccordionSection } from "./sections/faq-accordion"
 import { FeaturesGridSection } from "./sections/features-grid"
+import { FlashSaleSection } from "./sections/flash-sale"
 import { FooterSimpleSection } from "./sections/footer-simple"
 import { GalleryGridSection } from "./sections/gallery-grid"
 import { HeroCenteredSection } from "./sections/hero-centered"
@@ -56,6 +57,7 @@ export const SECTION_RENDERERS: Record<RendererKey, SectionRendererComponent> =
     [sectionKey("features", "grid", 1)]: FeaturesGridSection,
     [sectionKey("testimonials", "grid", 1)]: TestimonialsGridSection,
     [sectionKey("faq", "accordion", 1)]: FaqAccordionSection,
+    [sectionKey("flash-sale", "countdown", 1)]: FlashSaleSection,
     [sectionKey("call-to-action", "banner", 1)]: CallToActionBannerSection,
     [sectionKey("checkout", "form", 1)]: CheckoutFormSection,
     [sectionKey("footer", "simple", 1)]: FooterSimpleSection,

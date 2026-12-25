@@ -20,6 +20,13 @@ export async function readBoundedBody(
   body: ReadableStream<Uint8Array> | null,
   maxBytes: number
 ): Promise<BoundedBody> {
+  // A ceiling that is not a finite, non-negative number is not a ceiling:
+  // `total > NaN` and `total > Infinity` are never true, so either would
+  // buffer the whole body. Refuse before reading a byte instead.
+  if (!Number.isFinite(maxBytes) || maxBytes < 0) {
+    return { ok: false, reason: "too_large" }
+  }
+
   if (!body) {
     return { ok: false, reason: "empty" }
   }

@@ -1,22 +1,12 @@
-import type { SupabaseClient } from "@supabase/supabase-js"
+import {
+  query,
+  queryOne,
+  rpcScalar,
+  type QueryClient,
+} from "@/lib/db/query"
+import { toIsoStringOrNull, toNumberOrNull } from "@/lib/db/values"
 
-import type { Database } from "../supabase/types"
 import { safeErrorMessage } from "./redact"
-
-/**
- * The platform's operational health (requirement 28).
- *
- * A read model over the tables the asynchronous work already lives in, rather
- * than a separate metrics store: the outbox is the queue, `conversion_deliveries`
- * is the ad pipeline, and a checkpoint is how fresh reporting is. That keeps one
- * source of truth per component and means nothing here can report "fine" while
- * the thing it describes is stuck.
- *
- * The rule that matters: **missing telemetry is UNKNOWN, not HEALTHY.** A probe
- * that cannot be read is reported as unknown, and an unknown anywhere keeps the
- * overall status out of HEALTHY - so a broken monitoring query can never look
- * like a healthy platform.
- */
 
 export type HealthStatus = "HEALTHY" | "DEGRADED" | "UNHEALTHY" | "UNKNOWN"
 
@@ -24,7 +14,6 @@ export type ComponentHealth = {
   component: string
   status: HealthStatus
   detail: string
-  /** When the underlying signal was observed, when it carries a time. */
   observedAt: string | null
 }
 
@@ -34,13 +23,6 @@ export type PlatformHealth = {
   components: ComponentHealth[]
 }
 
-/**
- * Ordering for the overall status.
- *
- * UNKNOWN sits above HEALTHY on purpose: a component that cannot be observed
- * must not be indistinguishable from one that is healthy, or the whole check is
- * a green light that means nothing.
- */
 const SEVERITY: Record<HealthStatus, number> = {
   HEALTHY: 0,
   UNKNOWN: 1,
@@ -58,7 +40,7 @@ export function worstStatus(statuses: HealthStatus[]): HealthStatus {
   )
 }
 
-type HealthClient = SupabaseClient<Database>
+type HealthClient = QueryClient
 
 type ProbeResult = Omit<ComponentHealth, "component">
 
@@ -67,45 +49,66 @@ type Probe = {
   run: (client: HealthClient) => Promise<ProbeResult>
 }
 
-/** Counts rows, throwing on a read failure so the probe reports UNKNOWN. */
-async function countOf(
-  query: PromiseLike<{ count: number | null; error: { message: string } | null }>
+async function countRows(
+  client: HealthClient,
+  text: string,
+  params: unknown[] = []
 ): Promise<number> {
-  const { count, error } = await query
+  const row = await queryOne<{ c: unknown }>(client, text, params)
 
-  if (error) {
-    // A `head` request can come back with an empty message, so fall back to
-    // something that at least says a read failed rather than an empty detail.
-    throw new Error(error.message || "the source could not be read")
+  if (!row) {
+    throw new Error("the source could not be read")
   }
 
-  return count ?? 0
+  return toNumberOrNull(row.c) ?? 0
 }
 
 const PROBES: Probe[] = [
   {
+    component: "database",
+    async run(client) {
+      await query(client, "select 1 as ok")
+
+      const row = await queryOne<{ c: unknown }>(
+        client,
+        "select count(*)::int as c from public.schema_migrations"
+      )
+      const applied = toNumberOrNull(row?.c) ?? 0
+
+      if (applied === 0) {
+        return {
+          status: "UNKNOWN",
+          detail: "No migrations are recorded in schema_migrations",
+          observedAt: null,
+        }
+      }
+
+      return {
+        status: "HEALTHY",
+        detail: `SELECT 1 succeeded; ${applied} migration(s) recorded`,
+        observedAt: null,
+      }
+    },
+  },
+  {
     component: "outbox",
     async run(client) {
       const [pending, dead] = await Promise.all([
-        // PROCESSING counts as queued: a row a dead consumer left leased is
-        // still work that has not been delivered, and reporting only PENDING made
-        // a stuck outbox look healthy.
-        countOf(
-          client
-            .from("tenant_outbox_events")
-            .select("id", { count: "exact", head: true })
-            .in("status", ["PENDING", "PROCESSING"])
+        countRows(
+          client,
+          `select count(*)::int as c
+           from public.tenant_outbox_events
+           where status in ('PENDING', 'PROCESSING')`
         ),
-        countOf(
-          client
-            .from("tenant_outbox_events")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "DEAD_LETTER")
+        countRows(
+          client,
+          `select count(*)::int as c
+           from public.tenant_outbox_events
+           where status = 'DEAD_LETTER'`
         ),
       ])
 
       return {
-        // A dead letter is a notification somebody never received.
         status: dead > 0 ? "DEGRADED" : "HEALTHY",
         detail: `${pending} queued, ${dead} dead-lettered`,
         observedAt: null,
@@ -116,17 +119,17 @@ const PROBES: Probe[] = [
     component: "conversion_delivery",
     async run(client) {
       const [pending, failed] = await Promise.all([
-        countOf(
-          client
-            .from("conversion_deliveries")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "PENDING")
+        countRows(
+          client,
+          `select count(*)::int as c
+           from public.conversion_deliveries
+           where status = 'PENDING'`
         ),
-        countOf(
-          client
-            .from("conversion_deliveries")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "FAILED")
+        countRows(
+          client,
+          `select count(*)::int as c
+           from public.conversion_deliveries
+           where status = 'FAILED'`
         ),
       ])
 
@@ -140,17 +143,17 @@ const PROBES: Probe[] = [
   {
     component: "reporting",
     async run(client) {
-      const { data, error } = await client
-        .from("report_checkpoints")
-        .select("last_run_at")
-        .eq("name", "reporting")
-        .maybeSingle()
+      const data = await queryOne<{ last_run_at: unknown }>(
+        client,
+        `select last_run_at
+         from public.report_checkpoints
+         where name = 'reporting'
+         limit 1`
+      )
 
-      if (error) {
-        throw new Error(error.message)
-      }
+      const lastRunAt = data ? toIsoStringOrNull(data.last_run_at) : null
 
-      if (!data?.last_run_at) {
+      if (!lastRunAt) {
         return {
           status: "UNKNOWN",
           detail: "The reporting rollup has never run",
@@ -158,31 +161,24 @@ const PROBES: Probe[] = [
         }
       }
 
-      const ageHours = (Date.now() - Date.parse(data.last_run_at)) / 3_600_000
+      const ageHours = (Date.now() - Date.parse(lastRunAt)) / 3_600_000
 
       return {
         status: ageHours > 24 ? "DEGRADED" : "HEALTHY",
         detail: `Last rebuilt ${ageHours.toFixed(1)}h ago`,
-        observedAt: data.last_run_at,
+        observedAt: lastRunAt,
       }
     },
   },
   {
     component: "subscription_enforcement",
     async run(client) {
-      // Counted in the database, because the predicate is `workspace_plan_is_paid`
-      // and PostgREST cannot filter on a function. A free subscription past its
-      // period end is not a lapse - it is a plan that is never renewed - so
-      // counting it made a working platform report DEGRADED forever. The grace
-      // is the function's default: a day past the period end is generous for the
-      // sweep, so anything older is enforcement that has stopped, not timing.
-      const { data, error } = await client.rpc("count_lapsed_paid_subscriptions")
-
-      if (error) {
-        throw new Error(error.message)
-      }
-
-      const lapsed = data ?? 0
+      const value = await rpcScalar<number | string | null>(
+        client,
+        "count_lapsed_paid_subscriptions",
+        []
+      )
+      const lapsed = toNumberOrNull(value) ?? 0
 
       return {
         status: lapsed > 0 ? "DEGRADED" : "HEALTHY",
@@ -194,13 +190,11 @@ const PROBES: Probe[] = [
   {
     component: "tenant_provisioning",
     async run(client) {
-      // `tenant_databases` is keyed by `workspace_id`, not `id` - one database
-      // record per workspace.
-      const failed = await countOf(
-        client
-          .from("tenant_databases")
-          .select("workspace_id", { count: "exact", head: true })
-          .eq("provisioning_status", "FAILED")
+      const failed = await countRows(
+        client,
+        `select count(*)::int as c
+         from public.tenant_databases
+         where provisioning_status = 'FAILED'`
       )
 
       return {
@@ -213,12 +207,11 @@ const PROBES: Probe[] = [
   {
     component: "custom_domains",
     async run(client) {
-      const failing = await countOf(
-        client
-          .from("domains")
-          .select("id", { count: "exact", head: true })
-          .eq("type", "CUSTOM")
-          .eq("status", "FAILED")
+      const failing = await countRows(
+        client,
+        `select count(*)::int as c
+         from public.domains
+         where type = 'CUSTOM' and status = 'FAILED'`
       )
 
       return {
@@ -238,8 +231,6 @@ export async function getPlatformHealth(client: HealthClient): Promise<PlatformH
 
         return { component: probe.component, ...result }
       } catch (error) {
-        // The whole point: a probe that cannot be read is UNKNOWN, never a
-        // silent HEALTHY.
         return {
           component: probe.component,
           status: "UNKNOWN",

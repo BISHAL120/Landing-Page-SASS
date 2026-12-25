@@ -6,8 +6,12 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import {
+  COD_ADVANCE_TYPES,
+  COD_ADVANCE_TYPE_LABELS,
+} from "@/lib/commerce/cod"
 import { saveStoreSettings } from "@/lib/stores/actions"
-import type { StoreSettingsValues } from "@/lib/stores/schema"
+import { emptyToNull, type StoreSettingsValues } from "@/lib/stores/schema"
 import { cn } from "@/lib/utils"
 
 /**
@@ -97,6 +101,41 @@ export function StoreSettingsForm({
       </div>
 
       <div className="grid gap-2">
+        <Label htmlFor="whatsapp-number">WhatsApp number</Label>
+        <Input
+          id="whatsapp-number"
+          type="tel"
+          value={values.whatsappNumber ?? ""}
+          onChange={(event) => set("whatsappNumber", event.target.value)}
+          placeholder="+8801XXXXXXXXX"
+          maxLength={40}
+        />
+        <p className="text-xs text-white/40">
+          Adds WhatsApp buttons to your storefront and product page. Bangladeshi
+          mobile number, e.g. 01XXXXXXXXX.
+        </p>
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="duplicate-window">Duplicate-order warning window (minutes)</Label>
+        <Input
+          id="duplicate-window"
+          type="number"
+          min={1}
+          max={44640}
+          value={values.duplicateWindowMinutes ?? 60}
+          onChange={(event) =>
+            set("duplicateWindowMinutes", Number(event.target.value))
+          }
+        />
+        <p className="text-xs text-white/40">
+          Warns when the same phone orders the same amount or product from this
+          store within this many minutes. It warns only &mdash; checkout is never
+          blocked by a duplicate.
+        </p>
+      </div>
+
+      <div className="grid gap-2">
         <Label htmlFor="seo-title">SEO title</Label>
         <Input
           id="seo-title"
@@ -142,6 +181,169 @@ export function StoreSettingsForm({
           and ad tracking for visitors who do not accept. Choose it only where the
           law requires opt-in.
         </p>
+      </div>
+
+      <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+        <div>
+          <h2 className="text-sm font-medium text-white">
+            Delivery &amp; cash on delivery
+          </h2>
+          <p className="mt-1 text-xs text-white/40">
+            Charges are in Bangladeshi Taka. Cash on delivery orders are created
+            pending confirmation and stay due in full until any advance is
+            verified.
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <Label htmlFor="delivery-inside-dhaka">Inside Dhaka charge (৳)</Label>
+            <Input
+              id="delivery-inside-dhaka"
+              type="number"
+              min={0}
+              step="1"
+              value={values.deliveryInsideDhaka}
+              onChange={(event) =>
+                set("deliveryInsideDhaka", Number(event.target.value) || 0)
+              }
+            />
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="delivery-outside-dhaka">
+              Outside Dhaka charge (৳)
+            </Label>
+            <Input
+              id="delivery-outside-dhaka"
+              type="number"
+              min={0}
+              step="1"
+              value={values.deliveryOutsideDhaka}
+              onChange={(event) =>
+                set("deliveryOutsideDhaka", Number(event.target.value) || 0)
+              }
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-2">
+          <Label htmlFor="free-delivery-threshold">
+            Free delivery threshold (৳)
+          </Label>
+          <Input
+            id="free-delivery-threshold"
+            type="number"
+            min={0}
+            step="1"
+            value={values.freeDeliveryThreshold ?? ""}
+            onChange={(event) =>
+              set(
+                "freeDeliveryThreshold",
+                emptyToNull(event.target.value)
+              )
+            }
+            placeholder="Leave empty to always charge delivery"
+          />
+        </div>
+
+        <label className="flex items-center gap-2.5 text-sm text-white/80">
+          <input
+            type="checkbox"
+            checked={values.codEnabled}
+            onChange={(event) => set("codEnabled", event.target.checked)}
+            className="size-4 accent-[#FF5C00]"
+          />
+          Enable cash on delivery at checkout
+        </label>
+
+        {values.codEnabled && (
+          <>
+            <div className="grid gap-2">
+              <Label htmlFor="cod-advance-type">Advance payment</Label>
+              <select
+                id="cod-advance-type"
+                value={values.codAdvanceType}
+                onChange={(event) =>
+                  set(
+                    "codAdvanceType",
+                    event.target.value as StoreSettingsValues["codAdvanceType"]
+                  )
+                }
+                className="h-10 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-sm text-white focus:border-[#FF5C00]/50 focus:outline-none"
+              >
+                {COD_ADVANCE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {COD_ADVANCE_TYPE_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {values.codAdvanceType === "FIXED" && (
+              <div className="grid gap-2">
+                <Label htmlFor="cod-advance-fixed">Fixed advance (৳)</Label>
+                <Input
+                  id="cod-advance-fixed"
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={values.codAdvanceFixed ?? ""}
+                  onChange={(event) =>
+                    set("codAdvanceFixed", emptyToNull(event.target.value))
+                  }
+                />
+              </div>
+            )}
+
+            {values.codAdvanceType === "PERCENT" && (
+              <div className="grid gap-2">
+                <Label htmlFor="cod-advance-percent">Advance percent</Label>
+                <Input
+                  id="cod-advance-percent"
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="1"
+                  value={values.codAdvancePercent}
+                  onChange={(event) =>
+                    set("codAdvancePercent", Number(event.target.value) || 0)
+                  }
+                />
+              </div>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="cod-bkash">bKash personal number</Label>
+                <Input
+                  id="cod-bkash"
+                  value={values.codBkashNumber ?? ""}
+                  onChange={(event) =>
+                    set("codBkashNumber", event.target.value)
+                  }
+                  placeholder="01XXXXXXXXX"
+                />
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="cod-nagad">Nagad personal number</Label>
+                <Input
+                  id="cod-nagad"
+                  value={values.codNagadNumber ?? ""}
+                  onChange={(event) =>
+                    set("codNagadNumber", event.target.value)
+                  }
+                  placeholder="01XXXXXXXXX"
+                />
+              </div>
+            </div>
+            <p className="text-xs text-white/40">
+              Shown to shoppers who need to send an advance. Enter a Bangladeshi
+              mobile number; leave empty to hide that option.
+            </p>
+          </>
+        )}
       </div>
 
       {message && (

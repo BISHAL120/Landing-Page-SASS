@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -54,8 +54,8 @@ const ResetPassword = () => {
 
   const {
     register,
+    control,
     handleSubmit,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm<ResetPasswordValues>({
     resolver: zodResolver(resetPasswordSchema),
@@ -65,7 +65,7 @@ const ResetPassword = () => {
     },
   })
 
-  const password = watch("password")
+  const password = useWatch({ control, name: "password" })
   const strength = useMemo(() => passwordStrength(password), [password])
 
   const onSubmit = async (values: ResetPasswordValues) => {
@@ -78,10 +78,9 @@ const ResetPassword = () => {
       return
     }
 
-    // The recovery link established a session, and updatePassword keeps it
-    // valid. Sending the user back to /login while signed in was a dead end;
-    // /dashboard re-resolves to onboarding or the workspace.
-    router.push("/dashboard")
+    // The reset token was consumed and every prior session was revoked, so the
+    // user signs in with the new password (and any second factor).
+    router.push("/login")
   }
 
   return (

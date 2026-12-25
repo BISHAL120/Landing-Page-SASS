@@ -5,9 +5,9 @@
  * provisioning completeness, plan resolution, and the two concurrency hazards
  * that atomic usage reservation exists to prevent.
  *
- *   pnpm test:entitlements
+ *   pnpm legacy:entitlements
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

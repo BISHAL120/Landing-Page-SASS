@@ -58,7 +58,23 @@ const Page = async ({
           supportUrl: settings?.support_url ?? "",
           seoTitle: settings?.seo_title ?? "",
           seoDescription: settings?.seo_description ?? "",
+          whatsappNumber: settings?.whatsapp_number ?? "",
+          duplicateWindowMinutes: settings?.duplicate_window_minutes ?? 60,
           analyticsConsentMode: settings?.analytics_consent_mode ?? "OPTIONAL",
+          deliveryInsideDhaka: (settings?.delivery_inside_dhaka_minor ?? 0) / 100,
+          deliveryOutsideDhaka:
+            (settings?.delivery_outside_dhaka_minor ?? 0) / 100,
+          freeDeliveryThreshold:
+            settings?.free_delivery_threshold_minor !== null &&
+            settings?.free_delivery_threshold_minor !== undefined
+              ? settings.free_delivery_threshold_minor / 100
+              : null,
+          codEnabled: settings?.cod_enabled ?? false,
+          codAdvanceType: settings?.cod_advance_type ?? "NONE",
+          codAdvanceFixed: (settings?.cod_advance_fixed_minor ?? 0) / 100,
+          codAdvancePercent: settings?.cod_advance_percent ?? 0,
+          codBkashNumber: settings?.cod_bkash_number ?? "",
+          codNagadNumber: settings?.cod_nagad_number ?? "",
         }}
       />
     </div>

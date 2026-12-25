@@ -6,9 +6,9 @@
  * silent failure in production - the health check would look present and mean
  * nothing. Running it against the deployed schema is what catches that.
  *
- *   pnpm test:health
+ *   pnpm legacy:health
  */
-import { createClient } from "@supabase/supabase-js"
+import { createClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 import { getPlatformHealth, worstStatus } from "../../lib/observability/health.ts"
@@ -22,6 +22,7 @@ const admin = createClient(url, serviceRoleKey, {
 })
 
 const EXPECTED_COMPONENTS = [
+  "database",
   "outbox",
   "conversion_delivery",
   "reporting",
@@ -47,7 +48,9 @@ async function main() {
     throw new Error(`could not prime the reporting checkpoint: ${checkpointError.message}`)
   }
 
-  const health = await getPlatformHealth(admin)
+  const health = await getPlatformHealth(
+    admin as unknown as Parameters<typeof getPlatformHealth>[0]
+  )
 
   const names = health.components.map((entry) => entry.component)
 

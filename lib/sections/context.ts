@@ -61,6 +61,7 @@ export const EMPTY_SETTINGS: StorefrontSettings = {
   supportUrl: "",
   seoTitle: "",
   seoDescription: "",
+  whatsappNumber: "",
 }
 
 /** Product images in display order, primary first. */

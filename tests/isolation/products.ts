@@ -6,9 +6,9 @@
  * duplicated, the single-primary-image rule, and storage paths being scoped to
  * the owning workspace.
  *
- *   pnpm test:products
+ *   pnpm legacy:products
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

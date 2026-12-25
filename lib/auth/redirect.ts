@@ -38,6 +38,51 @@ export function isSafeRelativePath(
 }
 
 /**
+ * Resolves the public origin a request arrived on.
+ *
+ * In standalone/container deployments Next derives `request.url` from the
+ * bind address (0.0.0.0), so building a browser redirect from it sends the
+ * visitor to an unreachable host. The configured site URL is the canonical
+ * public origin; forwarded headers cover proxies when it is absent.
+ */
+export function resolveRequestOrigin(input: {
+  siteUrl?: string | null
+  forwardedHost?: string | null
+  forwardedProto?: string | null
+  host?: string | null
+  fallback: string
+}): string {
+  const configured = input.siteUrl?.trim()
+  if (configured) {
+    try {
+      return new URL(configured).origin
+    } catch {
+      // Malformed configuration: fall through to the request headers.
+    }
+  }
+
+  const host =
+    input.forwardedHost?.split(",")[0]?.trim() ||
+    input.host?.split(",")[0]?.trim()
+
+  if (host) {
+    const protocol =
+      input.forwardedProto?.split(",")[0]?.trim() ||
+      (() => {
+        try {
+          return new URL(input.fallback).protocol.replace(/:$/, "")
+        } catch {
+          return "http"
+        }
+      })()
+
+    return `${protocol}://${host}`
+  }
+
+  return input.fallback
+}
+
+/**
  * Resolves a redirect target against a known origin, discarding anything that
  * escapes it.
  */

@@ -1,3 +1,4 @@
+import { isBdtCurrency } from "../locale/bd"
 import type {
   PaymentIntent,
   PaymentProvider,
@@ -58,6 +59,8 @@ type Credentials = {
   storePassword: string
   baseUrl: string
   isSandbox: boolean
+  /** True when either credential falls back to the documented sandbox account. */
+  usingDocumentedSandbox: boolean
 }
 
 function credentials(): Credentials {
@@ -65,29 +68,52 @@ function credentials(): Credentials {
   // that silently took real cards would be a far worse failure than one that
   // quietly tested.
   const isSandbox = process.env.SSLCOMMERZ_SANDBOX !== "false"
-  const storeId = process.env.SSLCOMMERZ_STORE_ID?.trim()
-  const storePassword = process.env.SSLCOMMERZ_STORE_PASSWORD?.trim()
+  const envStoreId = process.env.SSLCOMMERZ_STORE_ID?.trim() ?? ""
+  const envStorePassword = process.env.SSLCOMMERZ_STORE_PASSWORD?.trim() ?? ""
 
   return {
-    storeId: storeId || (isSandbox ? DOCUMENTED_SANDBOX_STORE_ID : ""),
+    storeId: envStoreId || (isSandbox ? DOCUMENTED_SANDBOX_STORE_ID : ""),
     storePassword:
-      storePassword || (isSandbox ? DOCUMENTED_SANDBOX_STORE_PASSWORD : ""),
+      envStorePassword || (isSandbox ? DOCUMENTED_SANDBOX_STORE_PASSWORD : ""),
     baseUrl: isSandbox ? SANDBOX_BASE : LIVE_BASE,
     isSandbox,
+    // A partial pair still fills the missing half from the documented account,
+    // so the defaults are in play unless both came from the environment.
+    usingDocumentedSandbox:
+      isSandbox && (envStoreId === "" || envStorePassword === ""),
   }
 }
 
 /** True when this deployment can take money through SSLCommerz. */
 export function sslcommerzConfigured(): boolean {
-  const { storeId, storePassword, isSandbox } = credentials()
+  const { storeId, storePassword, isSandbox, usingDocumentedSandbox } =
+    credentials()
 
-  if (storeId && storePassword) {
+  if (!usingDocumentedSandbox && storeId && storePassword) {
     return true
   }
 
   // The documented sandbox account covers local development, but it is not a
   // reason to offer the gateway in production.
   return isSandbox && process.env.NODE_ENV !== "production"
+}
+
+/**
+ * Refuses credentials that are not safe to use in this environment.
+ *
+ * The registry already keeps the documented sandbox account out of production,
+ * but a direct call must not be able to fall back to it either.
+ */
+function assertConfigured(config: Credentials): void {
+  if (config.usingDocumentedSandbox && process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SSLCommerz is not configured: the documented sandbox account cannot be used in production"
+    )
+  }
+
+  if (!config.storeId || !config.storePassword) {
+    throw new Error("SSLCommerz is not configured")
+  }
 }
 
 /**
@@ -162,14 +188,18 @@ export const sslcommerz: PaymentProvider = {
   isTest: false,
 
   async createSession(intent: PaymentIntent): Promise<PaymentSession> {
-    const { storeId, storePassword, baseUrl } = credentials()
-
-    if (!storeId || !storePassword) {
-      throw new Error("SSLCommerz is not configured")
-    }
+    const config = credentials()
+    assertConfigured(config)
+    const { storeId, storePassword, baseUrl } = config
 
     if (intent.amountMinor <= 0) {
       throw new Error("SSLCommerz was asked to collect nothing")
+    }
+
+    // Launch is BDT-only. Refusing here matches UddoktaPay and stops a non-BDT
+    // order from being silently converted to taka at the provider's rate.
+    if (!isBdtCurrency(intent.currency)) {
+      throw new Error(`SSLCommerz only collects BDT, not ${intent.currency}`)
     }
 
     const transactionId = newTransactionId()
@@ -252,11 +282,9 @@ export const sslcommerz: PaymentProvider = {
   },
 
   async verifyWebhook(request: WebhookRequest): Promise<PaymentResult> {
-    const { storeId, storePassword, baseUrl } = credentials()
-
-    if (!storeId || !storePassword) {
-      throw new Error("SSLCommerz is not configured")
-    }
+    const config = credentials()
+    assertConfigured(config)
+    const { storeId, storePassword, baseUrl } = config
 
     const body = parseNotification(request.rawBody)
     const status = (body.status ?? "").toUpperCase()

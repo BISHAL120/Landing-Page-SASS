@@ -74,7 +74,7 @@ export function useStorefrontTheme(): StorefrontTheme {
 const EMPTY_DATA: StorefrontData = {
   storeName: "",
   storeSubdomain: "",
-  storeCurrency: "USD",
+  storeCurrency: "BDT",
   hostname: "",
   settings: {
     tagline: "",
@@ -83,6 +83,7 @@ const EMPTY_DATA: StorefrontData = {
     supportUrl: "",
     seoTitle: "",
     seoDescription: "",
+    whatsappNumber: "",
   },
   product: null,
   images: [],

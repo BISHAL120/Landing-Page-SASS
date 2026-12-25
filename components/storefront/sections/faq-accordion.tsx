@@ -35,7 +35,7 @@ export function FaqAccordionSection({ props }: { props: FaqAccordionProps }) {
             }}
           >
             <summary
-              className="cursor-pointer list-none text-sm font-medium marker:hidden"
+              className="cursor-pointer list-none rounded-md text-sm font-medium marker:hidden focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70"
               style={{ color: theme.textPrimary }}
             >
               <span className="flex items-center justify-between gap-4">

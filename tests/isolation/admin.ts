@@ -7,9 +7,9 @@
  * guard inside each one is the boundary, and a test that only proved the happy
  * path would prove nothing about it.
  *
- *   pnpm test:admin
+ *   pnpm legacy:admin
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 import { PLATFORM_DOMAIN } from "../../lib/stores/schema.ts"

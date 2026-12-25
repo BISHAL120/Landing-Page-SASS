@@ -6,6 +6,7 @@ import {
   Controller,
   useFieldArray,
   useForm,
+  useWatch,
   type Control,
 } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -171,7 +172,6 @@ const ProductForm = ({
     register,
     control,
     handleSubmit,
-    watch,
     setError,
     reset,
     formState: { errors, isSubmitting, isDirty },
@@ -189,9 +189,10 @@ const ProductForm = ({
   const addOnsPurchasable = false
   const addons = useFieldArray({ control, name: "addons" })
 
-  const trackInventory = watch("trackInventory")
-  const requiresShipping = watch("requiresShipping")
-  const hasVariants = (watch("variants")?.length ?? 0) > 0
+  const trackInventory = useWatch({ control, name: "trackInventory" })
+  const requiresShipping = useWatch({ control, name: "requiresShipping" })
+  const hasVariants =
+    (useWatch({ control, name: "variants" })?.length ?? 0) > 0
 
   const busy = isSubmitting || phase !== "idle"
 
@@ -835,7 +836,7 @@ const ProductForm = ({
 
       <Section
         title="Shipping"
-        description="Used to calculate delivery options and rates."
+        description="Parcel weight, recorded when arranging delivery with a courier."
       >
         <SwitchRow
           control={control}
@@ -868,7 +869,7 @@ const ProductForm = ({
           control={control}
           name="taxable"
           label="Charge tax on this product"
-          hint="Applies the tax rules configured for your store."
+          hint="Recorded on the product. Tax is not calculated at checkout yet."
         />
       </Section>
 
@@ -903,7 +904,7 @@ const ProductForm = ({
             id="metaDescription"
             rows={3}
             maxLength={320}
-            placeholder="Immersive noise cancelling with 40-hour battery life. Free shipping, 30-day returns."
+            placeholder="Immersive noise cancelling with 40-hour battery life. Delivery across Bangladesh."
             aria-invalid={Boolean(errors.metaDescription)}
             className="rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/30 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/25"
             {...register("metaDescription")}

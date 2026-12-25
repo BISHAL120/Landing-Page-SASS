@@ -9,9 +9,9 @@
  * Every isolation check asserts the absence of an error as well as the absence of
  * rows — a query that failed with a permission error also returns nothing.
  *
- *   pnpm test:plans
+ *   pnpm legacy:plans
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

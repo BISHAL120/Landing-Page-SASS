@@ -67,7 +67,7 @@ function UsageMeter({
     return (
       <div className="rounded-xl border border-white/10 bg-[#121212] p-4">
         <p className="text-sm text-white/50">{label}</p>
-        <p className="mt-2 text-sm text-white/30">Not metered on this plan</p>
+        <p className="mt-2 text-sm text-white/50">Not metered on this plan</p>
       </div>
     )
   }
@@ -84,7 +84,7 @@ function UsageMeter({
         <p className="text-sm text-white/50">{label}</p>
         <p className="text-sm font-medium text-white">
           {format(used)}
-          <span className="text-white/40">
+          <span className="text-white/55">
             {" / "}
             {isUnlimited ? "Unlimited" : format(usage.hardLimit)}
           </span>
@@ -109,7 +109,7 @@ function UsageMeter({
       </div>
 
       {usage.reserved > 0 && (
-        <p className="mt-2 text-xs text-white/40">
+        <p className="mt-2 text-xs text-white/55">
           {format(usage.reserved)} held in flight
         </p>
       )}
@@ -130,12 +130,12 @@ function StatCard({
 }) {
   return (
     <div className="rounded-xl border border-white/10 bg-[#121212] p-4">
-      <div className="flex items-center gap-2 text-white/45">
+      <div className="flex items-center gap-2 text-white/55">
         <HugeiconsIcon icon={icon} className="size-3.5" />
         <p className="text-sm">{label}</p>
       </div>
       <div className="mt-2">{children}</div>
-      {hint && <p className="mt-1.5 text-xs text-white/35">{hint}</p>}
+      {hint && <p className="mt-1.5 text-xs text-white/55">{hint}</p>}
     </div>
   )
 }
@@ -244,7 +244,7 @@ const Page = async ({
         <div className="flex items-center justify-between gap-4">
           <h2
             id="stores-heading"
-            className="text-sm font-medium tracking-wide text-white/40 uppercase"
+            className="text-sm font-medium tracking-wide text-white/55 uppercase"
           >
             Your stores
           </h2>
@@ -291,7 +291,7 @@ const Page = async ({
                     >
                       {store.name}
                     </Link>
-                    <p className="mt-0.5 truncate text-xs text-white/40">
+                    <p className="mt-0.5 truncate text-xs text-white/55">
                       {store.productTitle ? (
                         <>
                           {store.productTitle}
@@ -370,7 +370,7 @@ const Page = async ({
       >
         <h2
           id="activity-heading"
-          className="text-sm font-medium tracking-wide text-white/40 uppercase"
+          className="text-sm font-medium tracking-wide text-white/55 uppercase"
         >
           Activity
         </h2>
@@ -390,7 +390,7 @@ const Page = async ({
             <p className="text-2xl font-semibold text-white">
               {formatNumber(ordersHeld)}
               {orderUsage?.hardLimit !== null && orderUsage && (
-                <span className="text-base font-normal text-white/40">
+                <span className="text-base font-normal text-white/55">
                   {" / "}
                   {formatNumber(orderUsage.hardLimit)}
                 </span>
@@ -420,8 +420,8 @@ const Page = async ({
 
           <StatCard label="Revenue" icon={Coins01Icon}>
             {revenueEntries.length === 0 ? (
-              <p className="text-2xl font-semibold text-white/30">
-                {formatPrice(0, "USD")}
+              <p className="text-2xl font-semibold text-white/50">
+                {formatPrice(0, "BDT")}
               </p>
             ) : (
               revenueEntries.map(([currency, amount]) => (
@@ -455,7 +455,7 @@ const Page = async ({
         )}
 
         {commerce.ordersTotal === 0 && (
-          <p className="text-xs text-white/40">
+          <p className="text-xs text-white/55">
             Orders and customers appear here as shoppers check out. Publish a
             store to make its page and its checkout public.
           </p>
@@ -465,7 +465,7 @@ const Page = async ({
       <section aria-labelledby="usage-heading" className="flex flex-col gap-4">
         <h2
           id="usage-heading"
-          className="text-sm font-medium tracking-wide text-white/40 uppercase"
+          className="text-sm font-medium tracking-wide text-white/55 uppercase"
         >
           Usage this period
         </h2>
@@ -489,7 +489,7 @@ const Page = async ({
         >
           <h2
             id="features-heading"
-            className="text-sm font-medium tracking-wide text-white/40 uppercase"
+            className="text-sm font-medium tracking-wide text-white/55 uppercase"
           >
             Your plan
           </h2>
@@ -503,7 +503,7 @@ const Page = async ({
                 <span
                   className={cn(
                     "flex items-center gap-2 text-sm",
-                    feature.enabled ? "text-white/80" : "text-white/35"
+                    feature.enabled ? "text-white/80" : "text-white/55"
                   )}
                 >
                   {!feature.enabled && (
@@ -514,7 +514,7 @@ const Page = async ({
                 <span
                   className={cn(
                     "shrink-0 text-xs font-medium",
-                    feature.enabled ? "text-emerald-400" : "text-white/30"
+                    feature.enabled ? "text-emerald-400" : "text-white/50"
                   )}
                 >
                   {feature.enabled ? "Included" : "Not included"}
@@ -524,7 +524,7 @@ const Page = async ({
           </ul>
 
           {features.some((feature) => !feature.enabled) && (
-            <p className="text-xs text-white/40">
+            <p className="text-xs text-white/55">
               Locked features stay disabled on this plan. You can change plan at
               any time from Billing.
             </p>
@@ -537,7 +537,7 @@ const Page = async ({
         >
           <h2
             id="members-heading"
-            className="text-sm font-medium tracking-wide text-white/40 uppercase"
+            className="text-sm font-medium tracking-wide text-white/55 uppercase"
           >
             Team
           </h2>
@@ -553,7 +553,7 @@ const Page = async ({
                     {member.fullName ?? member.email}
                   </p>
                   {member.fullName && (
-                    <p className="truncate text-xs text-white/40">
+                    <p className="truncate text-xs text-white/55">
                       {member.email}
                     </p>
                   )}
@@ -573,7 +573,7 @@ const Page = async ({
       >
         <h2
           id="next-heading"
-          className="text-sm font-medium tracking-wide text-white/40 uppercase"
+          className="text-sm font-medium tracking-wide text-white/55 uppercase"
         >
           {stores.length === 0 ? "Get started" : "Next"}
         </h2>

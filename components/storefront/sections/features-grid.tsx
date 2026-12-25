@@ -4,6 +4,19 @@ import { SectionHeading, SectionShell } from "../section-shell"
 import { useStorefrontTheme } from "../context"
 import type { FeaturesGridProps } from "@/lib/sections/definitions/features-grid"
 
+/**
+ * Responsive column layouts for the 1-4 column setting. A runtime inline
+ * `gridTemplateColumns` overrode every breakpoint and squeezed three columns
+ * onto a phone, breaking words across lines; these static classes let the grid
+ * collapse to one column on small screens.
+ */
+const FEATURE_GRID_COLUMNS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-1 sm:grid-cols-2",
+  3: "grid-cols-1 sm:grid-cols-2 md:grid-cols-3",
+  4: "grid-cols-1 sm:grid-cols-2 md:grid-cols-4",
+}
+
 export function FeaturesGridSection({ props }: { props: FeaturesGridProps }) {
   const theme = useStorefrontTheme()
 
@@ -20,10 +33,9 @@ export function FeaturesGridSection({ props }: { props: FeaturesGridProps }) {
       <SectionHeading heading={props.heading} subheading={props.subheading} />
 
       <ul
-        className="mt-8 grid gap-6"
-        style={{
-          gridTemplateColumns: `repeat(${props.columns}, minmax(0, 1fr))`,
-        }}
+        className={`mt-8 grid gap-6 ${
+          FEATURE_GRID_COLUMNS[props.columns] ?? FEATURE_GRID_COLUMNS[3]
+        }`}
       >
         {props.items.map((item, index) => (
           <li

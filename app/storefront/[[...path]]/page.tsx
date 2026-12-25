@@ -4,6 +4,7 @@ import { notFound, permanentRedirect, redirect } from "next/navigation"
 import { StorefrontAnalytics } from "@/components/storefront/analytics-beacon"
 import { StorefrontConsentBanner } from "@/components/storefront/consent-banner"
 import { StorefrontMetaPixel } from "@/components/storefront/meta-pixel"
+import { StorefrontWhatsAppButton } from "@/components/storefront/whatsapp-button"
 import {
   StorefrontDataProvider,
   StorefrontThemeProvider,
@@ -145,6 +146,7 @@ const Page = async ({ params }: { params: Promise<{ path?: string[] }> }) => {
               before the beacon or the Pixel decides whether to send. */}
           <StorefrontConsentBanner mode={resolved.consentMode} />
           <StorefrontDocument document={resolved.document} />
+          <StorefrontWhatsAppButton />
         </main>
       </StorefrontDataProvider>
     </StorefrontThemeProvider>

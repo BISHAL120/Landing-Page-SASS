@@ -33,24 +33,24 @@ const SIDEBAR_ITEMS = [
 ]
 
 const METRICS = [
-  { label: "Total Revenue", value: "$48,560", change: "12.4%", icon: DollarSignIcon },
+  { label: "Total Revenue", value: "৳48,560", change: "12.4%", icon: DollarSignIcon },
   { label: "Orders", value: "432", change: "8.7%", icon: ShoppingCart01Icon },
   { label: "Conversion Rate", value: "3.24%", change: "0.6%", icon: SignalIcon },
 ] as const
 
 const ORDERS = [
-  { id: "#1024", customer: "Alex Johnson", total: "$129.00", status: "Paid", date: "May 31" },
-  { id: "#1023", customer: "Sarah Williams", total: "$89.00", status: "Paid", date: "May 31" },
-  { id: "#1022", customer: "Michael Brown", total: "$199.00", status: "Paid", date: "May 30" },
-  { id: "#1021", customer: "Emily Davis", total: "$79.00", status: "Paid", date: "May 30" },
-  { id: "#1020", customer: "David Wilson", total: "$149.00", status: "Paid", date: "May 29" },
+  { id: "#1024", customer: "Rahim Uddin", total: "৳129.00", status: "Paid", date: "May 31" },
+  { id: "#1023", customer: "Ayesha Rahman", total: "৳89.00", status: "Paid", date: "May 31" },
+  { id: "#1022", customer: "Tanvir Hasan", total: "৳199.00", status: "Paid", date: "May 30" },
+  { id: "#1021", customer: "Nusrat Jahan", total: "৳79.00", status: "Paid", date: "May 30" },
+  { id: "#1020", customer: "Karim Chowdhury", total: "৳149.00", status: "Paid", date: "May 29" },
 ]
 
 const SALES_SOURCES = [
-  { label: "Direct", percent: "45%", amount: "$21,852", color: "#FF5C00" },
-  { label: "Search", percent: "30%", amount: "$14,568", color: "#3A3A3A" },
-  { label: "Social", percent: "15%", amount: "$7,284", color: "#6B6B6B" },
-  { label: "Other", percent: "10%", amount: "$4,856", color: "#262626" },
+  { label: "Direct", percent: "45%", amount: "৳21,852", color: "#FF5C00" },
+  { label: "Search", percent: "30%", amount: "৳14,568", color: "#3A3A3A" },
+  { label: "Social", percent: "15%", amount: "৳7,284", color: "#6B6B6B" },
+  { label: "Other", percent: "10%", amount: "৳4,856", color: "#262626" },
 ]
 
 const FEATURE_CARDS = [
@@ -100,7 +100,7 @@ function DonutChart() {
   })
 
   return (
-    <svg viewBox="0 0 42 42" className="size-32 sm:size-36" aria-hidden="true">
+    <svg viewBox="0 0 42 42" className="size-28 shrink-0 sm:size-32" aria-hidden="true">
       {segmentsWithOffset.map((segment) => (
         <circle
           key={segment.color}
@@ -176,7 +176,7 @@ function DashboardWindow() {
           {/* Top bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
             <div>
-              <p className="text-sm font-semibold text-white">Welcome back, Acme Goods</p>
+              <p className="text-sm font-semibold text-white">Welcome back, Dhaka Threads</p>
               <p className="mt-0.5 text-xs text-white/50">
                 Here&apos;s what&apos;s happening with your store today.
               </p>
@@ -217,21 +217,21 @@ function DashboardWindow() {
             </div>
 
             {/* Orders + donut */}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
               {/* Recent orders */}
-              <div className="rounded-xl border border-white/10 bg-[#121212] lg:col-span-3">
+              <div className="min-w-0 rounded-xl border border-white/10 bg-[#121212] xl:col-span-3">
                 <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
                   <p className="text-sm font-semibold text-white">Recent Orders</p>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-white/10 text-[11px] tracking-wide text-white/40">
-                        <th className="px-4 py-2.5 font-medium">Order ID</th>
-                        <th className="px-4 py-2.5 font-medium">Customer</th>
-                        <th className="px-4 py-2.5 font-medium">Total</th>
-                        <th className="px-4 py-2.5 font-medium">Status</th>
-                        <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Date</th>
+                      <tr className="border-b border-white/10 text-[11px] tracking-wide text-white/55">
+                        <th className="px-3 py-2.5 font-medium sm:px-4">Order ID</th>
+                        <th className="px-3 py-2.5 font-medium sm:px-4">Customer</th>
+                        <th className="px-3 py-2.5 font-medium sm:px-4">Total</th>
+                        <th className="px-3 py-2.5 font-medium sm:px-4">Status</th>
+                        <th className="hidden px-3 py-2.5 font-medium sm:table-cell sm:px-4">Date</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -240,15 +240,15 @@ function DashboardWindow() {
                           key={order.id}
                           className="border-b border-white/5 text-white/80 last:border-0"
                         >
-                          <td className="px-4 py-2.5 font-medium text-white">{order.id}</td>
-                          <td className="px-4 py-2.5">{order.customer}</td>
-                          <td className="px-4 py-2.5">{order.total}</td>
-                          <td className="px-4 py-2.5">
+                          <td className="px-3 py-2.5 font-medium text-white sm:px-4">{order.id}</td>
+                          <td className="px-3 py-2.5 sm:px-4">{order.customer}</td>
+                          <td className="px-3 py-2.5 sm:px-4">{order.total}</td>
+                          <td className="px-3 py-2.5 sm:px-4">
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
                               {order.status}
                             </span>
                           </td>
-                          <td className="hidden px-4 py-2.5 text-white/50 sm:table-cell">
+                          <td className="hidden px-3 py-2.5 text-white/50 sm:table-cell sm:px-4">
                             {order.date}
                           </td>
                         </tr>
@@ -268,11 +268,11 @@ function DashboardWindow() {
               </div>
 
               {/* Sales by source */}
-              <div className="rounded-xl border border-white/10 bg-[#121212] lg:col-span-2">
+              <div className="min-w-0 rounded-xl border border-white/10 bg-[#121212] xl:col-span-2">
                 <div className="border-b border-white/10 px-4 py-3">
                   <p className="text-sm font-semibold text-white">Sales by Source</p>
                 </div>
-                <div className="flex items-center gap-6 p-4 sm:p-5">
+                <div className="flex items-center gap-4 p-4 sm:p-5">
                   <DonutChart />
                   <ul className="min-w-0 flex-1 space-y-3">
                     {SALES_SOURCES.map((source) => (
@@ -282,11 +282,13 @@ function DashboardWindow() {
                             className="size-2.5 shrink-0 rounded-full"
                             style={{ backgroundColor: source.color }}
                           />
-                          <span className="truncate text-xs text-white/70">{source.label}</span>
+                          <span className="whitespace-nowrap text-xs text-white/75">
+                            {source.label}
+                          </span>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                           <span className="text-xs font-medium text-white">{source.percent}</span>
-                          <span className="hidden text-xs text-white/40 sm:inline">
+                          <span className="hidden text-xs text-white/55 sm:inline">
                             {source.amount}
                           </span>
                         </div>
@@ -342,9 +344,6 @@ export function DashboardSection() {
       aria-labelledby="dashboard-heading"
       className="relative isolate scroll-mt-28 overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
-      <h2 id="dashboard-heading" className="sr-only">
-        Everything in one place
-      </h2>
       <BackgroundArcs />
 
       <div className="relative mx-auto max-w-[1440px]">
@@ -353,7 +352,10 @@ export function DashboardSection() {
           <span className="mx-auto flex size-12 items-center justify-center rounded-xl bg-[#FF5C00] shadow-[0_0_30px_rgba(255,92,0,0.5)]">
             <HugeiconsIcon icon={HexagonIcon} className="size-6 text-white" strokeWidth={2} />
           </span>
-          <h2 className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          <h2
+            id="dashboard-heading"
+            className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+          >
             Everything in One Place
           </h2>
           <p className="mt-4 text-base text-pretty text-white/60 sm:text-lg">

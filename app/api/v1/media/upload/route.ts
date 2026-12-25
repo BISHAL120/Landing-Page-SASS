@@ -1,20 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { resolveRequestOrigin } from "@/lib/auth/redirect"
 import { requireApiUser } from "@/lib/auth/session"
+import { queryOne } from "@/lib/db/query"
+import { withTenantTransaction } from "@/lib/db/tenant"
 import { getLimit } from "@/lib/entitlements/service"
 import { productImageKey } from "@/lib/media/keys"
 import { putMediaObject } from "@/lib/media/r2"
 import { readBoundedBody } from "@/lib/media/read-body"
-import { sniffImageType } from "@/lib/media/sniff"
+import { declaredImageTypeMatches, sniffImageType } from "@/lib/media/sniff"
 import { createLogger, newRequestId } from "@/lib/observability/log"
 import { hasPermission } from "@/lib/permissions"
+import { workspaceStorageBytesFromDb } from "@/lib/stores/repository"
 import {
   effectiveImageLimit,
   formatImageSize,
   isAllowedImageType,
 } from "@/lib/stores/images"
 import { mediaUploadRequestSchema } from "@/lib/stores/schema"
-import { createClient } from "@/lib/supabase/server"
 import { getMembership } from "@/lib/tenancy/router"
 
 /**
@@ -66,8 +69,14 @@ export async function POST(request: NextRequest) {
   // those staying true. `Origin` is sent on every browser POST; a request without
   // one is a script, and a script has no ambient session to abuse.
   const origin = request.headers.get("origin")
+  const requestOrigin = resolveRequestOrigin({
+    forwardedHost: request.headers.get("x-forwarded-host"),
+    forwardedProto: request.headers.get("x-forwarded-proto"),
+    host: request.headers.get("host"),
+    fallback: request.nextUrl.origin,
+  })
 
-  if (origin && origin !== request.nextUrl.origin) {
+  if (origin && origin !== requestOrigin) {
     return NextResponse.json(
       { error: "That upload request is not valid." },
       { status: 403 }
@@ -146,16 +155,29 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const supabase = await createClient()
+  const userContext = {
+    userId: auth.user.id,
+    workspaceId,
+    actor: "user" as const,
+  }
 
   // The store must belong to this workspace before a key is minted for it, or a
   // member of one workspace could upload into another one's prefix.
-  const { data: store } = await supabase
-    .from("stores")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("id", storeId)
-    .maybeSingle()
+  let store: { id: string } | null = null
+
+  try {
+    store = await withTenantTransaction(userContext, (client) =>
+      queryOne<{ id: string }>(
+        client,
+        `select id from public.stores
+         where workspace_id = $1 and id = $2
+         limit 1`,
+        [workspaceId, storeId]
+      )
+    )
+  } catch {
+    store = null
+  }
 
   if (!store) {
     return NextResponse.json(
@@ -170,14 +192,21 @@ export async function POST(request: NextRequest) {
   const storageLimit = await getLimit(workspaceId, "storage.bytes")
 
   if (storageLimit !== null) {
-    const { data: used, error: usageError } = await supabase.rpc(
-      "workspace_storage_bytes",
-      { target_workspace_id: workspaceId }
-    )
+    let used: number | null = null
+    let usageError: unknown = null
+
+    try {
+      used = await withTenantTransaction(userContext, (client) =>
+        workspaceStorageBytesFromDb(client, workspaceId)
+      )
+    } catch (error) {
+      usageError = error
+      used = null
+    }
 
     // Fail closed: a quota that cannot be measured is not a quota.
-    if (usageError || typeof used !== "number") {
-      requestLog.failure("could not read storage usage", usageError)
+    if (usageError !== null || used === null || typeof used !== "number") {
+      requestLog.failure("could not read storage usage", usageError ?? "unknown")
 
       return NextResponse.json(
         { error: "Could not check your storage usage. Try again." },
@@ -237,7 +266,7 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  if (sniffed !== contentType) {
+  if (!declaredImageTypeMatches(contentType, bytes)) {
     return NextResponse.json(
       { error: "That file is not the image type it says it is." },
       { status: 400 }

@@ -8,12 +8,26 @@ import {
   checkoutRequestSchema,
 } from "@/lib/commerce/checkout"
 import {
+  consumeCheckoutAttemptFromDb,
+  createCheckoutOrderFromDb,
+  createCodOrderFromDb,
+  createPaymentAttemptFromDb,
+  markPaymentAttemptPendingFromDb,
+  type CheckoutOrderRecord,
+  type CodOrderRecord,
+} from "@/lib/commerce/payments"
+import { databaseError } from "@/lib/db/errors"
+import { withServiceTransaction } from "@/lib/db/tenant"
+import { paymentCurrencyError } from "@/lib/payments/currency"
+import {
   defaultPaymentProvider,
   getPaymentProvider,
 } from "@/lib/payments/registry"
-import { normalizeHost, storefrontUrl } from "@/lib/storefront/host"
+import {
+  normalizeHost,
+  requestStorefrontOrigin,
+} from "@/lib/storefront/host"
 import { resolveStorefront } from "@/lib/storefront/resolve"
-import { createServiceClient } from "@/lib/supabase/service"
 
 /**
  * Starts a checkout on a published storefront.
@@ -25,7 +39,7 @@ import { createServiceClient } from "@/lib/supabase/service"
  *   authorized by the *store*: the host they are on has to resolve to a live,
  *   published storefront, and the price is read from that store's product inside
  *   `create_order`. Nothing the caller sends can influence what they are charged.
- * - It runs as the service role, because `create_order` and the payment
+ * - It runs as the service actor, because `create_order` and the payment
  *   functions are granted to no other role. That key never reaches the browser;
  *   this handler is the only thing that holds it.
  *
@@ -69,20 +83,23 @@ export async function POST(request: NextRequest) {
   }
 
   const input = parsed.data
-  const supabase = createServiceClient()
 
   // Every order holds a slot against the merchant's monthly limit, so an
   // unbounded endpoint is a way to burn a merchant's allowance from a script.
-  const { data: allowed, error: throttleError } = await supabase.rpc(
-    "consume_auth_attempt",
-    {
-      p_key: checkoutRateLimitKey(resolved.storeId, request.headers),
-      p_limit: CHECKOUT_ATTEMPT_LIMIT,
-      p_window_seconds: CHECKOUT_ATTEMPT_WINDOW_SECONDS,
-    }
-  )
+  let allowed: boolean
 
-  if (throttleError) {
+  try {
+    allowed = await withServiceTransaction(
+      (client) =>
+        consumeCheckoutAttemptFromDb(
+          client,
+          checkoutRateLimitKey(resolved.storeId, request.headers),
+          CHECKOUT_ATTEMPT_LIMIT,
+          CHECKOUT_ATTEMPT_WINDOW_SECONDS
+        ),
+      { workspaceId: resolved.workspaceId }
+    )
+  } catch (error) {
     // A limiter that cannot run must not become an open door, so the order is
     // refused rather than allowed through unchecked. Refusing is the safer of
     // the two failures: the shopper can try again, whereas an unbounded endpoint
@@ -94,7 +111,7 @@ export async function POST(request: NextRequest) {
     // nothing had actually rate limited.
     console.error(
       "[checkout] the rate limiter could not run:",
-      throttleError.message
+      databaseError(error).message
     )
 
     return failure(
@@ -104,12 +121,76 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  if (allowed === false) {
+  if (!allowed) {
     return failure(
       "RATE_LIMITED",
       "Too many attempts. Please wait a minute and try again.",
       429
     )
+  }
+
+  const paymentMethod = input.paymentMethod ?? "online"
+
+  // Cash on delivery creates a pending-confirmation order and needs no payment
+  // provider session. Price, delivery charge and advance are recomputed inside
+  // create_cod_order from the product and the store's own settings.
+  if (paymentMethod === "cod") {
+    const deliveryZone = input.deliveryZone
+    const deliveryAddress = input.deliveryAddress
+
+    if (!deliveryZone || !deliveryAddress) {
+      return failure(
+        "INVALID_REQUEST",
+        "Please check the details you entered.",
+        400
+      )
+    }
+
+    let codOrder: CodOrderRecord
+
+    try {
+      codOrder = await withServiceTransaction(
+        (client) =>
+          createCodOrderFromDb(client, {
+            storeId: resolved.storeId,
+            quantity: input.quantity,
+            customerData: {
+              name: input.customer.name,
+              email: input.customer.email,
+              phone: input.customer.phone ?? "",
+              notes: input.customer.notes ?? "",
+              consent: input.consent ?? {},
+            },
+            variantId: input.variantId ?? null,
+            idempotencyKey: input.idempotencyKey,
+            deliveryZone,
+            deliveryAddress,
+            advanceTrxId: input.advanceTrxId ?? null,
+            advanceSender: input.advanceSender ?? null,
+          }),
+        { workspaceId: resolved.workspaceId }
+      )
+    } catch (error) {
+      const orderError = databaseError(error)
+      const message = checkoutErrorMessage(orderError.code, orderError.message)
+      const status =
+        orderError.code === "P0003" ||
+        orderError.code === "P0014" ||
+        orderError.code === "P0025"
+          ? 409
+          : 400
+
+      return failure(orderError.code ?? "ORDER_FAILED", message, status)
+    }
+
+    return NextResponse.json({
+      publicId: codOrder.public_id,
+      totalMinor: codOrder.total_minor,
+      amountDueMinor: codOrder.amount_due_minor,
+      currency: codOrder.currency,
+      paymentMethod: "cod",
+      redirectUrl: `${requestStorefrontOrigin(request.headers)}/order/${codOrder.public_id}`,
+    })
   }
 
   // The shopper's choice, checked against the registry rather than trusted. A key
@@ -135,58 +216,82 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const { data: order, error: orderError } = await supabase.rpc("create_order", {
-    target_store_id: resolved.storeId,
-    order_quantity: input.quantity,
-    customer_data: {
-      name: input.customer.name,
-      email: input.customer.email,
-      phone: input.customer.phone ?? "",
-      notes: input.customer.notes ?? "",
-      consent: input.consent ?? {},
-    },
-    // The shopper's choice, priced by create_order from the variant row itself.
-    // Left unset for a product with no options, which is the only case where the
-    // base price is the price.
-    target_variant_id: input.variantId,
-    idempotency_key: input.idempotencyKey,
-  })
+  let order: CheckoutOrderRecord
 
-  if (orderError || !order) {
-    const message = checkoutErrorMessage(orderError?.code, orderError?.message)
+  try {
+    order = await withServiceTransaction(
+      (client) =>
+        createCheckoutOrderFromDb(client, {
+          storeId: resolved.storeId,
+          quantity: input.quantity,
+          customerData: {
+            name: input.customer.name,
+            email: input.customer.email,
+            phone: input.customer.phone ?? "",
+            notes: input.customer.notes ?? "",
+            consent: input.consent ?? {},
+          },
+          // The shopper's choice, priced by create_order from the variant row
+          // itself. Left unset for a product with no options, which is the only
+          // case where the base price is the price.
+          variantId: input.variantId ?? null,
+          couponCode: input.couponCode?.trim() || null,
+          idempotencyKey: input.idempotencyKey,
+        }),
+      { workspaceId: resolved.workspaceId }
+    )
+  } catch (error) {
+    const orderError = databaseError(error)
+    const message = checkoutErrorMessage(orderError.code, orderError.message)
 
     // The limit and a sold-out product are states of the store, not faults, so
     // they are reported as such rather than as a server error.
     const status =
-      orderError?.code === "P0003" || orderError?.code === "P0014" ? 409 : 400
+      orderError.code === "P0003" || orderError.code === "P0014" ? 409 : 400
 
-    return failure(orderError?.code ?? "ORDER_FAILED", message, status)
+    return failure(orderError.code ?? "ORDER_FAILED", message, status)
   }
 
   // Where the shopper lands once the provider is done. Built from the request
   // host, so it comes back to the domain they were shopping on.
-  const returnUrl = `${storefrontUrl(host)}/order/${order.public_id}`
+  const returnUrl = `${requestStorefrontOrigin(request.headers)}/order/${order.public_id}`
 
-  const { data: attempt, error: attemptError } = await supabase.rpc(
-    "create_payment_attempt",
-    {
-      target_order_id: order.id,
-      payment_provider_key: provider.key,
-      // A second attempt for the same order needs its own key, hence the suffix:
-      // retrying a dropped connection must reuse the order (same order key) but
-      // must not reuse the attempt.
-      attempt_idempotency_key: `${input.idempotencyKey}:${provider.key}`,
-      payment_return_url: returnUrl,
-      payment_cancel_url: returnUrl,
-    }
-  )
+  let attempt: {
+    id: string
+    status: string
+    amount_minor: number
+    currency: string
+  }
 
-  if (attemptError || !attempt) {
+  try {
+    attempt = await withServiceTransaction(
+      (client) =>
+        createPaymentAttemptFromDb(client, {
+          orderId: order.id,
+          providerKey: provider.key,
+          // A second attempt for the same order needs its own key, hence the suffix:
+          // retrying a dropped connection must reuse the order (same order key) but
+          // must not reuse the attempt.
+          idempotencyKey: `${input.idempotencyKey}:${provider.key}`,
+          returnUrl,
+          cancelUrl: returnUrl,
+        }),
+      { workspaceId: resolved.workspaceId }
+    )
+  } catch (error) {
+    const attemptError = databaseError(error)
+
     return failure(
-      attemptError?.code ?? "PAYMENT_FAILED",
-      checkoutErrorMessage(attemptError?.code),
+      attemptError.code ?? "PAYMENT_FAILED",
+      checkoutErrorMessage(attemptError.code),
       400
     )
+  }
+
+  const currencyError = paymentCurrencyError(attempt.currency, "checkout")
+
+  if (currencyError) {
+    return failure("CURRENCY_NOT_SUPPORTED", currencyError, 400)
   }
 
   // A resubmitted form whose attempt is already under way or settled needs no
@@ -225,16 +330,18 @@ export async function POST(request: NextRequest) {
     )
   }
 
-  const { error: pendingError } = await supabase.rpc(
-    "mark_payment_attempt_pending",
-    {
-      target_attempt_id: attempt.id,
-      attempt_provider_reference: session.providerReference,
-      attempt_metadata: { provider: provider.key, test: provider.isTest },
-    }
-  )
-
-  if (pendingError) {
+  try {
+    await withServiceTransaction(
+      (client) =>
+        markPaymentAttemptPendingFromDb(
+          client,
+          attempt.id,
+          session.providerReference,
+          { provider: provider.key, test: provider.isTest }
+        ),
+      { workspaceId: resolved.workspaceId }
+    )
+  } catch {
     return failure(
       "PAYMENT_FAILED",
       "We could not start the payment. Please try again.",

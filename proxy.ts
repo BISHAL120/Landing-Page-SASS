@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server"
 
-import { updateSession } from "@/lib/supabase/proxy"
+import {
+  SESSION_COOKIE_NAME,
+  classifySessionCookie,
+} from "@/lib/auth/cookies"
 import {
   STOREFRONT_HOST_HEADER,
   isStorefrontHost,
@@ -38,6 +41,46 @@ function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/")
 }
 
+/**
+ * Session handling for the own-auth core.
+ *
+ * Next.js's Proxy guide is explicit that proxy is not for data fetching and
+ * runs on prefetches and static routes, so this deliberately does not query
+ * Neon per request: it only recognises a well-formed session cookie and clears
+ * one that could not have been issued by us. Validity (expiry, revocation,
+ * pending MFA) is enforced by requireUser / requireApiUser on every server
+ * render, action and route handler, which is also where the protected-route
+ * redirects live.
+ */
+function withOwnSession(
+  request: NextRequest,
+  forwardHeaders: Headers
+): NextResponse {
+  const value = request.cookies.get(SESSION_COOKIE_NAME)?.value
+  const presence = classifySessionCookie(value)
+  const response = NextResponse.next({ request: { headers: forwardHeaders } })
+
+  if (presence === "malformed") {
+    const options = {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax" as const,
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 0,
+    }
+
+    response.cookies.set(SESSION_COOKIE_NAME, "", options)
+    response.headers.set("Cache-Control", "private, no-store")
+  } else if (presence === "present") {
+    // Only responses that may carry a session opt out of CDN caching. Setting
+    // this unconditionally would drop the cache for public marketing pages and
+    // published storefronts.
+    response.headers.set("Cache-Control", "private, no-store")
+  }
+
+  return response
+}
+
 // Next.js 16 renamed the `middleware` file convention to `proxy`.
 // Note: `export const runtime` is not permitted here and will throw.
 export async function proxy(request: NextRequest) {
@@ -63,9 +106,9 @@ export async function proxy(request: NextRequest) {
 
     const response = NextResponse.rewrite(url, { request: { headers } })
 
-    // The session refresh is skipped for storefront hosts on purpose: a shopper
+    // The session handling is skipped for storefront hosts on purpose: a shopper
     // has no session, so it would be a wasted round trip on the busiest public
-    // path — and a response carrying an `sb-*` cookie gets `private, no-store`,
+    // path — and a response carrying a session cookie gets `private, no-store`,
     // which would defeat edge caching for the published page.
     response.headers.set(
       "Cache-Control",
@@ -82,7 +125,7 @@ export async function proxy(request: NextRequest) {
   const headers = new Headers(request.headers)
   headers.delete(STOREFRONT_HOST_HEADER)
 
-  return await updateSession(request, headers)
+  return withOwnSession(request, headers)
 }
 
 export const config = {

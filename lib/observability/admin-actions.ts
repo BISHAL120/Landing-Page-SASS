@@ -3,37 +3,35 @@
 import { revalidatePath } from "next/cache"
 
 import { requirePlatformAdmin } from "@/lib/admin/guard"
-import { createClient } from "@/lib/supabase/server"
+import { databaseError } from "@/lib/db/errors"
+import { rpc } from "@/lib/db/query"
+import { withControlPlaneTransaction } from "@/lib/db/tenant"
 
-/**
- * Acknowledging an alert.
- *
- * The database checks `is_platform_admin()` and requires a reason itself, but the
- * console guard is still called here: it is what enforces the aal2 step-up
- * (requirement 19.5), which a database predicate cannot express.
- */
 export async function acknowledgePlatformAlert(input: {
   alertId: string
   reason: string
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("acknowledge_platform_alert", {
-    p_alert_id: input.alertId,
-    p_reason: input.reason,
-  })
-
-  if (error) {
-    console.error("[alerts] could not acknowledge:", error.message)
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        rpc(client, "acknowledge_platform_alert", [
+          input.alertId,
+          input.reason,
+        ])
+    )
+  } catch (error) {
+    const info = databaseError(error)
+    console.error("[alerts] could not acknowledge:", info.message)
 
     return {
       ok: false,
-      // The database writes the operator-facing wording ("already
-      // acknowledged").
       error:
-        error.code === "22023" ? error.message : "Could not acknowledge. Try again.",
+        info.code === "22023"
+          ? info.message
+          : "Could not acknowledge. Try again.",
     }
   }
 

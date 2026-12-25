@@ -1,0 +1,90 @@
+# VPS deployment for Bikry.
+#
+# The database is Neon (external, regional); there is deliberately no local
+# Postgres service here. Cloudflare sits in front for DNS/CDN/WAF, and the
+# events consumer remains a Cloudflare Worker if the queue path is used.
+#
+# Secrets live in the git-ignored `.env` (see `.env.example`), loaded through
+# `env_file`; none are written in this file.
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        # NEXT_PUBLIC_* are inlined at build time. Override via shell/.env when
+        # the production origin differs from bikry.store.
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://bikry.store}
+        NEXT_PUBLIC_MEDIA_BASE_URL: ${NEXT_PUBLIC_MEDIA_BASE_URL:-https://media.bikry.store}
+    image: bikry-app:latest
+    restart: unless-stopped
+    # Reap zombies and forward SIGTERM cleanly to the Node server.
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+    expose:
+      - "3000"
+    # Next.js drains in-flight requests on SIGTERM; the pool cleanup window is
+    # SHUTDOWN_DRAIN_MS (default 10s), so leave room for both.
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "scripts/healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - backend
+
+  # Backstop for outbox delivery, subscription expiry, renewal invoices,
+  # reporting rollup, retention and domain provisioning. Calls the internal
+  # endpoint over the private compose network (no TLS/DNS dependency).
+  maintenance-cron:
+    image: bikry-app:latest
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      MAINTENANCE_TARGET_URL: http://app:3000
+      MAINTENANCE_INTERVAL_SECONDS: "300"
+    command: ["node", "scripts/maintenance-cron.mjs"]
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - backend
+
+  # TLS terminates here. Behind Cloudflare Proxy the recommended setup is a
+  # Cloudflare Origin CA certificate (deploy/certs/origin.pem + origin.key) with
+  # SSL/TLS mode Full (strict); see docs/cloudflare-setup.md. Caddy's automatic
+  # HTTPS alternative for wildcard hosts needs Let's Encrypt DNS-01.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/certs:/etc/caddy/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - backend
+
+networks:
+  backend:
+
+volumes:
+  caddy_data:
+  caddy_config:

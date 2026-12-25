@@ -5,6 +5,7 @@ import { CustomerNotes } from "@/components/commerce/customer-notes"
 import { OrderStatusBadge } from "@/components/commerce/order-status-badge"
 import { getCustomerDetail } from "@/lib/commerce/queries"
 import { formatDate, formatDateTime } from "@/lib/format"
+import { getPhoneHistory } from "@/lib/orderops/queries"
 import { hasPermission } from "@/lib/permissions"
 import { formatPrice } from "@/lib/stores/schema"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
@@ -39,6 +40,9 @@ const Page = async ({
   }
 
   const { customer, orders } = detail
+  const phoneHistory = customer.phone
+    ? await getPhoneHistory(workspace.id, customer.phone)
+    : null
 
   const paidOrders = orders.filter((order) => order.paidAt !== null)
 
@@ -116,6 +120,40 @@ const Page = async ({
               ))}
             </div>
           </section>
+
+          {phoneHistory && (
+            <section className="flex flex-col gap-3">
+              <h2 className="text-sm font-medium tracking-wide text-white/40 uppercase">
+                Phone history
+              </h2>
+              <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl border border-white/10 bg-[#121212]">
+                <div className="flex items-center justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">Past orders</span>
+                  <span className="text-sm text-white/80">
+                    {phoneHistory.summary.totalOrders}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">Delivered</span>
+                  <span className="text-sm text-emerald-300">
+                    {phoneHistory.summary.deliveredCount}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">Returned</span>
+                  <span className="text-sm text-amber-300">
+                    {phoneHistory.summary.returnedCount}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">Total spent</span>
+                  <span className="text-sm font-medium text-white">
+                    {formatPrice(phoneHistory.summary.totalSpentMinor, "BDT")}
+                  </span>
+                </div>
+              </div>
+            </section>
+          )}
 
           <section className="flex flex-col gap-3">
             <h2 className="text-sm font-medium tracking-wide text-white/40 uppercase">

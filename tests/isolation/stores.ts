@@ -6,9 +6,9 @@
  * silently burn a slot: global subdomain uniqueness, role enforcement, and
  * concurrent creation against the last available slot.
  *
- *   pnpm test:stores
+ *   pnpm legacy:stores
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 import { PLATFORM_DOMAIN } from "../../lib/stores/schema.ts"

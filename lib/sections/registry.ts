@@ -2,6 +2,7 @@ import { callToActionBanner } from "./definitions/call-to-action-banner"
 import { checkoutForm } from "./definitions/checkout-form"
 import { faqAccordion } from "./definitions/faq-accordion"
 import { featuresGrid } from "./definitions/features-grid"
+import { flashSale } from "./definitions/flash-sale"
 import { footerSimple } from "./definitions/footer-simple"
 import { galleryGrid } from "./definitions/gallery-grid"
 import { heroCentered } from "./definitions/hero-centered"
@@ -35,6 +36,7 @@ export const SECTION_DEFINITIONS: readonly AnySectionDefinition[] = [
   featuresGrid,
   testimonialsGrid,
   faqAccordion,
+  flashSale,
   callToActionBanner,
   checkoutForm,
   footerSimple,

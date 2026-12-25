@@ -4,12 +4,20 @@ import { revalidatePath } from "next/cache"
 
 import { hashInvitationToken } from "@/lib/auth/invitation-token"
 import { requireUser } from "@/lib/auth/session"
-import { createClient } from "@/lib/supabase/server"
+import { databaseError } from "@/lib/db/errors"
+import { withControlPlaneTransaction } from "@/lib/db/tenant"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
 import {
   createWorkspaceSchema,
   workspaceSlugSchema,
 } from "@/lib/workspaces/schema"
+
+import {
+  createWorkspaceFromDb,
+  insertInvitationFromDb,
+  isWorkspaceSlugAvailableFromDb,
+  revokeInvitationFromDb,
+} from "./repository"
 
 export type CreateWorkspaceResult =
   | { ok: true; slug: string }
@@ -17,17 +25,6 @@ export type CreateWorkspaceResult =
 
 /** Postgres unique-violation. */
 const UNIQUE_VIOLATION = "23505"
-
-/** The plan-limit refusal raised by `create_workspace`. */
-const PLAN_LIMIT = "22023"
-
-/**
- * The chosen plan is not published.
- *
- * Reachable without a bug: a plan can be retired from the operator panel between
- * the pricing page rendering and the form being submitted.
- */
-const NO_PLAN = "P0009"
 
 export type InviteResult = { ok: true } | { ok: false; error: string }
 
@@ -153,32 +150,43 @@ export async function inviteMember(input: {
     .randomUUID()
     .replace(/-/g, "")}`
 
-  const supabase = await createClient()
+  let invitation: Awaited<ReturnType<typeof insertInvitationFromDb>>
 
-  const { data: invitation, error } = await supabase
-    .from("workspace_invitations")
-    .insert({
-      workspace_id: workspace.id,
-      email,
-      role,
-      token_hash: hashInvitationToken(token),
-      invited_by: user.id,
-      expires_at: new Date(
-        Date.now() + INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000
-      ).toISOString(),
-    })
-    .select("id")
-    .single()
+  try {
+    invitation = await withControlPlaneTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) =>
+        insertInvitationFromDb(client, {
+          workspaceId: workspace.id,
+          email,
+          role,
+          tokenHash: hashInvitationToken(token),
+          invitedBy: user.id,
+          expiresAt: new Date(
+            Date.now() + INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000
+          ),
+        })
+    )
+  } catch (error) {
+    console.error(
+      "[workspaces] could not create the invitation:",
+      databaseError(error).message
+    )
+    return { ok: false, error: "Could not send the invitation. Try again." }
+  }
 
-  if (error || !invitation) {
-    if (error?.code === UNIQUE_VIOLATION) {
+  if (!invitation.ok) {
+    if (invitation.code === UNIQUE_VIOLATION) {
       return {
         ok: false,
         error: "That address already has an outstanding invitation.",
       }
     }
 
-    console.error("[workspaces] could not create the invitation:", error?.message)
+    console.error(
+      "[workspaces] could not create the invitation:",
+      invitation.message
+    )
 
     return { ok: false, error: "Could not send the invitation. Try again." }
   }
@@ -191,10 +199,21 @@ export async function inviteMember(input: {
   })
 
   if (!sent.ok) {
-    await supabase
-      .from("workspace_invitations")
-      .update({ revoked_at: new Date().toISOString() })
-      .eq("id", invitation.id)
+    try {
+      await withControlPlaneTransaction(
+        { userId: user.id, workspaceId: workspace.id, actor: "user" },
+        (client) =>
+          revokeInvitationFromDb(
+            client,
+            workspace.id,
+            invitation.id,
+            new Date()
+          )
+      )
+    } catch {
+      // The invitation is unusable either way; the failed send is what the
+      // caller needs to hear about.
+    }
 
     return sent
   }
@@ -209,17 +228,37 @@ export async function revokeInvitation(input: {
   workspaceSlug: string
   invitationId: string
 }): Promise<InviteResult> {
-  await requireWorkspaceBySlug(input.workspaceSlug, "team.manage")
+  const { user, workspace } = await requireWorkspaceBySlug(
+    input.workspaceSlug,
+    "team.manage"
+  )
 
-  const supabase = await createClient()
+  let result: Awaited<ReturnType<typeof revokeInvitationFromDb>>
 
-  const { error } = await supabase
-    .from("workspace_invitations")
-    .update({ revoked_at: new Date().toISOString() })
-    .eq("id", input.invitationId)
+  try {
+    result = await withControlPlaneTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) =>
+        revokeInvitationFromDb(
+          client,
+          workspace.id,
+          input.invitationId,
+          new Date()
+        )
+    )
+  } catch (error) {
+    console.error(
+      "[workspaces] could not revoke the invitation:",
+      databaseError(error).message
+    )
+    return { ok: false, error: "Could not revoke the invitation. Try again." }
+  }
 
-  if (error) {
-    console.error("[workspaces] could not revoke the invitation:", error.message)
+  if (!result.ok) {
+    console.error(
+      "[workspaces] could not revoke the invitation:",
+      result.message
+    )
     return { ok: false, error: "Could not revoke the invitation. Try again." }
   }
 
@@ -239,7 +278,7 @@ export async function revokeInvitation(input: {
 export async function createWorkspace(
   input: unknown
 ): Promise<CreateWorkspaceResult> {
-  await requireUser()
+  const user = await requireUser()
 
   const parsed = createWorkspaceSchema.safeParse(input)
 
@@ -254,18 +293,30 @@ export async function createWorkspace(
     }
   }
 
-  const supabase = await createClient()
+  let outcome: Awaited<ReturnType<typeof createWorkspaceFromDb>>
 
-  const { data, error } = await supabase.rpc("create_workspace", {
-    workspace_name: parsed.data.name,
-    workspace_slug: parsed.data.slug,
-    // A paid plan becomes a trial with its first invoice; FREE is a no-op.
-    target_plan_key: parsed.data.planKey,
-    target_interval: parsed.data.interval,
-  })
+  try {
+    outcome = await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        createWorkspaceFromDb(client, {
+          name: parsed.data.name,
+          slug: parsed.data.slug,
+          // A paid plan becomes a trial with its first invoice; FREE is a no-op.
+          planKey: parsed.data.planKey,
+          interval: parsed.data.interval,
+        })
+    )
+  } catch (error) {
+    console.error(
+      "[workspaces] could not create the workspace:",
+      databaseError(error).message
+    )
+    return { ok: false, error: "Could not create the workspace. Try again." }
+  }
 
-  if (error) {
-    if (error.code === UNIQUE_VIOLATION) {
+  if (!outcome.ok) {
+    if (outcome.kind === "unique") {
       return {
         ok: false,
         error: "That web address is already taken. Try another.",
@@ -275,11 +326,11 @@ export async function createWorkspace(
 
     // The plan limit. The database writes this message for a merchant, so it is
     // passed through rather than replaced with something vaguer.
-    if (error.code === PLAN_LIMIT) {
-      return { ok: false, error: error.message }
+    if (outcome.kind === "plan_limit") {
+      return { ok: false, error: outcome.message }
     }
 
-    if (error.code === NO_PLAN) {
+    if (outcome.kind === "no_plan") {
       return {
         ok: false,
         error: "That plan is no longer available. Choose another and try again.",
@@ -289,16 +340,12 @@ export async function createWorkspace(
     return { ok: false, error: "Could not create the workspace. Try again." }
   }
 
-  if (!data?.slug) {
-    return { ok: false, error: "Could not create the workspace. Try again." }
-  }
-
   // Without these, going back to either page can serve a cached render that
   // does not know about the new workspace.
   revalidatePath("/onboarding")
   revalidatePath("/dashboard")
 
-  return { ok: true, slug: data.slug }
+  return { ok: true, slug: outcome.slug }
 }
 
 export type SlugAvailability =
@@ -323,7 +370,7 @@ export async function checkSlugAvailability(
   // The RPC is granted to authenticated only, so this is defence in depth: it
   // keeps the function's contract (an actor is always known) true even if the
   // grant is ever widened by mistake.
-  await requireUser()
+  const user = await requireUser()
 
   const candidate = slug.trim().toLowerCase()
 
@@ -331,15 +378,14 @@ export async function checkSlugAvailability(
     return "invalid"
   }
 
-  const supabase = await createClient()
+  try {
+    const available = await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => isWorkspaceSlugAvailableFromDb(client, candidate)
+    )
 
-  const { data, error } = await supabase.rpc("workspace_slug_available", {
-    candidate_slug: candidate,
-  })
-
-  if (error) {
+    return available ? "available" : "taken"
+  } catch {
     return "unknown"
   }
-
-  return data === true ? "available" : "taken"
 }

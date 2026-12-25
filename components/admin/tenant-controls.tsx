@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import {
   cancelTenantOperation,
   requestTenantOperation,
+  retryProvisioningJob,
   retryTenantOperation,
   type AdminResult,
 } from "@/lib/admin/actions"
@@ -18,29 +19,41 @@ const KINDS = [
 ] as const
 
 /**
- * Tenant operations, requested but not performed.
+ * Tenant operations: legacy request queue plus Phase D provisioning job retry.
  *
- * The worker that actually creates a dedicated project and copies data is not
- * built — it needs the Supabase Management API and a key for the connection
- * reference. So this queues an audited request, and says so, rather than
- * offering a button that implies the tenant has already moved.
+ * Provisioning itself runs through lib/tenancy/provisioning.ts (resumable Neon
+ * steps); this panel only shows status/errors and requeues a failed job. No
+ * connection string or runtime role is ever rendered here.
  */
 export function TenantControls({
   workspaceId,
   storageMode,
   failedOperations,
   openOperations,
+  provisioningJobs,
 }: {
   workspaceId: string
   storageMode: string
   failedOperations: { id: string; kind: string; errorDetail: string | null }[]
   openOperations: { id: string; kind: string }[]
+  provisioningJobs: {
+    id: string
+    kind: string
+    status: string
+    currentStep: string | null
+    attempts: number
+    errorCode: string | null
+    errorDetail: string | null
+  }[]
 }) {
   const router = useRouter()
   const [kind, setKind] = useState<string>(KINDS[0].value)
   const [reason, setReason] = useState("")
   const [retryReasons, setRetryReasons] = useState<Record<string, string>>({})
   const [cancelReasons, setCancelReasons] = useState<Record<string, string>>({})
+  const [jobRetryReasons, setJobRetryReasons] = useState<
+    Record<string, string>
+  >({})
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -74,10 +87,9 @@ export function TenantControls({
   return (
     <div className="flex flex-col gap-4 rounded-xl border border-white/10 bg-[#121212] p-4">
       <p className="text-xs text-white/45">
-        A request is recorded and audited, but <strong className="font-medium text-white/60">no worker is deployed
-        to perform it yet</strong> — creating a dedicated project needs the Supabase
-        Management API and a key for the connection reference. Nothing is
-        migrated, so the storage mode stays {storageMode}.
+        Legacy requests are recorded and audited in the operation queue. Premium
+        provisioning runs through resumable Neon jobs below; connection strings
+        are encrypted and never shown here. Current storage mode: {storageMode}.
       </p>
 
       {(message || error) && (
@@ -141,6 +153,79 @@ export function TenantControls({
           Queue request
         </Button>
       </div>
+
+      {provisioningJobs.length > 0 && (
+        <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">
+          <p className="text-xs font-medium text-white/60">
+            Provisioning jobs
+          </p>
+
+          {provisioningJobs.map((job) => (
+            <div
+              key={job.id}
+              className="flex flex-wrap items-end gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-xs text-white/70">
+                  {job.kind} · {job.status}
+                  {job.currentStep ? ` · ${job.currentStep}` : ""}
+                  {job.attempts > 0 ? ` · ${job.attempts} attempts` : ""}
+                </p>
+                {job.errorDetail && (
+                  <p className="mt-0.5 text-xs text-red-300/80">
+                    {job.errorCode ? `${job.errorCode}: ` : ""}
+                    {job.errorDetail}
+                  </p>
+                )}
+              </div>
+
+              {job.status === "failed" && (
+                <>
+                  <input
+                    value={jobRetryReasons[job.id] ?? ""}
+                    onChange={(event) =>
+                      setJobRetryReasons((current) => ({
+                        ...current,
+                        [job.id]: event.target.value,
+                      }))
+                    }
+                    placeholder="Reason to retry"
+                    aria-label={`Reason to retry provisioning job ${job.id}`}
+                    className="h-8 w-40 rounded-lg border border-white/10 bg-white/[0.02] px-2 text-xs text-white placeholder:text-white/30 focus:border-[#FF5C00]/50 focus:outline-none"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={
+                      isPending ||
+                      (jobRetryReasons[job.id] ?? "").trim().length === 0
+                    }
+                    onClick={() =>
+                      run(
+                        () =>
+                          retryProvisioningJob({
+                            jobId: job.id,
+                            workspaceId,
+                            reason: jobRetryReasons[job.id] ?? "",
+                          }),
+                        "Provisioning job requeued.",
+                        () =>
+                          setJobRetryReasons((current) => ({
+                            ...current,
+                            [job.id]: "",
+                          }))
+                      )
+                    }
+                    className="h-8 rounded-lg border-white/15 bg-transparent text-xs text-white/70 hover:bg-white/5 hover:text-white disabled:opacity-40"
+                  >
+                    Retry
+                  </Button>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {failedOperations.length > 0 && (
         <div className="flex flex-col gap-2 border-t border-white/[0.06] pt-3">

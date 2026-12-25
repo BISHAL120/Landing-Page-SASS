@@ -197,18 +197,21 @@ function PricingCard({ plan, period }: { plan: PublicPlan; period: BillingPeriod
 
         {/* The choice rides through sign-up and verification and is applied when
             the workspace is created, so a visitor who clicked "৳9,900" does not
-            have to find the pricing page again. */}
-        <Link
-          href={`/signup?plan=${plan.key}&interval=${yearly ? "YEARLY" : "MONTHLY"}`}
-          className={cn(
-            "mt-auto inline-flex w-full items-center justify-center rounded-lg px-5 py-3 text-sm font-semibold transition-all",
-            highlighted
-              ? "bg-[#FF5C00] text-white hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)]"
-              : "bg-white/5 text-white hover:bg-white/10",
-          )}
-        >
-          {PLAN_CTAS[plan.key] ?? "Choose plan"}
-        </Link>
+            have to find the pricing page again. The wrapper guarantees breathing
+            room between the last feature and the button on tall cards. */}
+        <div className="mt-auto pt-6">
+          <Link
+            href={`/signup?plan=${plan.key}&interval=${yearly ? "YEARLY" : "MONTHLY"}`}
+            className={cn(
+              "inline-flex w-full items-center justify-center rounded-lg px-5 py-3 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
+              highlighted
+                ? "bg-[#FF5C00] text-white hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)]"
+                : "bg-white/5 text-white hover:bg-white/10",
+            )}
+          >
+            {PLAN_CTAS[plan.key] ?? "Choose plan"}
+          </Link>
+        </div>
       </div>
     </div>
   )
@@ -250,7 +253,8 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
             Simple, Transparent Pricing
           </h2>
           <p className="mt-4 text-base text-pretty text-white/60 sm:text-lg">
-            Start free. Upgrade when your store grows.
+            Start free. Upgrade when your store grows. All prices in Bangladeshi
+            Taka (BDT).
           </p>
           {/* Only offered when a yearly price actually exists. A toggle that
               switches between two figures where one was invented is worse than
@@ -283,8 +287,9 @@ export function PricingSection({ plans }: { plans: PublicPlan[] }) {
         </div>
 
         {/* Footnote — true as of the trial this phase adds. */}
-        <p className="mt-8 text-center text-xs text-white/40">
+        <p className="mt-8 text-center text-xs text-white/55">
           Paid plans start with a 14-day free trial. No card needed to start.
+          Prices are set in BDT (৳) from the live plan catalogue.
         </p>
       </div>
     </section>

@@ -109,7 +109,7 @@ async function main() {
 
   check(
     "a phone keeps its digits only",
-    normalizePhone("+1 (555) 000-0000") === "15550000000"
+    normalizePhone("+880 (17) 1234-5678") === "8801712345678"
   )
 
   check("a phone with no digits becomes null", normalizePhone("n/a") === null)
@@ -138,11 +138,11 @@ async function main() {
     occurredAt: new Date("2026-09-14T10:00:00.000Z"),
     sourceUrl: "https://shop.bikry.store/",
     valueMinor: 2500,
-    currency: "USD",
+    currency: "BDT",
     orderId: "order-1",
     userData: {
       email: "Shopper@Example.com",
-      phone: "+1 (555) 000-0000",
+      phone: "+880 1712 345678",
       firstName: "Test",
       lastName: "Shopper",
       externalId: "customer-1",
@@ -199,7 +199,7 @@ async function main() {
   check(
     "the value is converted to major units",
     sentBody?.data[0]?.custom_data?.value === 25 &&
-      sentBody?.data[0]?.custom_data?.currency === "USD",
+      sentBody?.data[0]?.custom_data?.currency === "BDT",
     sentBody?.data[0]?.custom_data
   )
 
@@ -218,7 +218,7 @@ async function main() {
 
   check(
     "the phone is hashed digits only",
-    sentBody?.data[0]?.user_data?.ph?.[0] === (await sha256Hex("15550000000")),
+    sentBody?.data[0]?.user_data?.ph?.[0] === (await sha256Hex("8801712345678")),
     sentBody?.data[0]?.user_data?.ph
   )
 

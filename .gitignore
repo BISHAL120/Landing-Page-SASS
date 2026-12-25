@@ -49,3 +49,8 @@ plan
 .open-next
 .wrangler
 .dev.vars
+
+# VPS deployment: TLS origin certificates are provisioned on the server and
+# must never enter the repository.
+deploy/certs/*
+!deploy/certs/.gitkeep

@@ -3,13 +3,23 @@
 import { revalidatePath } from "next/cache"
 
 import { requireUser } from "@/lib/auth/session"
+import { databaseError } from "@/lib/db/errors"
+import { withServiceTransaction, withTenantTransaction } from "@/lib/db/tenant"
 import { getPaymentProvider } from "@/lib/payments/registry"
 import { hasPermission } from "@/lib/permissions"
-import { createClient } from "@/lib/supabase/server"
-import { createServiceClient } from "@/lib/supabase/service"
 import { getMembership } from "@/lib/tenancy/router"
 
-import type { OrderStatus } from "./queries"
+import {
+  requestOrderRefundFromDb,
+  settleOrderRefundFromDb,
+  updateCustomerNotesFromDb,
+  updateOrderFulfillmentFromDb,
+  verifyCodAdvanceFromDb,
+  type RefundRequestResult,
+  type UpdateFulfillmentResult,
+  type VerifyCodAdvanceResult,
+} from "./repository"
+import type { OrderStatus } from "./types"
 
 /**
  * Commerce writes from the dashboard.
@@ -51,18 +61,26 @@ export async function updateOrderFulfillment(
     }
   }
 
-  const supabase = await createClient()
+  let result: UpdateFulfillmentResult
 
-  const { error } = await supabase.rpc("update_order_fulfillment", {
-    target_order_id: orderId,
-    next_status: nextStatus,
-    // Omitted rather than sent as an empty string, so the history row has no
-    // reason when the merchant did not give one.
-    merchant_note: note?.trim() ? note.trim() : undefined,
-  })
+  try {
+    result = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) =>
+        updateOrderFulfillmentFromDb(
+          client,
+          workspaceId,
+          orderId,
+          nextStatus,
+          note?.trim() ? note.trim() : null
+        )
+    )
+  } catch {
+    return { ok: false, error: "Could not update the order. Try again." }
+  }
 
-  if (error) {
-    if (error.code === "P0019") {
+  if (!result.ok) {
+    if (result.code === "P0019") {
       return {
         ok: false,
         error:
@@ -70,7 +88,7 @@ export async function updateOrderFulfillment(
       }
     }
 
-    if (error.code === "42501") {
+    if (result.code === "42501") {
       return { ok: false, error: "You do not have permission to update this order." }
     }
 
@@ -86,17 +104,80 @@ export async function updateOrderFulfillment(
 }
 
 /**
+ * Verifies a customer's COD advance in the merchant's workspace.
+ *
+ * RBAC is the same `order.manage` check as fulfilment, and the database RPC
+ * repeats it with ADMIN/OWNER membership. The workspace-scoped lookup in
+ * `verifyCodAdvanceFromDb` ensures an order from another tenant is never
+ * touched; the RPC writes the verification timestamp/user and an audit history
+ * entry, and only then reduces the amount due.
+ */
+export async function verifyCodAdvance(
+  workspaceId: string,
+  orderId: string
+): Promise<CommerceActionResult> {
+  const user = await requireUser()
+  const membership = await getMembership(workspaceId, user.id)
+
+  if (!membership) {
+    return { ok: false, error: "You do not have access to this workspace." }
+  }
+
+  if (!hasPermission(membership.role, "order.manage")) {
+    return {
+      ok: false,
+      error: "You do not have permission to verify advances.",
+    }
+  }
+
+  let result: VerifyCodAdvanceResult
+
+  try {
+    result = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) => verifyCodAdvanceFromDb(client, workspaceId, orderId)
+    )
+  } catch {
+    return { ok: false, error: "Could not verify the advance. Try again." }
+  }
+
+  if (!result.ok) {
+    if (result.code === "P0019") {
+      return {
+        ok: false,
+        error:
+          "There is no pending advance to verify on this order. Reload to see its current state.",
+      }
+    }
+
+    if (result.code === "42501") {
+      return {
+        ok: false,
+        error: "You do not have permission to verify this advance.",
+      }
+    }
+
+    return { ok: false, error: "Could not verify the advance. Try again." }
+  }
+
+  revalidatePath("/dashboard")
+
+  return { ok: true }
+}
+
+/**
  * Refunds an order in full.
  *
  * Two phases, like a payment, and for the same reason: the intent is recorded
  * before the provider is called, so a crash mid-call leaves a refund a merchant
  * can see rather than one nobody knows about.
  *
- * Runs as the service role because half of it cannot run as a merchant -
+ * Runs as the service actor because half of it cannot run as a merchant -
  * `settle_order_refund` is service-role only, and the provider's settlement id
  * lives in `payment_events`, which is closed to everyone below it. The
  * authorization is therefore explicit above and again inside
- * `request_order_refund`, which checks membership for a signed-in caller.
+ * `request_order_refund`, which checks membership for a signed-in caller (the
+ * user id travels with the service transaction).
  *
  * Refuses rather than half-refunds when the provider cannot refund: a partial
  * refund needs an order status the enum does not have, so the amount is always
@@ -122,20 +203,31 @@ export async function refundOrder(
     return { ok: false, error: "A refund needs a reason." }
   }
 
-  const service = createServiceClient()
-
   // Records the refund and moves the order to REFUND_PENDING in one transaction.
-  const { data: refund, error: requestError } = await service.rpc(
-    "request_order_refund",
-    {
-      target_order_id: orderId,
-      refund_reason: reason.trim(),
-      requested_by: user.id,
-    }
-  )
+  let request: RefundRequestResult
 
-  if (requestError || !refund) {
-    const code = requestError?.code
+  try {
+    request = await withServiceTransaction(
+      (client) =>
+        requestOrderRefundFromDb(
+          client,
+          workspaceId,
+          orderId,
+          reason.trim(),
+          user.id
+        ),
+      { userId: user.id, workspaceId }
+    )
+  } catch (error) {
+    console.error(
+      "[refunds] could not record the refund:",
+      databaseError(error).message
+    )
+    return { ok: false, error: "Could not start the refund. Try again." }
+  }
+
+  if (!request.ok) {
+    const code = request.code
 
     if (code === "P0020" || code === "P0021") {
       return { ok: false, error: "There is no payment on this order to refund." }
@@ -165,18 +257,33 @@ export async function refundOrder(
       return { ok: false, error: "This order already has a refund in progress." }
     }
 
-    console.error("[refunds] could not record the refund:", requestError?.message)
+    console.error("[refunds] could not record the refund:", request.message)
     return { ok: false, error: "Could not start the refund. Try again." }
+  }
+
+  const refund = request.refund
+  const settle = async (input: {
+    reportedRefundId?: string | null
+    outcome: "REFUNDED" | "PROCESSING" | "FAILED"
+    reportedError?: string | null
+  }) => {
+    try {
+      await withServiceTransaction(
+        (client) => settleOrderRefundFromDb(client, refund.id, input),
+        { workspaceId }
+      )
+    } catch {
+      // Original behavior ignored settlement-record failures; the provider
+      // result has already been applied or refused.
+    }
   }
 
   const provider = getPaymentProvider(refund.provider_key)
 
   if (!provider?.createRefund) {
-    await service.rpc("settle_order_refund", {
-      target_refund_id: refund.id,
-      reported_refund_id: undefined,
-      reported_outcome: "FAILED",
-      reported_error: `No refund support for provider ${refund.provider_key}`,
+    await settle({
+      outcome: "FAILED",
+      reportedError: `No refund support for provider ${refund.provider_key}`,
     })
 
     return {
@@ -195,22 +302,18 @@ export async function refundOrder(
       reason: refund.reason,
     })
 
-    await service.rpc("settle_order_refund", {
-      target_refund_id: refund.id,
-      reported_refund_id: result.providerRefundId ?? undefined,
-      reported_outcome: result.outcome,
-      reported_error: undefined,
+    await settle({
+      reportedRefundId: result.providerRefundId,
+      outcome: result.outcome,
     })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
 
     // Recorded against the refund, and the order goes back to the status it had
     // before - a provider refusing is not a refund the merchant has to chase.
-    await service.rpc("settle_order_refund", {
-      target_refund_id: refund.id,
-      reported_refund_id: undefined,
-      reported_outcome: "FAILED",
-      reported_error: detail.slice(0, 500),
+    await settle({
+      outcome: "FAILED",
+      reportedError: detail.slice(0, 500),
     })
 
     console.error("[refunds] provider refused:", detail)
@@ -226,10 +329,10 @@ export async function refundOrder(
 /**
  * Saves the merchant's own notes against a customer.
  *
- * Written with the caller's own client, not the service role: the RLS policy on
- * `customers` already restricts updates to an ADMIN of the workspace, and this is
- * exactly the kind of write that should go through the policy rather than around
- * it. The role check above is for the message, not for the boundary.
+ * Written with a user-actor transaction, not the service actor: the RLS policy
+ * on `customers` already restricts updates to an ADMIN of the workspace, and
+ * this is exactly the kind of write that should go through the policy rather
+ * than around it. The role check above is for the message, not for the boundary.
  *
  * The catalogue has no `customer.manage` - requirement 10.3 defines customers as
  * read-only for staff - so the threshold is named for what it is: not STAFF.
@@ -256,23 +359,31 @@ export async function updateCustomerNotes(
     return { ok: false, error: "Those notes are too long." }
   }
 
-  const supabase = await createClient()
+  let result
 
-  const { data, error } = await supabase
-    .from("customers")
-    .update({ notes: trimmed === "" ? null : trimmed })
-    .eq("workspace_id", workspaceId)
-    .eq("id", customerId)
-    .select("id")
-
-  if (error) {
+  try {
+    result = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) =>
+        updateCustomerNotesFromDb(
+          client,
+          workspaceId,
+          customerId,
+          trimmed === "" ? null : trimmed
+        )
+    )
+  } catch {
     return { ok: false, error: "Could not save the notes. Try again." }
   }
 
-  // No rows means the policy refused it - the role changed, or the customer is
-  // not in this workspace.
-  if (!data || data.length === 0) {
-    return { ok: false, error: "You do not have permission to edit this customer." }
+  if (!result.ok) {
+    return {
+      ok: false,
+      error:
+        result.reason === "not_found"
+          ? "You do not have permission to edit this customer."
+          : "Could not save the notes. Try again.",
+    }
   }
 
   revalidatePath("/dashboard")

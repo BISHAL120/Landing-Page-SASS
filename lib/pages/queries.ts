@@ -1,9 +1,14 @@
-import { createClient } from "@/lib/supabase/server"
-import type { Database } from "@/lib/supabase/types"
+import { getCurrentUser } from "@/lib/auth/session"
+import { withTenantTransaction } from "@/lib/db/tenant"
 import { EMPTY_SETTINGS, type StorefrontData } from "@/lib/sections/context"
 import { createEmptyDocument } from "@/lib/sections/starter"
 import type { StoreDetail } from "@/lib/stores/queries"
 
+import {
+  getPageEditorPageFromDb,
+  listProfileNamesFromDb,
+  listPublicationsForPageFromDb,
+} from "./repository"
 import type { DraftState, PublicationSummary } from "./schema"
 
 /**
@@ -35,22 +40,23 @@ export async function getPageEditorState(
   workspaceId: string,
   storeId: string
 ): Promise<PageEditorState> {
-  const supabase = await createClient()
+  const user = await getCurrentUser()
 
-  const { data: page, error: pageError } = await supabase
-    .from("pages")
-    .select(
-      "id, current_publication_id, page_drafts(document, revision, updated_at)"
+  if (!user) {
+    return { pageId: "", draft: emptyDraft(), publications: [] }
+  }
+
+  let page: Awaited<ReturnType<typeof getPageEditorPageFromDb>>
+
+  try {
+    page = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) => getPageEditorPageFromDb(client, workspaceId, storeId)
     )
-    .eq("workspace_id", workspaceId)
-    .eq("store_id", storeId)
-    .eq("key", "main")
-    .maybeSingle()
-
-  // An error used to be indistinguishable from "no page": the editor opened
-  // blank, and the next autosave then wrote that blank document over the stored
-  // draft from revision 0. Failing the render is the only safe answer.
-  if (pageError) {
+  } catch {
+    // An error used to be indistinguishable from "no page": the editor opened
+    // blank, and the next autosave then wrote that blank document over the stored
+    // draft from revision 0. Failing the render is the only safe answer.
     throw new Error("Could not load this page. Please try again.")
   }
 
@@ -58,65 +64,55 @@ export async function getPageEditorState(
     return { pageId: "", draft: emptyDraft(), publications: [] }
   }
 
-  const draftRow = Array.isArray(page.page_drafts)
-    ? page.page_drafts[0]
-    : page.page_drafts
+  let publications: Awaited<ReturnType<typeof listPublicationsForPageFromDb>>
 
-  const { data: publications, error: publicationsError } = await supabase
-    .from("publications")
-    .select(
-      "id, revision_id, sequence, kind, published_at, retired_at, published_by"
+  try {
+    publications = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) => listPublicationsForPageFromDb(client, page.id)
     )
-    .eq("page_id", page.id)
-    .order("sequence", { ascending: false })
-    .limit(20)
-
-  // Shown as "no versions yet" before, which reads as lost history.
-  if (publicationsError) {
+  } catch {
+    // Shown as "no versions yet" before, which reads as lost history.
     throw new Error("Could not load the version history. Please try again.")
   }
 
-  const publishedBy = new Map<string, string>()
-
   const authorIds = [
     ...new Set(
-      (publications ?? [])
-        .map((row) => row.published_by)
+      publications
+        .map((row) => row.publishedById)
         .filter((id): id is string => Boolean(id))
     ),
   ]
 
-  if (authorIds.length > 0) {
-    const { data: profiles } = await supabase
-      .from("profiles")
-      .select("id, full_name")
-      .in("id", authorIds)
+  let publishedBy = new Map<string, string>()
 
-    for (const profile of profiles ?? []) {
-      publishedBy.set(profile.id, profile.full_name ?? "")
-    }
+  if (authorIds.length > 0) {
+    publishedBy = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) => listProfileNamesFromDb(client, authorIds)
+    ).catch(() => new Map<string, string>())
   }
 
   return {
     pageId: page.id,
-    draft: draftRow
+    draft: page.draft
       ? {
-          document: draftRow.document,
-          revision: draftRow.revision,
-          updatedAt: draftRow.updated_at,
+          document: page.draft.document,
+          revision: page.draft.revision,
+          updatedAt: page.draft.updatedAt,
         }
       : emptyDraft(),
-    publications: (publications ?? []).map((row) => ({
+    publications: publications.map((row) => ({
       id: row.id,
-      revisionId: row.revision_id,
+      revisionId: row.revisionId,
       sequence: row.sequence,
-      kind: row.kind as "PUBLISH" | "ROLLBACK",
-      publishedAt: row.published_at,
-      retiredAt: row.retired_at,
-      publishedBy: row.published_by
-        ? (publishedBy.get(row.published_by) ?? null)
+      kind: row.kind,
+      publishedAt: row.publishedAt,
+      retiredAt: row.retiredAt,
+      publishedBy: row.publishedById
+        ? (publishedBy.get(row.publishedById) ?? null)
         : null,
-      isLive: row.id === page.current_publication_id,
+      isLive: row.id === page.currentPublicationId,
     })),
   }
 }
@@ -147,6 +143,7 @@ export function toStorefrontData(
           supportUrl: settings.support_url ?? "",
           seoTitle: settings.seo_title ?? "",
           seoDescription: settings.seo_description ?? "",
+          whatsappNumber: settings.whatsapp_number ?? "",
         }
       : EMPTY_SETTINGS,
     product: product
@@ -180,8 +177,49 @@ export function toStorefrontData(
   }
 }
 
-/** Row aliases, kept here so callers do not reach into generated types. */
-export type PageRow = Database["public"]["Tables"]["pages"]["Row"]
-export type PageRevisionRow =
-  Database["public"]["Tables"]["page_revisions"]["Row"]
-export type PublicationRow = Database["public"]["Tables"]["publications"]["Row"]
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type PublicationKind = "PUBLISH" | "ROLLBACK"
+
+/** Row aliases, kept local so callers do not depend on generated types. */
+export type PageRow = {
+  id: string
+  workspace_id: string
+  store_id: string
+  key: string
+  current_publication_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type PageRevisionRow = {
+  id: string
+  workspace_id: string
+  store_id: string
+  page_id: string
+  document: Json
+  schema_version: number
+  content_hash: string
+  source_draft_revision: number | null
+  created_by: string | null
+  created_at: string
+}
+
+export type PublicationRow = {
+  id: string
+  workspace_id: string
+  store_id: string
+  page_id: string
+  revision_id: string
+  sequence: number
+  kind: PublicationKind
+  published_by: string | null
+  published_at: string
+  retired_at: string | null
+}

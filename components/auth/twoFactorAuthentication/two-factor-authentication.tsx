@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Shield01Icon, TwoFactorAccessIcon } from "@hugeicons/core-free-icons"
@@ -27,9 +27,9 @@ const TwoFactorAuthentication = ({
   const [serverError, setServerError] = useState<string | null>(null)
 
   const {
+    control,
     handleSubmit,
     setValue,
-    watch,
     formState: { errors, isSubmitting },
   } = useForm<VerifyCodeValues>({
     resolver: zodResolver(verifyCodeSchema),
@@ -38,7 +38,7 @@ const TwoFactorAuthentication = ({
     },
   })
 
-  const code = watch("code")
+  const code = useWatch({ control, name: "code" })
 
   const onSubmit = async (values: VerifyCodeValues) => {
     setServerError(null)

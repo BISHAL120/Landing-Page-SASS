@@ -1,25 +1,23 @@
 /**
  * The outbox consumer's contract.
  *
- * Pure - no database, no network. `consumeMessages` is the code the queue
+ * Mocked - no Postgres, no network. `consumeMessages` is the code the queue
  * carries, and a queue is the one place a mistake is silent: a handler that
  * throws gets redelivered, a row that is never settled comes back on its lease,
  * and both look like nothing at all from the outside.
  *
- * The stub client records what was settled rather than performing it, so the
- * assertions are about the routing and the outcome, not about Supabase.
+ * The fake query client records what was settled rather than performing it, so
+ * the assertions are about routing and outcome, not about the database driver.
  *
  *   pnpm test:units
  */
 import { createChecker } from "../helpers/env.ts"
+import type { QueryClient } from "../../lib/db/query.ts"
 import { consumeMessages } from "../../lib/events/consume.ts"
-import type { EventsClient, OutboxEvent } from "../../lib/events/outbox.ts"
+import type { OutboxEvent } from "../../lib/events/outbox.ts"
 
 const { check, finish } = createChecker()
 
-// The email handler reads these. Cleared so the suite cannot reach Resend even
-// if the developer's environment has a key - a test that can send mail is a test
-// that will.
 delete process.env.RESEND_API_KEY
 delete process.env.EMAIL_SENDER
 
@@ -33,32 +31,31 @@ function stubClient(
 ) {
   const settled: Settled[] = []
 
-  const client = {
-    rpc(name: string, args: Record<string, unknown>) {
-      if (name === "workspace_notification_recipients") {
-        return Promise.resolve({
-          data: options.recipients ?? [],
-          error: options.recipientError ? { message: options.recipientError } : null,
-        })
+  const client: QueryClient = {
+    async query(text, params = []) {
+      if (text.includes("FROM workspace_notification_recipients")) {
+        if (options.recipientError) {
+          throw new Error(options.recipientError)
+        }
+        return { rows: options.recipients ?? [] }
       }
 
-      if (name === "settle_outbox_event") {
+      if (text.includes("FROM settle_outbox_event")) {
         settled.push({
-          id: args.p_event_id as string,
-          delivered: args.p_delivered as boolean,
-          error: args.p_error as string | undefined,
+          id: params[0] as string,
+          delivered: params[1] as boolean,
+          error: (params[2] as string | null | undefined) ?? undefined,
         })
-
-        return Promise.resolve({ data: null, error: null })
+        return { rows: [] }
       }
 
-      if (name === "is_order_withheld") {
-        return Promise.resolve({ data: false, error: null })
+      if (text.includes("FROM is_order_withheld")) {
+        return { rows: [{ withheld: false }] }
       }
 
-      return Promise.resolve({ data: null, error: null })
+      return { rows: [] }
     },
-  } as unknown as EventsClient
+  }
 
   return { client, settled }
 }
@@ -69,15 +66,13 @@ function event(overrides: Partial<OutboxEvent> = {}): OutboxEvent {
     workspace_id: "workspace-1",
     store_id: "store-1",
     topic: "order.paid",
-    payload: { orderId: "order-1", amountMinor: 2500, currency: "USD" },
+    payload: { orderId: "order-1", amountMinor: 2500, currency: "BDT" },
     attempts: 1,
     ...overrides,
   }
 }
 
 async function main() {
-  // A topic nobody has written copy for is finished, not failed: retrying it
-  // would never produce a different answer.
   const unknown = stubClient()
   const unknownResult = await consumeMessages(unknown.client, [
     event({ topic: "something.new" }),
@@ -91,8 +86,6 @@ async function main() {
     { result: unknownResult, settled: unknown.settled }
   )
 
-  // No recipients is a failed delivery, not an exception - the row goes back
-  // with its backoff rather than killing the batch.
   const noRecipients = stubClient({ recipients: [] })
   const noRecipientsResult = await consumeMessages(noRecipients.client, [event()])
 
@@ -104,16 +97,13 @@ async function main() {
     { result: noRecipientsResult, settled: noRecipients.settled }
   )
 
-  // A provider failure is recorded against the event. This is the case the
-  // queue must never turn into a redelivery: the outcome is known, so a retry
-  // would email somebody twice.
   const providerDown = stubClient({
     recipients: [{ email: "owner@example.com", full_name: "Owner" }],
   })
 
   const providerDownResult = await consumeMessages(providerDown.client, [
     event({
-      payload: { orderId: "order-2", amountMinor: 1000, currency: "USD" },
+      payload: { orderId: "order-2", amountMinor: 1000, currency: "BDT" },
     }),
   ])
 
@@ -125,7 +115,6 @@ async function main() {
     { result: providerDownResult, settled: providerDown.settled }
   )
 
-  // A batch is processed event by event, so one bad row cannot stop the others.
   const mixed = stubClient({
     recipients: [{ email: "owner@example.com", full_name: "Owner" }],
   })

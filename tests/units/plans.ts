@@ -29,8 +29,8 @@ check(
 )
 
 check(
-  "a small USD amount is unchanged",
-  formatPrice(2900, "USD") === "$29.00",
+  "a non-launch currency falls back to its code, grouped",
+  formatPrice(2900, "USD") === "29.00 USD",
   formatPrice(2900, "USD")
 )
 

@@ -21,14 +21,26 @@ import {
 } from "../../lib/media/keys.ts"
 import {
   MAX_PRODUCT_IMAGE_BYTES,
+  effectiveImageLimit,
   formatImageSize,
+  isAllowedImageType,
 } from "../../lib/stores/images.ts"
-import { sniffImageType } from "../../lib/media/sniff.ts"
+import {
+  declaredImageTypeMatches,
+  sniffImageType,
+} from "../../lib/media/sniff.ts"
 import { readBoundedBody } from "../../lib/media/read-body.ts"
 import {
   mediaUploadRequestSchema,
   productImageSchema,
 } from "../../lib/stores/schema.ts"
+import {
+  deleteMediaObjects,
+  getMediaObject,
+  headMediaObject,
+  mediaStorageConfigured,
+  putMediaObject,
+} from "../../lib/media/r2.ts"
 
 const { check, finish } = createChecker()
 
@@ -182,6 +194,74 @@ async function main() {
     formatImageSize(MAX_PRODUCT_IMAGE_BYTES)
   )
 
+  check(
+    "only the four platform image types are accepted for upload",
+    isAllowedImageType("image/png") &&
+      isAllowedImageType("image/jpeg") &&
+      isAllowedImageType("image/webp") &&
+      isAllowedImageType("image/avif") &&
+      !isAllowedImageType("image/svg+xml") &&
+      !isAllowedImageType("image/gif") &&
+      !isAllowedImageType("text/html") &&
+      !isAllowedImageType("IMAGE/PNG")
+  )
+
+  check(
+    "plan file limits can only tighten the platform image ceiling",
+    effectiveImageLimit(null) === MAX_PRODUCT_IMAGE_BYTES &&
+      effectiveImageLimit(1_000_000) === 1_000_000 &&
+      effectiveImageLimit(MAX_PRODUCT_IMAGE_BYTES) ===
+        MAX_PRODUCT_IMAGE_BYTES &&
+      effectiveImageLimit(MAX_PRODUCT_IMAGE_BYTES * 10) ===
+        MAX_PRODUCT_IMAGE_BYTES &&
+      effectiveImageLimit(Number.POSITIVE_INFINITY) ===
+        MAX_PRODUCT_IMAGE_BYTES,
+    {
+      unlimited: effectiveImageLimit(null),
+      tighter: effectiveImageLimit(1_000_000),
+      looser: effectiveImageLimit(MAX_PRODUCT_IMAGE_BYTES * 10),
+    }
+  )
+
+  // getLimit returns 0 when the entitlement is not granted or cannot be
+  // read, and a NaN limit would pass every `size > limit` comparison, so
+  // unusable limits must fail closed rather than widen the ceiling.
+  check(
+    "an unusable plan file limit fails closed instead of widening the ceiling",
+    effectiveImageLimit(0) === 0 &&
+      effectiveImageLimit(-1) === 0 &&
+      effectiveImageLimit(Number.NaN) === 0,
+    {
+      zero: effectiveImageLimit(0),
+      negative: effectiveImageLimit(-1),
+      nan: effectiveImageLimit(Number.NaN),
+    }
+  )
+
+  const foreignWorkspace = "22222222-2222-4222-8222-222222222222"
+  const foreignKey = productImageKey(foreignWorkspace, STORE, "image/png")
+  check(
+    "minted media keys are pinned to the caller's workspace and store",
+    key !== null &&
+      key.startsWith(`${WORKSPACE}/${STORE}/`) &&
+      foreignKey !== null &&
+      foreignKey.startsWith(`${foreignWorkspace}/${STORE}/`) &&
+      !foreignKey.startsWith(WORKSPACE) &&
+      isMediaKey(foreignKey) &&
+      !key.includes("..") &&
+      !foreignKey.includes(".."),
+    { key, foreignKey }
+  )
+
+  check(
+    "the upload request schema requires UUID workspace and store ids",
+    !mediaUploadRequestSchema.safeParse({ workspaceId: WORKSPACE }).success &&
+      !mediaUploadRequestSchema.safeParse({
+        workspaceId: WORKSPACE,
+        storeId: "../outside",
+      }).success
+  )
+
   // --- What the bytes are ---------------------------------------------------
   //
   // The declared content type is a claim; these are the checks that decide what
@@ -251,6 +331,25 @@ async function main() {
         Boolean(productImageKey(WORKSPACE, STORE, type))
     )
   }
+
+  // The production predicate the upload route calls, not a copy of it: a
+  // test-local reimplementation would keep passing if the route's rule
+  // changed or was dropped.
+  check(
+    "the declared image type must match the bytes that were uploaded",
+    declaredImageTypeMatches("image/png", samples.png!.bytes) &&
+      !declaredImageTypeMatches("image/png", samples.html!.bytes) &&
+      !declaredImageTypeMatches("image/png", samples.svg!.bytes) &&
+      !declaredImageTypeMatches("image/jpeg", samples.png!.bytes) &&
+      !declaredImageTypeMatches("image/webp", samples.jpeg!.bytes) &&
+      !declaredImageTypeMatches("image/svg+xml", samples.svg!.bytes),
+    {
+      pngAsPng: declaredImageTypeMatches("image/png", samples.png!.bytes),
+      htmlAsPng: declaredImageTypeMatches("image/png", samples.html!.bytes),
+      svgAsPng: declaredImageTypeMatches("image/png", samples.svg!.bytes),
+      pngAsJpeg: declaredImageTypeMatches("image/jpeg", samples.png!.bytes),
+    }
+  )
 
   // --- Normalised ids -------------------------------------------------------
 
@@ -337,6 +436,29 @@ async function main() {
       !(await readBoundedBody(null, LIMIT)).ok
   )
 
+  // `total > NaN` and `total > Infinity` are never true, so a non-finite
+  // ceiling would buffer an arbitrarily large body instead of bounding it.
+  const nanLimit = await readBoundedBody(
+    streamOf([chunk(LIMIT + 1)]),
+    Number.NaN
+  )
+  const infiniteLimit = await readBoundedBody(
+    streamOf([chunk(LIMIT + 1)]),
+    Number.POSITIVE_INFINITY
+  )
+  const negativeLimit = await readBoundedBody(streamOf([chunk(1)]), -1)
+
+  check(
+    "a non-finite or negative body ceiling refuses instead of buffering",
+    !nanLimit.ok &&
+      nanLimit.reason === "too_large" &&
+      !infiniteLimit.ok &&
+      infiniteLimit.reason === "too_large" &&
+      !negativeLimit.ok &&
+      negativeLimit.reason === "too_large",
+    { nanLimit, infiniteLimit, negativeLimit }
+  )
+
   const failing = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(chunk(10))
@@ -351,6 +473,154 @@ async function main() {
     !broken.ok && broken.reason === "unreadable",
     broken.ok ? broken.bytes.byteLength : broken.reason
   )
+
+  // --- R2 S3 fallback (VPS deployment, no Worker binding) -------------------
+
+  const r2Vars = [
+    "R2_ACCOUNT_ID",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_BUCKET_NAME",
+  ] as const
+  const originalR2 = Object.fromEntries(
+    r2Vars.map((name) => [name, process.env[name]])
+  )
+
+  try {
+    for (const name of r2Vars) delete process.env[name]
+    const unconfigured = await mediaStorageConfigured()
+    const unconfiguredPut = await putMediaObject(key!, new Uint8Array([1]), {
+      contentType: "image/png",
+    })
+
+    process.env.R2_ACCOUNT_ID = "account-test"
+    process.env.R2_ACCESS_KEY_ID = "access-key-test"
+    process.env.R2_SECRET_ACCESS_KEY = "secret-key-test"
+    process.env.R2_BUCKET_NAME = "bikry-media"
+
+    const configured = await mediaStorageConfigured()
+
+    const calls: Array<{
+      url: string
+      method: string
+      headers: Record<string, string>
+      body: unknown
+    }> = []
+    const originalFetch = globalThis.fetch
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
+
+    globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString()
+      const method = init?.method ?? "GET"
+      calls.push({
+        url,
+        method,
+        headers: (init?.headers ?? {}) as Record<string, string>,
+        body: init?.body,
+      })
+
+      if (method === "HEAD") {
+        return new Response(null, {
+          status: 200,
+          headers: {
+            "content-length": "4",
+            "content-type": "image/png",
+            etag: '"etag-test"',
+          },
+        })
+      }
+      if (method === "GET") {
+        return new Response(bytes, {
+          status: 200,
+          headers: {
+            "content-length": "4",
+            "content-type": "image/png",
+            etag: '"etag-test"',
+          },
+        })
+      }
+      return new Response(null, { status: method === "DELETE" ? 204 : 200 })
+    }) as typeof fetch
+
+    const put = await putMediaObject(key!, bytes, { contentType: "image/png" })
+    const head = await headMediaObject(key!)
+    const object = await getMediaObject(key!)
+    const removed = await deleteMediaObjects([key!])
+
+    globalThis.fetch = originalFetch
+
+    const putCall = calls.find((call) => call.method === "PUT")
+    const getCall = calls.find((call) => call.method === "GET")
+    const headCall = calls.find((call) => call.method === "HEAD")
+    const deleteCall = calls.find((call) => call.method === "DELETE")
+    const authorization = putCall?.headers.authorization ?? ""
+    const sha256 =
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    const gotBytes = object ? new Uint8Array(await new Response(object.body).arrayBuffer()) : null
+
+    check(
+      "without R2 credentials or a Worker context media is unavailable",
+      unconfigured === false &&
+        unconfiguredPut.ok === false &&
+        unconfiguredPut.reason === "unavailable",
+      { unconfigured, unconfiguredPut }
+    )
+
+    check(
+      "R2 S3 put/head/get/delete sign SigV4 requests and preserve cache headers",
+      configured &&
+        put.ok &&
+        head?.size === 4 &&
+        head.contentType === "image/png" &&
+        head.etag === "etag-test" &&
+        object?.size === 4 &&
+        object.contentType === "image/png" &&
+        object.etag === "etag-test" &&
+        gotBytes?.byteLength === 4 &&
+        removed === 1 &&
+        putCall?.url ===
+          `https://account-test.r2.cloudflarestorage.com/bikry-media/${key}` &&
+        headCall?.url === putCall?.url &&
+        getCall?.url === putCall?.url &&
+        deleteCall?.url === putCall?.url &&
+        putCall?.headers["content-type"] === "image/png" &&
+        putCall?.headers["cache-control"] ===
+          "public, max-age=31536000, immutable" &&
+        putCall?.headers["x-amz-content-sha256"] !== sha256 &&
+        headCall?.headers["x-amz-content-sha256"] === sha256 &&
+        authorization.startsWith(
+          "AWS4-HMAC-SHA256 Credential=access-key-test/"
+        ) &&
+        authorization.includes(
+          "SignedHeaders=cache-control;content-type;host;x-amz-content-sha256;x-amz-date"
+        ) &&
+        authorization.includes("Signature=") &&
+        !authorization.includes("secret-key-test"),
+      {
+        configured,
+        put,
+        head,
+        object: object ? { ...object, body: "stream" } : null,
+        removed,
+        putCallUrl: putCall?.url,
+        authorization: authorization.slice(0, 80),
+      }
+    )
+
+    // HEAD/GET requests have no body and must use the empty payload hash.
+    check(
+      "empty-body requests hash the empty payload",
+      headCall?.headers["x-amz-content-sha256"] === sha256 &&
+        getCall?.headers["x-amz-content-sha256"] === sha256,
+      { head: headCall?.headers["x-amz-content-sha256"] }
+    )
+  } finally {
+    for (const name of r2Vars) {
+      const value = originalR2[name]
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+    }
+  }
 
   finish("media")
 }

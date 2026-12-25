@@ -11,9 +11,9 @@
  * of rows: a query that failed with a permission error also returns no rows, and
  * treating that as proof of isolation is how a broken policy passes its test.
  *
- *   pnpm test:reporting
+ *   pnpm legacy:reporting
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

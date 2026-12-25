@@ -45,9 +45,28 @@ export function DomainManager({
     startTransition(async () => {
       const result = await work()
 
-      setMessage(
-        result.ok ? { ok: true, text: success } : { ok: false, text: result.error }
-      )
+      if (!result.ok) {
+        setMessage({ ok: false, text: result.error })
+        return
+      }
+
+      // Verification "succeeds" as an action even when DNS does not check
+      // out; the outcome lives in the data. Showing the success text then
+      // would tell the merchant their domain is live when it is not.
+      const data = result.data as
+        | { verified?: boolean; detail?: string }
+        | null
+        | undefined
+
+      if (data && typeof data.verified === "boolean") {
+        setMessage({
+          ok: data.verified,
+          text: data.verified ? success : (data.detail ?? "Verification failed."),
+        })
+        return
+      }
+
+      setMessage({ ok: true, text: success })
     })
   }
 

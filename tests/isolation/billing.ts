@@ -7,9 +7,9 @@
  * as a lapse would lock every free merchant out of their dashboard on the first
  * of every month. Most of this suite exists to prove that cannot happen.
  *
- *   pnpm test:billing
+ *   pnpm legacy:billing
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

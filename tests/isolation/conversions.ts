@@ -7,9 +7,9 @@
  * configuration, a conversion sent without consent, or a paid order that never
  * produces a server-side Purchase.
  *
- *   pnpm test:conversions
+ *   pnpm legacy:conversions
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

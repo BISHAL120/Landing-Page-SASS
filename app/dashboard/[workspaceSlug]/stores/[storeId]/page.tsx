@@ -297,13 +297,29 @@ const Page = async ({
               </p>
 
               {canManage && (
-                <Button
-                  asChild
-                  variant="outline"
-                  className="mt-4 h-9 rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
-                >
-                  <Link href={`${base}/product`}>Edit product</Link>
-                </Button>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="h-9 rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+                  >
+                    <Link href={`${base}/product`}>Edit product</Link>
+                  </Button>
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="h-9 rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+                  >
+                    <Link href={`${base}/coupons`}>Coupons</Link>
+                  </Button>
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="h-9 rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+                  >
+                    <Link href={`${base}/blocked-phones`}>Blocked phones</Link>
+                  </Button>
+                </div>
               )}
             </div>
           ) : (
@@ -325,6 +341,22 @@ const Page = async ({
                 >
                   <Link href={`${base}/product`}>Add your product</Link>
                 </Button>
+              )}
+              {canManage && (
+                <div className="flex flex-wrap items-center gap-4">
+                  <Link
+                    href={`${base}/coupons`}
+                    className="text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+                  >
+                    Manage coupons &rarr;
+                  </Link>
+                  <Link
+                    href={`${base}/blocked-phones`}
+                    className="text-sm font-medium text-[#FF5C00] transition-opacity hover:opacity-80"
+                  >
+                    Blocked phones &rarr;
+                  </Link>
+                </div>
               )}
             </div>
           )}
@@ -403,6 +435,36 @@ const Page = async ({
             <span className="shrink-0 text-xs text-white/40">
               Not included in your plan
             </span>
+          )}
+        </div>
+      </section>
+
+      <section aria-labelledby="courier-heading" className="flex flex-col gap-4">
+        <h2
+          id="courier-heading"
+          className="text-sm font-medium tracking-wide text-white/40 uppercase"
+        >
+          Courier booking
+        </h2>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#121212] px-4 py-4">
+          <div>
+            <p className="text-sm text-white/85">
+              Steadfast, Pathao &amp; RedX
+            </p>
+            <p className="mt-0.5 text-xs text-white/45">
+              Book consignments and track deliveries from the order screen. Each
+              store keeps its own encrypted credentials for each courier.
+            </p>
+          </div>
+          {canManage && (
+            <Button
+              asChild
+              variant="outline"
+              className="h-9 rounded-lg border-white/15 bg-transparent text-sm text-white/80 hover:bg-white/5 hover:text-white"
+            >
+              <Link href={`${base}/courier`}>Configure</Link>
+            </Button>
           )}
         </div>
       </section>

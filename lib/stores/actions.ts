@@ -3,8 +3,11 @@
 import { revalidatePath, revalidateTag } from "next/cache"
 import { z } from "zod"
 
+import { databaseError } from "@/lib/db/errors"
+import { withTenantTransaction } from "@/lib/db/tenant"
 import { getLimit } from "@/lib/entitlements/service"
 import { requireUser } from "@/lib/auth/session"
+import { normalizeBdPhone } from "@/lib/locale/bd"
 import {
   deleteMediaObjects,
   headMediaObject,
@@ -33,18 +36,21 @@ import {
   storeSubdomainSchema,
   type StoreSettingsValues,
 } from "@/lib/stores/schema"
-import { createClient } from "@/lib/supabase/server"
 import { getMembership, requireWorkspaceBySlug } from "@/lib/tenancy/router"
+
+import {
+  createStoreFromDb,
+  isStoreSubdomainAvailableFromDb,
+  listProductImagePathsInUseFromDb,
+  listProductImageRecordsFromDb,
+  saveProductFromDb,
+  updateStoreSettingsFromDb,
+  workspaceStorageBytesFromDb,
+} from "./repository"
 
 export type CreateStoreResult =
   | { ok: true; storeId: string; subdomain: string }
   | { ok: false; error: string; field?: "name" | "subdomain" | "currency" }
-
-/** Postgres unique-violation. */
-const UNIQUE_VIOLATION = "23505"
-/** Usage limit reached, raised by reserve_usage. */
-const LIMIT_EXCEEDED = "P0003"
-const NOT_GRANTED = "P0005"
 
 export type SaveStoreSettingsResult = { ok: true } | { ok: false; error: string }
 
@@ -64,7 +70,7 @@ export async function saveStoreSettings(input: {
   storeId: string
   values: StoreSettingsValues
 }): Promise<SaveStoreSettingsResult> {
-  const { workspace } = await requireWorkspaceBySlug(
+  const { user, workspace } = await requireWorkspaceBySlug(
     input.workspaceSlug,
     "store.manage"
   )
@@ -83,24 +89,62 @@ export async function saveStoreSettings(input: {
   const blankToNull = (value: string | undefined) =>
     value && value.trim().length > 0 ? value.trim() : null
 
-  const supabase = await createClient()
+  // The form edits money in Taka; the database stores integer minor units.
+  const toMinor = (value: number | null | undefined) =>
+    value === null || value === undefined ? 0 : Math.max(0, Math.round(value * 100))
+  const optionalToMinor = (value: number | null | undefined) =>
+    value === null || value === undefined
+      ? null
+      : Math.max(0, Math.round(value * 100))
+  const normalizePhone = (value: string | undefined) => {
+    const trimmed = blankToNull(value)
 
-  const { error } = await supabase
-    .from("store_settings")
-    .update({
-      tagline: blankToNull(parsed.data.tagline),
-      description: blankToNull(parsed.data.description),
-      contact_email: blankToNull(parsed.data.contactEmail),
-      support_url: blankToNull(parsed.data.supportUrl),
-      seo_title: blankToNull(parsed.data.seoTitle),
-      seo_description: blankToNull(parsed.data.seoDescription),
-      analytics_consent_mode: parsed.data.analyticsConsentMode,
-    })
-    .eq("store_id", input.storeId)
-    .eq("workspace_id", workspace.id)
+    if (!trimmed) {
+      return null
+    }
 
-  if (error) {
-    console.error("[stores] could not save the settings:", error.message)
+    return normalizeBdPhone(trimmed) ?? trimmed
+  }
+
+  let result: Awaited<ReturnType<typeof updateStoreSettingsFromDb>>
+
+  try {
+    result = await withTenantTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) =>
+        updateStoreSettingsFromDb(client, {
+          workspaceId: workspace.id,
+          storeId: input.storeId,
+          tagline: blankToNull(parsed.data.tagline),
+          description: blankToNull(parsed.data.description),
+          contactEmail: blankToNull(parsed.data.contactEmail),
+          supportUrl: blankToNull(parsed.data.supportUrl),
+          seoTitle: blankToNull(parsed.data.seoTitle),
+          seoDescription: blankToNull(parsed.data.seoDescription),
+          whatsappNumber: parsed.data.whatsappNumber
+            ? normalizeBdPhone(parsed.data.whatsappNumber)
+            : null,
+          duplicateWindowMinutes: parsed.data.duplicateWindowMinutes ?? 60,
+          analyticsConsentMode: parsed.data.analyticsConsentMode,
+          deliveryInsideDhakaMinor: toMinor(parsed.data.deliveryInsideDhaka),
+          deliveryOutsideDhakaMinor: toMinor(parsed.data.deliveryOutsideDhaka),
+          freeDeliveryThresholdMinor: optionalToMinor(
+            parsed.data.freeDeliveryThreshold
+          ),
+          codEnabled: parsed.data.codEnabled,
+          codAdvanceType: parsed.data.codAdvanceType,
+          codAdvanceFixedMinor: toMinor(parsed.data.codAdvanceFixed),
+          codAdvancePercent: parsed.data.codAdvancePercent,
+          codBkashNumber: normalizePhone(parsed.data.codBkashNumber),
+          codNagadNumber: normalizePhone(parsed.data.codNagadNumber),
+        })
+    )
+  } catch (error) {
+    result = { ok: false, message: databaseError(error).message }
+  }
+
+  if (!result.ok) {
+    console.error("[stores] could not save the settings:", result.message)
     return { ok: false, error: "Could not save the settings. Try again." }
   }
 
@@ -158,17 +202,29 @@ export async function createStore(
     }
   }
 
-  const supabase = await createClient()
+  let outcome: Awaited<ReturnType<typeof createStoreFromDb>>
 
-  const { data, error } = await supabase.rpc("create_store", {
-    target_workspace_id: workspaceId,
-    store_name: parsed.data.name,
-    store_subdomain: parsed.data.subdomain,
-    store_currency: parsed.data.currency,
-  })
+  try {
+    outcome = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) =>
+        createStoreFromDb(client, {
+          workspaceId,
+          name: parsed.data.name,
+          subdomain: parsed.data.subdomain,
+          currency: parsed.data.currency,
+        })
+    )
+  } catch (error) {
+    console.error(
+      "[stores] could not create the store:",
+      databaseError(error).message
+    )
+    return { ok: false, error: "Could not create the store. Try again." }
+  }
 
-  if (error) {
-    if (error.code === UNIQUE_VIOLATION) {
+  if (!outcome.ok) {
+    if (outcome.kind === "unique") {
       return {
         ok: false,
         error: "That web address is already taken. Try another.",
@@ -178,7 +234,7 @@ export async function createStore(
 
     // The plan limit is the single most likely failure here, so it gets a
     // message that says what to do about it rather than a generic apology.
-    if (error.code === LIMIT_EXCEEDED || error.code === NOT_GRANTED) {
+    if (outcome.kind === "limit") {
       return {
         ok: false,
         error: "Your plan's store limit has been reached. Upgrade to add more.",
@@ -192,7 +248,11 @@ export async function createStore(
   // next navigation should see the new one rather than a cached render.
   revalidatePath("/dashboard")
 
-  return { ok: true, storeId: data.id, subdomain: data.subdomain }
+  return {
+    ok: true,
+    storeId: outcome.storeId,
+    subdomain: outcome.subdomain,
+  }
 }
 
 export type SaveProductResult =
@@ -250,8 +310,6 @@ export async function saveProduct(
     }
   }
 
-  const supabase = await createClient()
-
   // Read the current image paths first, so images the merchant removed can have
   // their storage objects deleted *after* the save succeeds. The other order
   // would delete files for a save that then failed.
@@ -259,16 +317,22 @@ export async function saveProduct(
   // Scoped to this store via its product. Scoping by workspace alone would
   // treat every other store's images as "removed" and delete them, which is
   // silent data loss on any plan with more than one store.
-  const { data: existingImages } = await supabase
-    .from("product_images")
-    .select("storage_path, byte_size, products!inner(store_id)")
-    .eq("workspace_id", workspaceId)
-    .eq("products.store_id", storeId)
+  let existingImages: Awaited<ReturnType<typeof listProductImageRecordsFromDb>> =
+    []
+
+  try {
+    existingImages = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) => listProductImageRecordsFromDb(client, workspaceId, storeId)
+    )
+  } catch {
+    existingImages = []
+  }
 
   const keptPaths = new Set(
     parsed.data.images.map((image) => image.storagePath)
   )
-  const existingPaths = (existingImages ?? []).map((row) => row.storage_path)
+  const existingPaths = existingImages.map((row) => row.storage_path)
   const newPaths = parsed.data.images
     .map((image) => image.storagePath)
     .filter((path) => !existingPaths.includes(path))
@@ -280,7 +344,7 @@ export async function saveProduct(
   // (written before the backfill, or by a direct `save_product` call) would credit
   // a removal it was never charged for.
   const recordedBytes = new Map(
-    (existingImages ?? []).map((row) => [row.storage_path, row.byte_size])
+    existingImages.map((row) => [row.storage_path, row.byte_size])
   )
 
   // Measure the objects in storage before recording anything about them.
@@ -368,13 +432,19 @@ export async function saveProduct(
     const storageLimit = await getLimit(workspaceId, "storage.bytes")
 
     if (storageLimit !== null) {
-      const { data: used, error: usageError } = await supabase.rpc(
-        "workspace_storage_bytes",
-        { target_workspace_id: workspaceId }
-      )
+      let used: number | null
+
+      try {
+        used = await withTenantTransaction(
+          { userId: user.id, workspaceId, actor: "user" },
+          (client) => workspaceStorageBytesFromDb(client, workspaceId)
+        )
+      } catch {
+        used = null
+      }
 
       // Fail closed: a quota that cannot be measured is not a quota.
-      if (usageError || typeof used !== "number") {
+      if (used === null) {
         return {
           ok: false,
           error: "Could not check your storage usage. Try again.",
@@ -408,29 +478,39 @@ export async function saveProduct(
     }
   }
 
-  const { error } = await supabase.rpc("save_product", {
-    target_workspace_id: workspaceId,
-    target_store_id: storeId,
-    product_data: toProductPayload(parsed.data),
-    variants_data: parsed.data.variants.map(toVariantPayload),
-    addons_data: parsed.data.addons.map(toAddonPayload),
-    images_data: parsed.data.images.map((image) =>
-      toImagePayload(image, measured.get(image.storagePath)?.size ?? 0)
-    ),
-  })
+  let saved: Awaited<ReturnType<typeof saveProductFromDb>>
 
-  if (error) {
+  try {
+    saved = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) =>
+        saveProductFromDb(client, {
+          workspaceId,
+          storeId,
+          productData: toProductPayload(parsed.data),
+          variantsData: parsed.data.variants.map(toVariantPayload),
+          addonsData: parsed.data.addons.map(toAddonPayload),
+          imagesData: parsed.data.images.map((image) =>
+            toImagePayload(image, measured.get(image.storagePath)?.size ?? 0)
+          ),
+        })
+    )
+  } catch (error) {
+    saved = { ok: false, message: databaseError(error).message }
+  }
+
+  if (!saved.ok) {
     // Permission and validation failures are raised by our own function, so
     // their messages are already written for the merchant.
-    if (error.code === "42501") {
+    if (saved.code === "42501") {
       return {
         ok: false,
         error: "You do not have permission to edit this store.",
       }
     }
 
-    if (error.code === "22023") {
-      return { ok: false, error: error.message }
+    if (saved.code === "22023") {
+      return { ok: false, error: saved.message }
     }
 
     return { ok: false, error: "Could not save the product. Try again." }
@@ -494,15 +574,22 @@ export async function deleteProductImages(
     return { deleted: 0 }
   }
 
-  const supabase = await createClient()
+  let inUse: Set<string>
 
-  const { data: referenced } = await supabase
-    .from("product_images")
-    .select("storage_path")
-    .eq("workspace_id", workspaceId)
-    .in("storage_path", owned)
+  try {
+    inUse = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) =>
+        listProductImagePathsInUseFromDb(client, workspaceId, owned)
+    )
+  } catch (error) {
+    console.error(
+      "[stores] could not check which images are referenced:",
+      databaseError(error).message
+    )
+    return { deleted: 0 }
+  }
 
-  const inUse = new Set((referenced ?? []).map((row) => row.storage_path))
   const orphaned = owned.filter((path) => !inUse.has(path))
 
   if (orphaned.length === 0) {
@@ -533,6 +620,10 @@ export type SubdomainAvailability =
 export async function checkSubdomainAvailability(
   subdomain: string
 ): Promise<SubdomainAvailability> {
+  // The RPC is granted to authenticated callers only and the endpoint is
+  // reachable at onboarding; enforce the same actor guard as checkSlugAvailability.
+  const user = await requireUser()
+
   const candidate = subdomain.trim().toLowerCase()
 
   if ((RESERVED_SUBDOMAINS as readonly string[]).includes(candidate)) {
@@ -543,15 +634,14 @@ export async function checkSubdomainAvailability(
     return "unknown"
   }
 
-  const supabase = await createClient()
+  try {
+    const available = await withTenantTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => isStoreSubdomainAvailableFromDb(client, candidate)
+    )
 
-  const { data, error } = await supabase.rpc("store_subdomain_available", {
-    candidate_subdomain: candidate,
-  })
-
-  if (error) {
+    return available ? "available" : "taken"
+  } catch {
     return "unknown"
   }
-
-  return data === true ? "available" : "taken"
 }

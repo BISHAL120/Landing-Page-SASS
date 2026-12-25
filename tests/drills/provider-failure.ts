@@ -9,9 +9,9 @@
  * The `fetch` stub is what stands in for the outside world, so no drill reaches
  * a real gateway or Meta.
  *
- *   pnpm test:drills
+ *   pnpm legacy:drills
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 import { encryptConversionToken } from "../../lib/conversions/crypto.ts"

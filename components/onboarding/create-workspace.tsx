@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Store01Icon } from "@hugeicons/core-free-icons"
@@ -54,14 +54,18 @@ const CreateWorkspace = ({
   const router = useRouter()
   const [serverError, setServerError] = useState<string | null>(null)
   const [slugEdited, setSlugEdited] = useState(false)
-  const [availability, setAvailability] = useState<
-    "idle" | "checking" | SlugAvailability
-  >("idle")
+  // Last completed check, tagged with the slug it answered. "idle" and
+  // "checking" are derived from the current input instead of being written back
+  // to state by the effect.
+  const [checked, setChecked] = useState<{
+    slug: string
+    result: SlugAvailability
+  } | null>(null)
 
   const {
     register,
+    control,
     handleSubmit,
-    watch,
     setValue,
     setError,
     formState: { errors, isSubmitting },
@@ -75,10 +79,17 @@ const CreateWorkspace = ({
     },
   })
 
-  const name = watch("name")
-  const slug = watch("slug")
-  const planKey = watch("planKey")
-  const interval = watch("interval")
+  const name = useWatch({ control, name: "name" })
+  const slug = useWatch({ control, name: "slug" })
+  const planKey = useWatch({ control, name: "planKey" })
+  const interval = useWatch({ control, name: "interval" })
+
+  const availability: "idle" | "checking" | SlugAvailability =
+    !slug || slug.length < 3
+      ? "idle"
+      : checked && checked.slug === slug
+        ? checked.result
+        : "checking"
 
   const selectedPlan = plans.find((plan) => plan.key === planKey) ?? null
   const selectedIsYearly = interval === "YEARLY" && selectedPlan?.yearlyMinor !== null
@@ -109,11 +120,8 @@ const CreateWorkspace = ({
   // Debounced so typing does not fire a request per keystroke.
   useEffect(() => {
     if (!slug || slug.length < 3) {
-      setAvailability("idle")
       return
     }
-
-    setAvailability("checking")
 
     const timer = setTimeout(async () => {
       const requested = slug
@@ -121,11 +129,16 @@ const CreateWorkspace = ({
 
       // Only apply a result that is still for the slug on screen.
       if (latestSlug.current === requested) {
-        setAvailability(result)
+        setChecked({ slug: requested, result })
       }
     }, 400)
 
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      // Drop the previous slug's answer so returning to it starts a fresh check
+      // instead of rendering a stale availability.
+      setChecked(null)
+    }
   }, [slug])
 
   const onSubmit = async (values: CreateWorkspaceValues) => {
@@ -217,7 +230,8 @@ const CreateWorkspace = ({
               : "Name your workspace"}
           </h1>
           <p className="mt-1.5 text-sm text-white/50">
-            Your workspace holds your stores, team and billing.
+            Your workspace holds your stores, team and BDT billing — built for
+            Bangladeshi sellers.
           </p>
         </div>
 
@@ -233,11 +247,11 @@ const CreateWorkspace = ({
             <Input
               id="name"
               type="text"
-              placeholder="Acme Goods"
+              placeholder="Dhaka Threads"
               autoComplete="organization"
               autoFocus
               aria-invalid={Boolean(errors.name)}
-              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/35 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
+              className="h-11 rounded-lg border-white/15 bg-white/[0.03] text-white placeholder:text-white/50 focus-visible:border-[#FF5C00] focus-visible:ring-[#FF5C00]/30"
               {...register("name")}
             />
             {errors.name && (
@@ -258,12 +272,12 @@ const CreateWorkspace = ({
                 inputMode="url"
                 placeholder="acme-goods"
                 aria-invalid={Boolean(errors.slug)}
-                className="h-11 min-w-0 flex-1 bg-transparent px-3 text-white outline-none placeholder:text-white/35"
+                className="h-11 min-w-0 flex-1 bg-transparent px-3 text-white outline-none placeholder:text-white/50"
                 {...register("slug", {
                   onChange: () => setSlugEdited(true),
                 })}
               />
-              <span className="shrink-0 pr-3 text-sm text-white/40">
+              <span className="shrink-0 pr-3 text-sm text-white/55">
                 .{SLUG_DOMAIN}
               </span>
             </div>
@@ -273,7 +287,7 @@ const CreateWorkspace = ({
               {errors.slug ? (
                 <span className="text-red-400">{errors.slug.message}</span>
               ) : availability === "checking" ? (
-                <span className="text-white/40">Checking availability…</span>
+                <span className="text-white/55">Checking availability…</span>
               ) : availability === "available" ? (
                 <span className="text-emerald-400">Available</span>
               ) : availability === "taken" ? (
@@ -283,7 +297,7 @@ const CreateWorkspace = ({
                   Use lowercase letters, numbers and hyphens
                 </span>
               ) : availability === "unknown" ? (
-                <span className="text-white/40">
+                <span className="text-white/55">
                   Could not check availability. You can still try.
                 </span>
               ) : null}
@@ -319,7 +333,7 @@ const CreateWorkspace = ({
                         }
                       }}
                       className={cn(
-                        "flex items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors",
+                        "flex items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
                         selected
                           ? "border-[#FF5C00] bg-[#FF5C00]/10"
                           : "border-white/15 bg-white/[0.03] hover:border-white/25"
@@ -334,7 +348,7 @@ const CreateWorkspace = ({
                             </span>
                           ) : null}
                         </span>
-                        <span className="mt-0.5 block truncate text-xs text-white/45">
+                        <span className="mt-0.5 block truncate text-xs text-white/55">
                           {plan.description}
                         </span>
                       </span>
@@ -343,7 +357,7 @@ const CreateWorkspace = ({
                         <span className="block text-sm font-semibold text-white">
                           {formatPrice(amountMinor, plan.currency).replace(/\.00$/, "")}
                         </span>
-                        <span className="block text-[11px] text-white/40">
+                        <span className="block text-[11px] text-white/55">
                           {amountMinor === 0 ? "free" : yearly ? "/ year" : "/ month"}
                         </span>
                       </span>
@@ -353,7 +367,7 @@ const CreateWorkspace = ({
               </div>
 
               {selectedPlan && selectedAmountMinor > 0 && (
-                <p className="mt-1 text-xs leading-relaxed text-white/45">
+                <p className="mt-1 text-xs leading-relaxed text-white/55">
                   Starts with a 14-day free trial. The first invoice for{" "}
                   {formatPrice(selectedAmountMinor, selectedPlan.currency).replace(
                     /\.00$/,
@@ -380,7 +394,7 @@ const CreateWorkspace = ({
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-xs text-white/40">
+        <p className="mt-6 text-center text-xs text-white/55">
           {maxWorkspaces === null
             ? "Your plan includes unlimited workspaces."
             : `Your plan includes ${maxWorkspaces} workspace${

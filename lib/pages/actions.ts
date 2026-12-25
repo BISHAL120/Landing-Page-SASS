@@ -3,6 +3,8 @@
 import { revalidateTag } from "next/cache"
 
 import { requireUser } from "@/lib/auth/session"
+import { databaseError } from "@/lib/db/errors"
+import { withTenantTransaction } from "@/lib/db/tenant"
 import {
   checkSectionOwnership,
   type SectionInstallDecision,
@@ -13,9 +15,15 @@ import { hasPermission } from "@/lib/permissions"
 import { sectionKey } from "@/lib/sections/types"
 import { validateDocument, type ValidationIssue } from "@/lib/sections/validate"
 import { STOREFRONT_CACHE_TAG } from "@/lib/storefront/resolve"
-import { createClient } from "@/lib/supabase/server"
 import { getMembership } from "@/lib/tenancy/router"
 
+import {
+  getPageDraftDocumentFromDb,
+  publishPageFromDb,
+  rollbackPageFromDb,
+  savePageDraftFromDb,
+  unpublishPageFromDb,
+} from "./repository"
 import { pageDocumentSchema } from "./schema"
 
 /**
@@ -206,8 +214,6 @@ export async function savePageDraft(
     }
   }
 
-  const supabase = await createClient()
-
   // Marketplace ownership is enforced here, in the save path, because the
   // catalogue is keyed by compiled registry keys and SQL cannot tell an owned
   // variant from a merely named one without the registry.
@@ -217,14 +223,14 @@ export async function savePageDraft(
   // (requirement 8.4: disable new use, preserve existing data safely). A document
   // that removes and re-adds a section in one save is adding it, which is the
   // correct reading of the merchant's intent.
-  const { data: storedDraft, error: storedError } = await supabase
-    .from("page_drafts")
-    .select("document")
-    .eq("workspace_id", workspaceId)
-    .eq("store_id", storeId)
-    .maybeSingle()
+  let storedDraft: Awaited<ReturnType<typeof getPageDraftDocumentFromDb>>
 
-  if (storedError) {
+  try {
+    storedDraft = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) => getPageDraftDocumentFromDb(client, workspaceId, storeId)
+    )
+  } catch {
     return {
       ok: false,
       error: "Could not check the page before saving. Try again.",
@@ -271,28 +277,38 @@ export async function savePageDraft(
     }
   }
 
-  const { data, error } = await supabase.rpc("save_page_draft", {
-    target_workspace_id: workspaceId,
-    target_store_id: storeId,
-    page_document: parsed.data as never,
-    expected_revision: expectedRevision,
-    document_schema_version: parsed.data.schemaVersion,
-  })
+  let saved: Awaited<ReturnType<typeof savePageDraftFromDb>>
 
-  if (error) {
-    if (error.code === CONFLICT) {
+  try {
+    saved = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) =>
+        savePageDraftFromDb(client, {
+          workspaceId,
+          storeId,
+          document: parsed.data,
+          expectedRevision,
+          schemaVersion: parsed.data.schemaVersion,
+        })
+    )
+  } catch (error) {
+    saved = { ok: false, message: databaseError(error).message }
+  }
+
+  if (!saved.ok) {
+    if (saved.code === CONFLICT) {
       return {
         ok: false,
         error:
           "This page was changed somewhere else. Reload to get the latest version.",
-        currentRevision: parseCurrentRevision(error.message),
+        currentRevision: parseCurrentRevision(saved.message),
       }
     }
 
     return { ok: false, error: "Could not save the page. Try again." }
   }
 
-  const revision = data as number
+  const revision = saved.revision
 
   // Record ownership and placements only now that the draft is stored. Doing it
   // before the save would let a save that then conflicts consume a plan slot for
@@ -326,28 +342,38 @@ export async function savePageDraft(
         let revisionToReport = revision
 
         if (storedDraft) {
-          const restored = await supabase.rpc("save_page_draft", {
-            target_workspace_id: workspaceId,
-            target_store_id: storeId,
-            page_document: storedDraft.document as never,
-            expected_revision: revision,
-            document_schema_version: schemaVersionOf(
-              storedDraft.document,
-              parsed.data.schemaVersion
-            ),
-          })
+          let restored: Awaited<ReturnType<typeof savePageDraftFromDb>>
 
-          if (restored.error) {
+          try {
+            restored = await withTenantTransaction(
+              { userId: user.id, workspaceId, actor: "user" },
+              (client) =>
+                savePageDraftFromDb(client, {
+                  workspaceId,
+                  storeId,
+                  document: storedDraft.document,
+                  expectedRevision: revision,
+                  schemaVersion: schemaVersionOf(
+                    storedDraft.document,
+                    parsed.data.schemaVersion
+                  ),
+                })
+            )
+          } catch (error) {
+            restored = { ok: false, message: databaseError(error).message }
+          }
+
+          if (!restored.ok) {
             // Most likely another tab wrote in between. The section stays in the
             // stored draft, so say so rather than implying the page is
             // consistent; the editor still takes it off the local copy, and that
             // save will reconcile.
             console.error(
               "[marketplace] could not restore the draft after refusing a section:",
-              restored.error.message
+              restored.message
             )
           } else {
-            revisionToReport = restored.data as number
+            revisionToReport = restored.revision
           }
         }
 
@@ -408,16 +434,14 @@ export async function publishPage(
     }
   }
 
-  const supabase = await createClient()
+  let draft: Awaited<ReturnType<typeof getPageDraftDocumentFromDb>>
 
-  const { data: draft, error: draftError } = await supabase
-    .from("page_drafts")
-    .select("document, revision")
-    .eq("workspace_id", workspaceId)
-    .eq("store_id", storeId)
-    .maybeSingle()
-
-  if (draftError) {
+  try {
+    draft = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) => getPageDraftDocumentFromDb(client, workspaceId, storeId)
+    )
+  } catch {
     return { ok: false, error: "Could not load the page. Try again." }
   }
 
@@ -440,14 +464,24 @@ export async function publishPage(
     }
   }
 
-  const { data, error } = await supabase.rpc("publish_page", {
-    target_workspace_id: workspaceId,
-    target_store_id: storeId,
-    expected_revision: draft.revision,
-  })
+  let result: Awaited<ReturnType<typeof publishPageFromDb>>
 
-  if (error) {
-    if (error.code === CONFLICT) {
+  try {
+    result = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) =>
+        publishPageFromDb(client, {
+          workspaceId,
+          storeId,
+          expectedRevision: draft.revision,
+        })
+    )
+  } catch (error) {
+    result = { ok: false, message: databaseError(error).message }
+  }
+
+  if (!result.ok) {
+    if (result.code === CONFLICT) {
       return {
         ok: false,
         error:
@@ -458,13 +492,13 @@ export async function publishPage(
     return {
       ok: false,
       error:
-        error.code === "22023"
-          ? error.message
+        result.code === "22023"
+          ? result.message
           : "Could not publish the page. Try again.",
     }
   }
 
-  const publication = data as { id: string; sequence: number }
+  const publication = result.publication
 
   // The storefront's resolver is cached, so without this a merchant would
   // publish and then still see the old page until the cache expired.
@@ -504,20 +538,28 @@ export async function rollbackPage(
     }
   }
 
-  const supabase = await createClient()
+  let result: Awaited<ReturnType<typeof rollbackPageFromDb>>
 
-  const { error } = await supabase.rpc("rollback_page", {
-    target_workspace_id: workspaceId,
-    target_store_id: storeId,
-    target_revision_id: revisionId,
-  })
+  try {
+    result = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) =>
+        rollbackPageFromDb(client, {
+          workspaceId,
+          storeId,
+          revisionId,
+        })
+    )
+  } catch (error) {
+    result = { ok: false, message: databaseError(error).message }
+  }
 
-  if (error) {
+  if (!result.ok) {
     return {
       ok: false,
       error:
-        error.code === "22023"
-          ? error.message
+        result.code === "22023"
+          ? result.message
           : "Could not restore that version. Try again.",
     }
   }
@@ -546,14 +588,18 @@ export async function unpublishPage(
     }
   }
 
-  const supabase = await createClient()
+  let result: Awaited<ReturnType<typeof unpublishPageFromDb>>
 
-  const { error } = await supabase.rpc("unpublish_page", {
-    target_workspace_id: workspaceId,
-    target_store_id: storeId,
-  })
+  try {
+    result = await withTenantTransaction(
+      { userId: user.id, workspaceId, actor: "user" },
+      (client) => unpublishPageFromDb(client, { workspaceId, storeId })
+    )
+  } catch (error) {
+    result = { ok: false, message: databaseError(error).message }
+  }
 
-  if (error) {
+  if (!result.ok) {
     return { ok: false, error: "Could not unpublish the store. Try again." }
   }
 

@@ -6,9 +6,9 @@
  * the entitlement, activating one without proving ownership, or ending up with
  * two canonical hostnames for one store.
  *
- *   pnpm test:domains
+ *   pnpm legacy:domains
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

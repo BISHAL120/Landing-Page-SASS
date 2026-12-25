@@ -92,7 +92,7 @@ export function MarketplaceAdmin({
   const [grantVariantId, setGrantVariantId] = useState(variants[0]?.id ?? "")
   const [reason, setReason] = useState("")
   const [purchaseAmount, setPurchaseAmount] = useState("")
-  const [purchaseCurrency, setPurchaseCurrency] = useState("USD")
+  const [purchaseCurrency, setPurchaseCurrency] = useState("BDT")
   const [purchaseReference, setPurchaseReference] = useState("")
 
   if (signature !== syncedSignature) {

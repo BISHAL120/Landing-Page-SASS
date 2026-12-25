@@ -1,5 +1,11 @@
 import { z } from "zod"
 
+import {
+  BD_CURRENCY,
+  BD_LOCALE,
+  BD_PHONE_ERROR,
+  normalizeBdPhone,
+} from "@/lib/locale/bd"
 import { MEDIA_KEY_PATTERN } from "@/lib/media/keys"
 
 /**
@@ -81,17 +87,13 @@ export const PLATFORM_DOMAIN = "bikry.store"
  * Deliberately a fixed list rather than free text: the value is stored on the
  * product and shown to shoppers, so a typo becomes a pricing bug.
  *
- * Requirement 37 lists launch currencies as an open decision, so this is the
- * smallest set that covers the plans already priced in the seed data.
+ * Launch is Bangladesh-only, so BDT is the single entry. To re-add a currency
+ * (Phase C/expansion), add its `{ code, label, symbol }` row here (and a
+ * plan_prices row for plan billing); `formatPrice` and the store form pick it
+ * up from this list.
  */
 export const SUPPORTED_CURRENCIES = [
-  { code: "USD", label: "US Dollar", symbol: "$" },
-  { code: "EUR", label: "Euro", symbol: "€" },
-  { code: "GBP", label: "British Pound", symbol: "£" },
-  { code: "INR", label: "Indian Rupee", symbol: "₹" },
   { code: "BDT", label: "Bangladeshi Taka", symbol: "৳" },
-  { code: "AUD", label: "Australian Dollar", symbol: "A$" },
-  { code: "CAD", label: "Canadian Dollar", symbol: "C$" },
 ] as const
 
 export const createStoreSchema = z.object({
@@ -241,7 +243,45 @@ export const storeSettingsSchema = z.object({
    * a store should only choose it where the law demands opt-in. Open decision
    * 37.14 governs the eventual default.
    */
+  whatsappNumber: optionalText("WhatsApp number", 40).refine(
+    (value) => !value || normalizeBdPhone(value) !== null,
+    BD_PHONE_ERROR
+  ),
+  /**
+   * How far apart two orders with the same phone+store may be and still be
+   * flagged as possible duplicates. Optional for callers that only touch the
+   * public settings fields; the server defaults it to 60 minutes.
+   */
+  duplicateWindowMinutes: z
+    .number()
+    .int("Duplicate window must be a whole number of minutes")
+    .min(1, "Use at least 1 minute")
+    .max(44640, "Use 44640 minutes (31 days) or fewer")
+    .optional(),
   analyticsConsentMode: z.enum(["OPTIONAL", "REQUIRED"]),
+  /** Delivery charges in major units (Taka); converted to minor on save. */
+  deliveryInsideDhaka: moneyField("inside-Dhaka delivery charge").default(0),
+  deliveryOutsideDhaka: moneyField("outside-Dhaka delivery charge").default(0),
+  freeDeliveryThreshold: optionalMoneyField("free delivery threshold").default(null),
+  codEnabled: z.boolean().default(false),
+  codAdvanceType: z
+    .enum(["NONE", "DELIVERY_CHARGE", "FIXED", "PERCENT"])
+    .default("NONE"),
+  codAdvanceFixed: optionalMoneyField("fixed advance").default(null),
+  codAdvancePercent: z
+    .number({ message: "Enter a percentage" })
+    .int("Advance percent must be a whole number")
+    .min(0, "Advance percent cannot be negative")
+    .max(100, "Advance percent cannot be more than 100")
+    .default(0),
+  codBkashNumber: optionalText("bKash number", 24).refine(
+    (value) => !value || normalizeBdPhone(value) !== null,
+    BD_PHONE_ERROR
+  ),
+  codNagadNumber: optionalText("Nagad number", 24).refine(
+    (value) => !value || normalizeBdPhone(value) !== null,
+    BD_PHONE_ERROR
+  ),
 })
 
 export type StoreSettingsValues = z.infer<typeof storeSettingsSchema>
@@ -506,16 +546,28 @@ export function suggestSubdomain(name: string): string {
     .replace(/-+$/g, "")
 }
 
-/** Formats minor units for display, e.g. 2900 -> "$29.00". */
+/**
+ * Formats minor units for display, e.g. 290000 -> "৳2,900.00".
+ *
+ * BDT goes through `Intl` with `en-BD` and `currencyDisplay: "narrowSymbol"`:
+ * the default `symbol` display renders "BDT 2,900.00" in Node's ICU, while
+ * `narrowSymbol` renders the taka sign "৳2,900.00". Grouping comes from the
+ * locale so large figures (৳75,900.00) never read as a smaller number.
+ */
 export function formatPrice(amountMinor: number, currency: string): string {
-  const option = SUPPORTED_CURRENCIES.find((entry) => entry.code === currency)
+  const code = currency.trim().toUpperCase()
 
-  // Grouped with `Intl` rather than string-concatenated. `toFixed(2)` alone
-  // produced "৳2900" for a plan priced at ৳2,900: the currency symbol was
-  // appended to an ungrouped number, which read as a smaller figure than it is.
-  // The symbol is still prepended by hand so the output shape - and every
-  // caller - is unchanged.
-  const formatted = new Intl.NumberFormat("en-US", {
+  if (code === BD_CURRENCY) {
+    return new Intl.NumberFormat(BD_LOCALE, {
+      style: "currency",
+      currency: BD_CURRENCY,
+      currencyDisplay: "narrowSymbol",
+    }).format(amountMinor / 100)
+  }
+
+  const option = SUPPORTED_CURRENCIES.find((entry) => entry.code === code)
+
+  const formatted = new Intl.NumberFormat(BD_LOCALE, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(amountMinor / 100)

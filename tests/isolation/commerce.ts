@@ -7,9 +7,9 @@
  * reporting the wrong amount, a failed checkout consuming the monthly
  * allowance, or one workspace reading another's orders.
  *
- *   pnpm test:commerce
+ *   pnpm legacy:commerce
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 import { PLATFORM_DOMAIN } from "../../lib/stores/schema.ts"

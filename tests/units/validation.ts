@@ -13,6 +13,7 @@ import { createChecker } from "../helpers/env.ts"
 import {
   isSafeRelativePath,
   resolveRedirectTarget,
+  resolveRequestOrigin,
 } from "../../lib/auth/redirect.ts"
 import { isSafeHref, toSafeHref } from "../../lib/sections/urls.ts"
 import { suggestSlug } from "../../lib/workspaces/schema.ts"
@@ -64,6 +65,36 @@ check(
   "resolving discards a protocol-relative value",
   resolveRedirectTarget("//evil.com", "https://app.test", "/fallback") ===
     "/fallback"
+)
+
+check(
+  "configured site URL wins over the internal bind-address origin",
+  resolveRequestOrigin({
+    siteUrl: "https://app.test/",
+    host: "0.0.0.0:3000",
+    fallback: "http://0.0.0.0:3000",
+  }) === "https://app.test"
+)
+check(
+  "forwarded headers give the public origin when no site URL is configured",
+  resolveRequestOrigin({
+    forwardedHost: "app.test, proxy.internal",
+    forwardedProto: "https",
+    host: "0.0.0.0:3000",
+    fallback: "http://0.0.0.0:3000",
+  }) === "https://app.test"
+)
+check(
+  "the host header is used when only it is available",
+  resolveRequestOrigin({
+    host: "localhost:45127",
+    fallback: "http://0.0.0.0:45127",
+  }) === "http://localhost:45127"
+)
+check(
+  "an unreachable fallback stays the last resort",
+  resolveRequestOrigin({ fallback: "http://0.0.0.0:45127" }) ===
+    "http://0.0.0.0:45127"
 )
 
 // ---------------------------------------------------------------------------

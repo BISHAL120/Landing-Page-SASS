@@ -2,13 +2,21 @@
 
 import { revalidatePath } from "next/cache"
 
+import { databaseError, type DatabaseErrorInfo } from "@/lib/db/errors"
+import { withControlPlaneTransaction } from "@/lib/db/tenant"
+import { paymentCurrencyError } from "@/lib/payments/currency"
 import {
   defaultPaymentProvider,
   getPaymentProvider,
   TEST_GATEWAY_KEY,
 } from "@/lib/payments/registry"
-import { createClient } from "@/lib/supabase/server"
 import { requireWorkspaceBySlug } from "@/lib/tenancy/router"
+
+import {
+  changeWorkspacePlanFromDb,
+  createPlatformPaymentAttemptFromDb,
+  markPlatformPaymentAttemptPendingFromDb,
+} from "./repository"
 
 /**
  * Changing a plan, and paying for it.
@@ -44,7 +52,7 @@ const MERCHANT_ERRORS: Record<string, string> = {
   "42501": "not-allowed",
 }
 
-function messageFor(error: { code?: string; message: string }): string {
+function messageFor(error: DatabaseErrorInfo): string {
   if (error.code && MERCHANT_ERRORS[error.code] === "merchant") {
     return error.message
   }
@@ -75,25 +83,29 @@ export async function changePlan(input: {
   planKey: string
   interval: "MONTHLY" | "YEARLY"
 }): Promise<BillingResult<PlanChangeOutcome>> {
-  const { workspace } = await requireWorkspaceBySlug(
+  const { user, workspace } = await requireWorkspaceBySlug(
     input.workspaceSlug,
     "billing.manage"
   )
 
-  const supabase = await createClient()
+  let row
 
-  const { data, error } = await supabase.rpc("change_workspace_plan", {
-    target_workspace_id: workspace.id,
-    target_plan_key: input.planKey,
-    target_interval: input.interval,
-  })
-
-  if (error) {
-    console.error("[billing] could not change plan:", error.message)
-    return { ok: false, error: messageFor(error) }
+  try {
+    row = await withControlPlaneTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) =>
+        changeWorkspacePlanFromDb(
+          client,
+          workspace.id,
+          input.planKey,
+          input.interval
+        )
+    )
+  } catch (error) {
+    const info = databaseError(error)
+    console.error("[billing] could not change plan:", info.message)
+    return { ok: false, error: messageFor(info) }
   }
-
-  const row = data?.[0]
 
   revalidatePath(`/billing/${input.workspaceSlug}`)
   revalidatePath(`/dashboard/${input.workspaceSlug}`)
@@ -101,10 +113,10 @@ export async function changePlan(input: {
   return {
     ok: true,
     data: {
-      outcome: (row?.outcome ?? "UNCHANGED") as PlanChangeOutcome["outcome"],
+      outcome: row?.outcome ?? "UNCHANGED",
       status: row?.status ?? "ACTIVE",
-      effectiveAt: row?.effective_at ?? null,
-      amountMinor: row?.amount_minor ?? null,
+      effectiveAt: row?.effectiveAt ?? null,
+      amountMinor: row?.amountMinor ?? null,
     },
   }
 }
@@ -120,7 +132,7 @@ export async function payOpenInvoice(input: {
   workspaceSlug: string
   invoiceId: string
 }): Promise<BillingResult<{ redirectUrl: string }>> {
-  const { workspace } = await requireWorkspaceBySlug(
+  const { user, workspace } = await requireWorkspaceBySlug(
     input.workspaceSlug,
     "billing.manage"
   )
@@ -144,39 +156,48 @@ export async function payOpenInvoice(input: {
     return { ok: false, error: "This deployment has no site URL configured." }
   }
 
-  const supabase = await createClient()
   const returnUrl = `${origin}/billing/${input.workspaceSlug}?payment=return`
+  const cancelUrl = `${origin}/billing/${input.workspaceSlug}?payment=cancelled`
 
-  const { data: attempt, error: attemptError } = await supabase.rpc(
-    "create_platform_payment_attempt",
-    {
-      target_invoice_id: input.invoiceId,
-      target_provider_key: provider.key,
-      p_idempotency_key: `billing:${input.invoiceId}:${crypto.randomUUID()}`,
-      target_return_url: returnUrl,
-      target_cancel_url: `${origin}/billing/${input.workspaceSlug}?payment=cancelled`,
-    }
-  )
+  let attempt
 
-  if (attemptError || !attempt) {
-    console.error(
-      "[billing] could not open a payment attempt:",
-      attemptError?.message ?? "no row"
+  try {
+    attempt = await withControlPlaneTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) =>
+        createPlatformPaymentAttemptFromDb(client, {
+          invoiceId: input.invoiceId,
+          providerKey: provider.key,
+          idempotencyKey: `billing:${input.invoiceId}:${crypto.randomUUID()}`,
+          returnUrl,
+          cancelUrl,
+        })
     )
-
-    return { ok: false, error: messageFor(attemptError ?? { message: "no row" }) }
+  } catch (error) {
+    const info = databaseError(error)
+    console.error("[billing] could not open a payment attempt:", info.message)
+    return { ok: false, error: messageFor(info) }
   }
 
-  const { data: session, error: sessionError } = await safeSession(provider.key, {
-    attemptId: attempt.id,
-    amountMinor: attempt.amount_minor,
-    currency: attempt.currency,
-    description: `${workspace.name} subscription`,
-    returnUrl,
-    cancelUrl: `${origin}/billing/${input.workspaceSlug}?payment=cancelled`,
-    idempotencyKey: attempt.idempotency_key,
-    callbackPath: callbackPathFor(provider.key),
-  })
+  const currencyError = paymentCurrencyError(attempt.currency, "billing")
+
+  if (currencyError) {
+    return { ok: false, error: currencyError }
+  }
+
+  const { data: session, error: sessionError } = await safeSession(
+    provider.key,
+    {
+      attemptId: attempt.id,
+      amountMinor: attempt.amount_minor,
+      currency: attempt.currency,
+      description: `${workspace.name} subscription`,
+      returnUrl,
+      cancelUrl,
+      idempotencyKey: attempt.idempotency_key,
+      callbackPath: callbackPathFor(provider.key),
+    }
+  )
 
   if (sessionError || !session) {
     console.error("[billing] the provider refused the payment:", sessionError)
@@ -186,21 +207,23 @@ export async function payOpenInvoice(input: {
     }
   }
 
-  const { error: pendingError } = await supabase.rpc(
-    "mark_platform_payment_attempt_pending",
-    {
-      target_attempt_id: attempt.id,
-      target_provider_reference: session.providerReference,
-      target_provider_metadata: {} as never,
-    }
-  )
-
-  if (pendingError) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, workspaceId: workspace.id, actor: "user" },
+      (client) =>
+        markPlatformPaymentAttemptPendingFromDb(
+          client,
+          attempt.id,
+          session.providerReference,
+          {}
+        )
+    )
+  } catch (error) {
     // The attempt exists and the provider has it. Recorded loudly, because an
     // untracked reference is a payment we cannot reconcile from a callback.
     console.error(
       "[billing] could not record the provider reference:",
-      pendingError.message
+      databaseError(error).message
     )
   }
 

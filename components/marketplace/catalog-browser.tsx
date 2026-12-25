@@ -131,7 +131,7 @@ export function CatalogBrowser({
             </>
           ) : allowance.hardLimit === 0 ? (
             <>
-              Your plan does not include premium sections. Free sections are
+              Premium sections are not included in your plan. Free sections are
               available on every plan.
             </>
           ) : (
@@ -164,14 +164,14 @@ export function CatalogBrowser({
         <div className="relative">
           <HugeiconsIcon
             icon={Search01Icon}
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-white/30"
+            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-white/45"
           />
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search sections"
-            className="h-9 w-56 rounded-lg border border-white/10 bg-white/[0.02] pl-9 pr-3 text-sm text-white placeholder:text-white/35 focus:border-[#FF5C00]/50 focus:outline-none"
+            className="h-9 w-56 rounded-lg border border-white/10 bg-white/[0.02] pl-9 pr-3 text-sm text-white placeholder:text-white/50 focus-visible:border-[#FF5C00]/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
           />
         </div>
 
@@ -180,10 +180,10 @@ export function CatalogBrowser({
           onClick={() => setCategory(null)}
           aria-pressed={category === null}
           className={cn(
-            "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+            "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
             category === null
               ? "border-[#FF5C00]/40 bg-[#FF5C00]/10 text-[#FF5C00]"
-              : "border-white/10 text-white/50 hover:bg-white/5 hover:text-white"
+              : "border-white/10 text-white/60 hover:bg-white/5 hover:text-white"
           )}
         >
           All
@@ -196,10 +196,10 @@ export function CatalogBrowser({
             onClick={() => setCategory(value)}
             aria-pressed={category === value}
             className={cn(
-              "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+              "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
               category === value
                 ? "border-[#FF5C00]/40 bg-[#FF5C00]/10 text-[#FF5C00]"
-                : "border-white/10 text-white/50 hover:bg-white/5 hover:text-white"
+                : "border-white/10 text-white/60 hover:bg-white/5 hover:text-white"
             )}
           >
             {categoryLabel(value)}
@@ -234,7 +234,7 @@ export function CatalogBrowser({
                     <h2 className="truncate text-sm font-semibold text-white">
                       {entry.name}
                     </h2>
-                    <p className="mt-0.5 text-xs text-white/40">
+                    <p className="mt-0.5 text-xs text-white/55">
                       {categoryLabel(entry.category)}
                     </p>
                   </div>
@@ -262,7 +262,7 @@ export function CatalogBrowser({
                 )}
 
                 {usedOn.length > 0 && (
-                  <p className="text-xs text-white/40">
+                  <p className="text-xs text-white/55">
                     On {usedOn.join(", ")}
                   </p>
                 )}
@@ -285,12 +285,12 @@ export function CatalogBrowser({
                       <Link href={editorHref}>{actionLabel}</Link>
                     </Button>
                   ) : (
-                    <p className="mt-auto text-xs text-white/35">
+                    <p className="mt-auto text-xs text-white/55">
                       Ask an owner or admin to add it.
                     </p>
                   )
                 ) : (
-                  <p className="mt-auto text-xs text-white/35">
+                  <p className="mt-auto text-xs text-white/55">
                     {entry.reason === "PURCHASE_REQUIRED"
                       ? "Paid sections arrive in a later phase."
                       : "A higher plan includes this section."}

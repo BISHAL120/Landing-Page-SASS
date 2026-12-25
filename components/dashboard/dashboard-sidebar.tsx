@@ -5,7 +5,10 @@ import { usePathname } from "next/navigation"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Add01Icon,
+  Alert01Icon,
   Analytics01Icon,
+  CallIcon,
+  Chat01Icon,
   DashboardSquare01Icon,
   Invoice01Icon,
   LockIcon,
@@ -50,6 +53,8 @@ type NavItem = {
    * offers a link that would bounce the merchant straight back out.
    */
   permission?: Permission
+  /** Optional unread/active count badge resolved on the server. */
+  badgeKey?: "lowStock"
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -69,6 +74,28 @@ const NAV_ITEMS: NavItem[] = [
     // STAFF holds order.view, so this is reachable by every member; the detail
     // page separates seeing an order from changing it.
     permission: "order.view",
+  },
+  {
+    label: "Call queue",
+    href: "/call-queue",
+    icon: CallIcon,
+    available: true,
+    permission: "order.view",
+  },
+  {
+    label: "Incomplete orders",
+    href: "/incomplete-orders",
+    icon: Chat01Icon,
+    available: true,
+    permission: "order.view",
+  },
+  {
+    label: "Low stock",
+    href: "/low-stock",
+    icon: Alert01Icon,
+    available: true,
+    permission: "order.view",
+    badgeKey: "lowStock",
   },
   {
     label: "Customers",
@@ -124,6 +151,7 @@ export function DashboardSidebar({
   features,
   planName,
   canUpgrade,
+  lowStockCount = 0,
 }: {
   workspaceSlug: string
   role: WorkspaceRole
@@ -132,6 +160,8 @@ export function DashboardSidebar({
   planName: string | null
   /** False when the workspace is already on the highest plan. */
   canUpgrade: boolean
+  /** Count of active low-stock alerts shown beside the Low stock nav item. */
+  lowStockCount?: number
 }) {
   const pathname = usePathname()
   const base = `/dashboard/${workspaceSlug}`
@@ -171,7 +201,7 @@ export function DashboardSidebar({
               key={item.label}
               aria-disabled="true"
               title={reason}
-              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-white/25"
+              className="flex cursor-not-allowed items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-white/40"
             >
               <span className="flex items-center gap-2.5">
                 <HugeiconsIcon icon={item.icon} className="size-4" />
@@ -179,7 +209,7 @@ export function DashboardSidebar({
               </span>
 
               {!entitled && (
-                <span className="flex items-center gap-1 text-[10px] font-medium tracking-wide text-white/30 uppercase">
+                <span className="flex items-center gap-1 text-[10px] font-medium tracking-wide text-white/45 uppercase">
                   <HugeiconsIcon icon={LockIcon} className="size-3" />
                   Plan
                 </span>
@@ -194,14 +224,21 @@ export function DashboardSidebar({
             href={href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
+              "flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
               isActive
                 ? "bg-[#FF5C00]/10 font-medium text-[#FF5C00]"
-                : "text-white/60 hover:bg-white/5 hover:text-white"
+                : "text-white/65 hover:bg-white/5 hover:text-white"
             )}
           >
-            <HugeiconsIcon icon={item.icon} className="size-4" />
-            {item.label}
+            <span className="flex items-center gap-2.5">
+              <HugeiconsIcon icon={item.icon} className="size-4" />
+              {item.label}
+            </span>
+            {item.badgeKey === "lowStock" && lowStockCount > 0 && (
+              <span className="rounded-full bg-red-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-red-300">
+                {lowStockCount}
+              </span>
+            )}
           </Link>
         )
       })}
@@ -211,7 +248,7 @@ export function DashboardSidebar({
             start another from inside the dashboard, not only at onboarding. */}
         <Link
           href="/onboarding?new=1"
-          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/40 transition-colors hover:bg-white/5 hover:text-white"
+          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-white/55 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
         >
           <HugeiconsIcon icon={Add01Icon} className="size-4" />
           Create workspace
@@ -222,7 +259,7 @@ export function DashboardSidebar({
             merchant reading it had no way to change plan. */}
         <Link
           href={`/billing/${workspaceSlug}`}
-          className="group rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-[#FF5C00]/40 hover:bg-white/[0.04]"
+          className="group rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2.5 transition-colors hover:border-[#FF5C00]/40 hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]"
         >
           <span className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-white/60">
@@ -233,7 +270,7 @@ export function DashboardSidebar({
             </span>
           </span>
           {canUpgrade && (
-            <span className="mt-1 block text-[11px] leading-relaxed text-white/35">
+            <span className="mt-1 block text-[11px] leading-relaxed text-white/55">
               {SIDEBAR_UPGRADE_HINT}
             </span>
           )}

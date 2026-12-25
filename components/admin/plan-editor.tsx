@@ -197,7 +197,7 @@ export function PlanEditor({
         </h2>
 
         <p className="text-xs text-white/40">
-          In minor units — 2900 is $29.00. A free plan is 0.
+          In minor units — 290000 is ৳2,900.00. A free plan is 0.
         </p>
 
         {prices.map((price, index) => (

@@ -1,42 +1,42 @@
 import { redirect } from "next/navigation"
 
-import { requireUser, type SessionUser } from "@/lib/auth/session"
+import { getCurrentUser, requireUser, type SessionUser } from "@/lib/auth/session"
+import { withControlPlaneTransaction } from "@/lib/db/tenant"
 import {
   hasPermission,
   type Permission,
   type WorkspaceRole,
 } from "@/lib/permissions"
-import { createClient } from "@/lib/supabase/server"
-import type { Database } from "@/lib/supabase/types"
 import { getWorkspaceAccessState } from "@/lib/workspaces/suspension"
 
-export type Workspace = Database["public"]["Tables"]["workspaces"]["Row"]
+import {
+  getMembershipFromDb,
+  getWorkspaceBySlugFromDb,
+  listWorkspacesForUserFromDb,
+  resolveTenantModeFromDb,
+  type MembershipRecord,
+  type StorageMode,
+  type WorkspaceWithRoleRecord,
+} from "./repository"
 
-export type Membership = {
-  workspaceId: string
-  role: WorkspaceRole
-  status: "ACTIVE" | "INVITED" | "SUSPENDED"
+export type { StorageMode } from "./repository"
+
+export type Workspace = {
+  id: string
+  name: string
+  slug: string
+  status: "ACTIVE" | "SUSPENDED" | "PENDING_DELETION"
+  timezone: string
+  created_by: string
+  created_at: string
+  updated_at: string
+  suspended_at: string | null
+  suspended_reason: string | null
 }
+
+export type Membership = MembershipRecord
 
 export type WorkspaceWithRole = Workspace & { role: WorkspaceRole }
-
-export type StorageMode = "SHARED" | "DEDICATED"
-
-/**
- * Raised when a workspace lives in its own database.
- *
- * Dedicated provisioning arrives in a later phase. Failing loudly is the point:
- * silently falling back to the shared database for a dedicated tenant would
- * read the wrong data and, worse, write to it.
- */
-export class DedicatedTenantNotSupportedError extends Error {
-  constructor(workspaceId: string) {
-    super(
-      `Workspace ${workspaceId} is provisioned on dedicated storage, which is not implemented yet.`
-    )
-    this.name = "DedicatedTenantNotSupportedError"
-  }
-}
 
 export class NotAMemberError extends Error {
   constructor(workspaceId: string) {
@@ -63,34 +63,21 @@ export async function getMembership(
   workspaceId: string,
   userId?: string
 ): Promise<Membership | null> {
-  const supabase = await createClient()
+  const sessionUser = await getCurrentUser()
 
-  let actorId = userId
-
-  if (!actorId) {
-    const { data } = await supabase.auth.getClaims()
-    actorId = data?.claims?.sub
-
-    if (!actorId) {
-      return null
-    }
-  }
-
-  const { data, error } = await supabase
-    .from("workspace_memberships")
-    .select("workspace_id, role, status")
-    .eq("workspace_id", workspaceId)
-    .eq("user_id", actorId)
-    .maybeSingle()
-
-  if (error || !data || data.status !== "ACTIVE") {
+  if (!sessionUser) {
     return null
   }
 
-  return {
-    workspaceId: data.workspace_id,
-    role: data.role,
-    status: data.status,
+  const targetUserId = userId ?? sessionUser.id
+
+  try {
+    return await withControlPlaneTransaction(
+      { userId: sessionUser.id, workspaceId, actor: "user" },
+      (client) => getMembershipFromDb(client, workspaceId, targetUserId)
+    )
+  } catch {
+    return null
   }
 }
 
@@ -98,62 +85,51 @@ export async function getMembership(
  * Every workspace the user belongs to, most recently joined first.
  *
  * The order is explicit because callers index the first entry as "the one to
- * open": without an ORDER BY, PostgREST returns rows in whatever order the
- * planner chose, so a user in two workspaces would land somewhere different on
- * each visit.
+ * open": without an ORDER BY, a user in two workspaces would land somewhere
+ * different on each visit.
  */
 export async function listWorkspacesForUser(
   userId: string
 ): Promise<WorkspaceWithRole[]> {
-  const supabase = await createClient()
+  const sessionUser = await getCurrentUser()
 
-  const { data, error } = await supabase
-    .from("workspace_memberships")
-    .select("role, status, workspaces(*)")
-    .eq("user_id", userId)
-    .eq("status", "ACTIVE")
-    .order("created_at", { ascending: false })
+  if (!sessionUser) {
+    throw new Error("Could not load your workspaces. Please try again.")
+  }
 
-  if (error) {
+  try {
+    const workspaces: WorkspaceWithRoleRecord[] = await withControlPlaneTransaction(
+      { userId: sessionUser.id, actor: "user" },
+      (client) => listWorkspacesForUserFromDb(client, userId)
+    )
+
+    return workspaces
+  } catch {
     // Thrown rather than collapsed to an empty list: "you have no workspaces"
     // is a real state that sends people to onboarding to create another one, so
     // a transient failure must not be able to imitate it.
     throw new Error("Could not load your workspaces. Please try again.")
   }
-
-  if (!data) {
-    return []
-  }
-
-  return data.flatMap((row) => {
-    const workspace = row.workspaces
-
-    if (!workspace) {
-      return []
-    }
-
-    return [{ ...workspace, role: row.role }]
-  })
 }
 
 export async function getWorkspaceBySlug(
   slug: string
 ): Promise<Workspace | null> {
-  const supabase = await createClient()
+  const sessionUser = await getCurrentUser()
 
-  const { data, error } = await supabase
-    .from("workspaces")
-    .select(
-      "id, name, slug, status, suspended_at, suspended_reason, timezone, created_by, created_at, updated_at"
-    )
-    .eq("slug", slug.trim().toLowerCase())
-    .maybeSingle()
-
-  if (error) {
-    throw new Error("Could not load this workspace. Please try again.")
+  if (!sessionUser) {
+    return null
   }
 
-  return data
+  try {
+    return await withControlPlaneTransaction(
+      { userId: sessionUser.id, actor: "user" },
+      (client) =>
+        getWorkspaceBySlugFromDb(client, slug.trim().toLowerCase())
+    )
+  } catch {
+    throw new Error("Could not load this workspace. Please try again.")
+  }
 }
 
 export type TenantContext = {
@@ -169,21 +145,22 @@ export type TenantContext = {
  * caller passes in (invariant 1 and 8.4 in architecture.md).
  */
 export async function resolveTenant(workspaceId: string): Promise<StorageMode> {
-  const supabase = await createClient()
+  const sessionUser = await getCurrentUser()
 
-  const { data, error } = await supabase
-    .from("tenant_databases")
-    .select("storage_mode")
-    .eq("workspace_id", workspaceId)
-    .maybeSingle()
+  if (!sessionUser) {
+    return "SHARED"
+  }
 
-  if (error || !data) {
+  try {
+    return await withControlPlaneTransaction(
+      { userId: sessionUser.id, workspaceId, actor: "user" },
+      (client) => resolveTenantModeFromDb(client, workspaceId)
+    )
+  } catch {
     // A workspace without a registry row is a provisioning bug, not a reason to
     // guess. The shared database is the only safe default.
     return "SHARED"
   }
-
-  return data.storage_mode
 }
 
 /**
@@ -212,10 +189,6 @@ export async function withTenant<T>(
   }
 
   const storageMode = await resolveTenant(workspaceId)
-
-  if (storageMode === "DEDICATED") {
-    throw new DedicatedTenantNotSupportedError(workspaceId)
-  }
 
   return operation({ workspaceId, storageMode, membership })
 }
@@ -271,6 +244,13 @@ export async function requireWorkspaceBySlug(
     }
 
     redirect("/onboarding")
+  }
+
+  // Do not rely on RLS hiding the row: if the workspace row is readable
+  // while suspended, the merchant still belongs on the suspended page,
+  // not in a dashboard whose data policies will refuse everything.
+  if (workspace.status === "SUSPENDED") {
+    redirect(`/workspace-suspended/${slug}`)
   }
 
   const membership = await getMembership(workspace.id, user.id)

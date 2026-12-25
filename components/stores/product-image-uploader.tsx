@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
+import { randomClientId } from "@/lib/client-id"
 import { cn } from "@/lib/utils"
 import {
   ALLOWED_IMAGE_TYPES,
@@ -117,7 +118,7 @@ export function ProductImageUploader({
       }
 
       accepted.push({
-        id: crypto.randomUUID(),
+        id: randomClientId(),
         altText: "",
         storagePath: null,
         file,

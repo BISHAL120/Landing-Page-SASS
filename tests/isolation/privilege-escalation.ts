@@ -9,9 +9,9 @@
  *   - promoting themselves to OWNER
  *   - removing themselves from a workspace to escape auditing
  *
- *   pnpm test:privileges
+ *   pnpm legacy:privileges
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

@@ -234,6 +234,18 @@ function Field({
         />
       )}
 
+      {field.kind === "datetime" && (
+        <input
+          id={inputId}
+          type="datetime-local"
+          value={typeof value === "string" ? value : ""}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(event) => onChange(fieldPath, event.target.value)}
+          className={INPUT_CLASS}
+        />
+      )}
+
       {field.kind === "number" && (
         <input
           id={inputId}

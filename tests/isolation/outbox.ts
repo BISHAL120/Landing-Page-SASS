@@ -14,9 +14,9 @@
  * is given the oldest `available_at`, which makes it the first the claim returns
  * regardless of what else is waiting.
  *
- *   pnpm test:outbox
+ *   pnpm legacy:outbox
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

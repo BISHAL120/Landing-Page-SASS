@@ -6,9 +6,9 @@
  * itself. The provisioning worker that would perform it does not exist yet, so a
  * queue entry that changed `storage_mode` would be a half-migration.
  *
- *   pnpm test:tenants
+ *   pnpm legacy:tenants
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

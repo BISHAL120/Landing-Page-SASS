@@ -6,9 +6,9 @@
  * merchant who can read platform alerts, or an acknowledgement with no reason
  * that nobody can explain later.
  *
- *   pnpm test:alerts
+ *   pnpm legacy:alerts
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 

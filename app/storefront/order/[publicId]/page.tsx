@@ -4,10 +4,15 @@ import { Tick02Icon } from "@hugeicons/core-free-icons"
 import { notFound } from "next/navigation"
 
 import { StorefrontMetaPurchase } from "@/components/storefront/meta-pixel"
+import {
+  COD_ADVANCE_STATUS_LABELS,
+  COD_ZONE_LABELS,
+} from "@/lib/commerce/cod"
 import { formatPrice } from "@/lib/stores/schema"
 import { currentStorefrontHost } from "@/lib/storefront/current-host"
+import { getStorefrontOrderFromDb } from "@/lib/commerce/repository"
+import { withServiceTransaction } from "@/lib/db/tenant"
 import { resolveStorefront } from "@/lib/storefront/resolve"
-import { createServiceClient } from "@/lib/supabase/service"
 
 /**
  * Where a shopper lands after paying.
@@ -27,6 +32,10 @@ const STATUS_COPY: Record<string, { title: string; body: string }> = {
   PENDING_PAYMENT: {
     title: "Waiting for payment",
     body: "Your order has not been paid yet. If you completed a payment, this page will update shortly.",
+  },
+  PENDING_CONFIRMATION: {
+    title: "Order placed",
+    body: "The store will confirm your cash on delivery order shortly.",
   },
   PAID: {
     title: "Payment received",
@@ -67,18 +76,11 @@ const Page = async ({ params }: { params: Promise<{ publicId: string }> }) => {
     notFound()
   }
 
-  const supabase = createServiceClient()
-
-  const { data: order } = await supabase
-    .from("orders")
-    .select(
-      "public_id, status, currency, total_minor, created_at, order_items(title, variant_label, quantity, line_total_minor)"
-    )
-    .eq("public_id", publicId)
-    // Scoped to the store this hostname serves. An order belongs to exactly one
-    // store, and a link to it must not work anywhere else.
-    .eq("store_id", resolved.storeId)
-    .maybeSingle()
+  // Scoped to the store this hostname serves. An order belongs to exactly one
+  // store, and a link to it must not work anywhere else.
+  const order = await withServiceTransaction((client) =>
+    getStorefrontOrderFromDb(client, resolved.storeId, publicId)
+  ).catch(() => null)
 
   if (!order) {
     notFound()
@@ -145,12 +147,65 @@ const Page = async ({ params }: { params: Promise<{ publicId: string }> }) => {
               </div>
             ))}
 
+            {order.payment_method === "cod" && (
+              <>
+                <div className="flex items-baseline justify-between px-4 py-3">
+                  <span className="text-sm text-white/50">
+                    Delivery
+                    {order.delivery_zone
+                      ? ` (${COD_ZONE_LABELS[order.delivery_zone]})`
+                      : ""}
+                  </span>
+                  <span className="text-sm text-white/70">
+                    {formatPrice(
+                      order.delivery_charge_minor,
+                      order.currency
+                    )}
+                  </span>
+                </div>
+                {order.advance_minor > 0 && (
+                  <div className="flex items-baseline justify-between px-4 py-3">
+                    <span className="text-sm text-white/50">
+                      Advance ({COD_ADVANCE_STATUS_LABELS[order.advance_status]})
+                    </span>
+                    <span className="text-sm text-white/70">
+                      - {formatPrice(order.advance_minor, order.currency)}
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+            {order.discount_minor > 0 && (
+              <div className="flex items-baseline justify-between px-4 py-3">
+                <span className="text-sm text-white/50">
+                  Discount
+                  {order.coupon_code && ` (${order.coupon_code})`}
+                </span>
+                <span className="text-sm text-emerald-400">
+                  −{formatPrice(order.discount_minor, order.currency)}
+                </span>
+              </div>
+            )}
+
             <div className="flex items-baseline justify-between px-4 py-3">
               <span className="text-sm text-white/50">Total</span>
               <span className="text-base font-semibold">
                 {formatPrice(order.total_minor, order.currency)}
               </span>
             </div>
+
+            {order.payment_method === "cod" && (
+              <div className="flex items-baseline justify-between px-4 py-3">
+                <span className="text-sm text-white/50">
+                  {order.advance_status === "PENDING"
+                    ? "Due (advance pending)"
+                    : "Due on delivery"}
+                </span>
+                <span className="text-base font-semibold">
+                  {formatPrice(order.amount_due_minor, order.currency)}
+                </span>
+              </div>
+            )}
           </div>
 
           <p className="mt-4 font-mono text-xs text-white/30">

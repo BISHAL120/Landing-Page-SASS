@@ -29,8 +29,8 @@ const RIGHT_CARDS = [
 ]
 
 const PRODUCT_PERKS = [
-  { label: "Free shipping", icon: DeliveryTruck01Icon },
-  { label: "30-day returns", icon: ReturnRequestIcon },
+  { label: "Delivery inside Dhaka", icon: DeliveryTruck01Icon },
+  { label: "Easy returns", icon: ReturnRequestIcon },
   { label: "1-year warranty", icon: Shield01Icon },
 ]
 
@@ -242,7 +242,7 @@ function BrowserMockup() {
             <span className="size-3 rounded-full bg-[#28C840]" />
           </div>
           <div className="mx-auto flex min-w-0 items-center gap-2 rounded-md bg-[#1a1a1a] px-4 py-1.5 text-xs text-white/70">
-            <HugeiconsIcon icon={LockIcon} className="size-3 text-white/40" strokeWidth={2} />
+            <HugeiconsIcon icon={LockIcon} className="size-3 text-white/55" strokeWidth={2} />
             <span className="truncate">yourbrand.bikry.store</span>
           </div>
           <div className="flex shrink-0 items-center justify-center text-white/70">
@@ -271,7 +271,7 @@ function BrowserMockup() {
             <p className="mt-2 text-sm text-white/60">
               Immerse yourself in pure sound. Built for focus. Made for comfort.
             </p>
-            <p className="mt-4 text-3xl font-bold text-white sm:text-4xl">$199</p>
+            <p className="mt-4 text-3xl font-bold text-white sm:text-4xl">৳2,900</p>
 
             <div className="mt-5 inline-flex w-fit items-center gap-2 rounded-lg bg-[#FF5C00] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A]">
               <HugeiconsIcon icon={ShoppingCart01Icon} className="size-4" strokeWidth={2} />
@@ -340,20 +340,21 @@ export function HeroSection() {
             Build a Storefront That Sells
           </h1>
           <p className="mx-auto mt-5 max-w-xl text-base text-pretty text-[#d2cccc] sm:text-lg">
-            Create, publish, and manage a high-converting single-product store without writing code.
+            Create, publish, and manage a high-converting single-product store
+            for Bangladeshi customers — without writing code.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               href="/signup"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)] sm:w-auto"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#FF5C00] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#FF6A1A] hover:shadow-[0_0_24px_rgba(255,92,0,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00] sm:w-auto"
             >
               Create Your Store
             </Link>
             <Link
               href="/#store-examples"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#1A1A1A] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#242424] sm:w-auto"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#1A1A1A] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#242424] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00] sm:w-auto"
             >
-              View Live Stores
+              View Example Stores
             </Link>
           </div>
         </div>

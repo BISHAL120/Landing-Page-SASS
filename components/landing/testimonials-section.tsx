@@ -12,26 +12,23 @@ import {
   type CarouselApi,
 } from "@/components/ui/carousel"
 
-const TESTIMONIALS = [
+const USE_CASES = [
   {
-    name: "Jessica M.",
-    role: "Founder, Luna Skincare",
-    quote: "I launched my storefront in one afternoon.",
-    avatar: "/design/review-assets/profiles/jessica-m.png",
+    name: "Luna Skincare",
+    category: "Skincare",
+    description: "A single-product page for a serum, cream or skincare routine.",
     preview: "/design/review-assets/store-heroes/luna-skincare-hero.png",
   },
   {
-    name: "Derek T.",
-    role: "Founder, Brewtopia",
-    quote: "The sections look polished and convert well.",
-    avatar: "/design/review-assets/profiles/derek-t.png",
+    name: "Brewtopia",
+    category: "Coffee",
+    description: "A focused storefront for a coffee brand, roast or brew kit.",
     preview: "/design/review-assets/store-heroes/brewtopia-hero.png",
   },
   {
-    name: "Priya S.",
-    role: "Founder, Glow Light",
-    quote: "Orders and customers are finally easy to manage.",
-    avatar: "/design/review-assets/profiles/priya-s.png",
+    name: "Glow Light",
+    category: "Home",
+    description: "A one-product home goods page with gallery and product details.",
     preview: "/design/review-assets/store-heroes/glow-light-hero.png",
   },
 ]
@@ -45,24 +42,11 @@ function BackgroundGlow() {
   )
 }
 
-function Star({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M12 2.5l2.9 5.88 6.49.94-4.7 4.58 1.11 6.47L12 17.9l-5.8 3.05 1.11-6.47-4.7-4.58 6.49-.94L12 2.5z" />
-    </svg>
-  )
-}
-
-function TestimonialCard({
-  testimonial,
+function UseCaseCard({
+  useCase,
   active = false,
 }: {
-  testimonial: (typeof TESTIMONIALS)[number]
+  useCase: (typeof USE_CASES)[number]
   active?: boolean
 }) {
   return (
@@ -74,32 +58,29 @@ function TestimonialCard({
           : "border-white/10",
       )}
     >
-      {/* Avatar + rating */}
-      <div className="flex items-center justify-between px-5 pt-5">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={testimonial.avatar}
-          alt={testimonial.name}
-          loading="lazy"
-          className="size-12 rounded-full object-cover ring-2 ring-[#FF5C00]/40"
-        />
-        <div className="flex gap-0.5">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Star key={i} className="size-4 text-[#FF5C00]" />
-          ))}
-        </div>
+      {/* Category + example label */}
+      <div className="flex items-center justify-between gap-3 px-5 pt-5">
+        <span className="inline-flex items-center rounded-full border border-[#FF5C00]/40 bg-black/60 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#FF5C00]">
+          {useCase.category}
+        </span>
+        <span className="text-[11px] font-medium uppercase tracking-wide text-white/60">
+          Example store
+        </span>
       </div>
 
-      {/* Quote */}
-      <blockquote className="px-5 pt-4 text-lg font-semibold leading-snug tracking-tight text-white">
-        &ldquo;{testimonial.quote}&rdquo;
-      </blockquote>
+      {/* Name + description */}
+      <div className="px-5 pt-4">
+        <h3 className="text-lg font-semibold leading-snug tracking-tight text-white">
+          {useCase.name}
+        </h3>
+        <p className="mt-2 text-sm leading-relaxed text-white/60">
+          {useCase.description}
+        </p>
+      </div>
 
-      {/* Divider + attribution */}
+      {/* Divider */}
       <div className="px-5 pb-5 pt-4">
         <div className="h-px w-full bg-white/10" />
-        <p className="mt-3 text-sm font-semibold text-white">{testimonial.name}</p>
-        <p className="mt-0.5 text-xs text-white/50">{testimonial.role}</p>
       </div>
 
       {/* Storefront preview — inset with its own rounded corners */}
@@ -107,8 +88,8 @@ function TestimonialCard({
         <div className="overflow-hidden rounded-xl border border-white/10">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={testimonial.preview}
-            alt={`${testimonial.name} storefront preview`}
+            src={useCase.preview}
+            alt={`${useCase.name} example storefront preview`}
             loading="lazy"
             className="aspect-[16/9] w-full object-cover"
           />
@@ -132,7 +113,7 @@ export function TestimonialsSection() {
     if (!inView.length) return
     const snap = carouselApi.selectedScrollSnap()
     const index = inView[Math.min(snap, inView.length - 1)]
-    setCurrent(index % TESTIMONIALS.length)
+    setCurrent(index % USE_CASES.length)
   }, [])
 
   const handleApi = React.useCallback(
@@ -156,22 +137,22 @@ export function TestimonialsSection() {
 
   return (
     <section
-      id="testimonials"
-      aria-labelledby="testimonials-heading"
+      id="use-cases"
+      aria-labelledby="use-cases-heading"
       className="relative isolate overflow-hidden bg-black px-5 py-16 sm:px-8 lg:px-12 lg:py-24"
     >
-      <h2 id="testimonials-heading" className="sr-only">
-        Loved by merchants
-      </h2>
       <BackgroundGlow />
 
       <div className="relative mx-auto max-w-[1440px]">
         {/* Intro */}
         <div className="mx-auto max-w-3xl text-center">
           <span className="inline-flex items-center rounded-full border border-[#FF5C00]/40 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#FF5C00]">
-            Loved by Merchants
+            Example Stores
           </span>
-          <h2 className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl">
+          <h2
+            id="use-cases-heading"
+            className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+          >
             Built for People Who Sell
           </h2>
         </div>
@@ -180,7 +161,7 @@ export function TestimonialsSection() {
         <div className="mt-12 sm:mt-16">
           <Carousel
             setApi={handleApi}
-            aria-label="Testimonials carousel"
+            aria-label="Example stores carousel"
             opts={{
               align: "center",
               loop: true,
@@ -190,43 +171,44 @@ export function TestimonialsSection() {
             className="w-full"
           >
             <CarouselContent className="-ml-4 sm:-ml-5">
-              {TESTIMONIALS.map((testimonial, index) => (
+              {USE_CASES.map((useCase, index) => (
                 <CarouselItem
-                  key={testimonial.name}
+                  key={useCase.name}
                   className="basis-[85%] pl-4 sm:basis-[55%] sm:pl-5 lg:basis-[42%]"
                 >
-                  <TestimonialCard
-                    testimonial={testimonial}
+                  <UseCaseCard
+                    useCase={useCase}
                     active={current === index}
                   />
                 </CarouselItem>
               ))}
             </CarouselContent>
-            <CarouselPrevious className="left-0 border-white/15 bg-[#1a1a1a] text-white hover:bg-[#242424] hover:text-[#FF5C00] sm:-left-5" />
-            <CarouselNext className="right-0 border-white/15 bg-[#1a1a1a] text-white hover:bg-[#242424] hover:text-[#FF5C00] sm:-right-5" />
-          </Carousel>
-        </div>
+            {/* Controls sit in a row below the cards rather than floating over
+                the slide edges, where they covered card content. */}
+            <div className="mt-8 flex items-center justify-center gap-4">
+              <CarouselPrevious className="static shrink-0 border-white/15 bg-[#1a1a1a] text-white hover:bg-[#242424] hover:text-[#FF5C00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]" />
 
-        {/* Pagination dots */}
-        <div
-          className="mt-8 flex items-center justify-center gap-2"
-          aria-live="polite"
-        >
-          {TESTIMONIALS.map((testimonial, index) => (
-            <button
-              key={testimonial.name}
-              type="button"
-              aria-label={`Go to testimonial ${index + 1}`}
-              aria-current={current === index ? "true" : undefined}
-              onClick={() => api?.scrollTo(index)}
-              className={cn(
-                "size-2 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
-                current === index
-                  ? "w-6 bg-[#FF5C00]"
-                  : "bg-white/20 hover:bg-white/40",
-              )}
-            />
-          ))}
+              <div className="flex items-center gap-2" aria-live="polite">
+                {USE_CASES.map((useCase, index) => (
+                  <button
+                    key={useCase.name}
+                    type="button"
+                    aria-label={`Go to example store ${index + 1}`}
+                    aria-current={current === index ? "true" : undefined}
+                    onClick={() => api?.scrollTo(index)}
+                    className={cn(
+                      "size-2 rounded-full transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]",
+                      current === index
+                        ? "w-6 bg-[#FF5C00]"
+                        : "bg-white/25 hover:bg-white/45",
+                    )}
+                  />
+                ))}
+              </div>
+
+              <CarouselNext className="static shrink-0 border-white/15 bg-[#1a1a1a] text-white hover:bg-[#242424] hover:text-[#FF5C00] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FF5C00]" />
+            </div>
+          </Carousel>
         </div>
       </div>
     </section>

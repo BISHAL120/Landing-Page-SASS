@@ -15,9 +15,9 @@
  * `can_install_sections`. Both are the same SQL rule, and it is that rule these
  * checks pin down.
  *
- *   pnpm test:marketplace
+ *   pnpm legacy:marketplace
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js"
+import { createClient, type SupabaseClient } from "../helpers/legacy-supabase.ts"
 
 import { createChecker, loadTestConfig } from "../helpers/env.ts"
 import { publishedRegistryKeys } from "../../lib/marketplace/catalog.ts"

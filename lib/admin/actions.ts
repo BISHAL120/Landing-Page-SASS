@@ -3,22 +3,54 @@
 import { revalidatePath, revalidateTag } from "next/cache"
 
 import { requirePlatformAdmin } from "@/lib/admin/guard"
-import { escapeLike } from "@/lib/admin/queries"
+import { databaseError } from "@/lib/db/errors"
+import { withControlPlaneTransaction } from "@/lib/db/tenant"
+import { isBdtCurrency } from "@/lib/locale/bd"
 import { registryCatalogPayload } from "@/lib/marketplace/catalog"
 import { STOREFRONT_CACHE_TAG } from "@/lib/storefront/resolve"
-import { createClient } from "@/lib/supabase/server"
-import { createServiceClient } from "@/lib/supabase/service"
+
+import {
+  PLAN_BDT_ONLY_ERROR,
+  cancelSubscriptionFromDb,
+  cancelTenantOperationFromDb,
+  grantFeatureFromDb,
+  grantMarketplaceVariantFromDb,
+  issueInvoiceFromDb,
+  reactivateProfileFromDb,
+  reactivateStoreFromDb,
+  reactivateSubscriptionFromDb,
+  reactivateWorkspaceFromDb,
+  recordManualPaymentFromDb,
+  recordMarketplacePurchaseFromDb,
+  requestTenantOperationFromDb,
+  retryOutboxEventFromDb,
+  retryProvisioningJobFromDb,
+  retryTenantOperationFromDb,
+  revokeFeatureFromDb,
+  revokeMarketplaceVariantFromDb,
+  saveFeatureFromDb,
+  saveMarketplaceVariantFromDb,
+  savePlanFromDb,
+  searchWorkspacesFromDb,
+  suspendProfileFromDb,
+  suspendStoreFromDb,
+  suspendWorkspaceFromDb,
+  syncMarketplaceCatalogFromDb,
+  type AdminWorkspaceOption,
+} from "./repository"
+
+export type { AdminWorkspaceOption } from "./repository"
 
 /**
  * Admin writes.
  *
- * Unlike the reads, these go through the **operator's own session** rather than
- * the service client. The functions they call check `is_platform_admin()`, which
- * reads `auth.uid()` - a service-role call has none, so it would be refused by
- * the very guard that makes them safe.
+ * Every action is a server action behind `requirePlatformAdmin`, and the
+ * database call runs in a transaction carrying the operator's `app.user_id`
+ * claim. The SECURITY DEFINER functions re-check `is_platform_admin()`, write
+ * the audit row, and refuse a non-operator independently of the panel guard.
  *
- * They are still server actions, so the browser cannot reach the functions
- * without a session that passes that check.
+ * Profile suspension additionally syncs `auth_users.status` (0003) in the same
+ * transaction, because the own-auth session layer reads that control-plane row.
  */
 
 export type AdminResult = { ok: true } | { ok: false; error: string }
@@ -47,7 +79,7 @@ export async function savePlan(input: {
   entitlements: PlanEntitlementsInput
   applyToSubscribers: boolean
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.name.trim().length === 0) {
     return { ok: false, error: "A plan needs a name." }
@@ -61,30 +93,29 @@ export async function savePlan(input: {
     return { ok: false, error: "A price cannot be negative." }
   }
 
-  const supabase = await createClient()
+  if (input.prices.some((price) => !isBdtCurrency(price.currency))) {
+    return { ok: false, error: PLAN_BDT_ONLY_ERROR }
+  }
 
-  const { error } = await supabase.rpc("admin_save_plan", {
-    p_plan_id: input.planId,
-    p_name: input.name.trim(),
-    p_description: input.description.trim(),
-    p_sort_order: input.sortOrder,
-    p_prices: input.prices,
-    p_entitlements: input.entitlements,
-    p_apply_to_subscribers: input.applyToSubscribers,
-  })
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => savePlanFromDb(client, input)
+    )
+  } catch (error) {
+    const info = databaseError(error)
 
-  if (error) {
     // The function raises 22023 with a message written for an operator, so it is
     // passed through rather than replaced with something vaguer.
-    if (error.code === "22023") {
-      return { ok: false, error: error.message }
+    if (info.code === "22023") {
+      return { ok: false, error: info.message }
     }
 
-    if (error.code === "42501") {
+    if (info.code === "42501") {
       return { ok: false, error: "You are not authorized to edit plans." }
     }
 
-    console.error("[admin] could not save the plan:", error.message)
+    console.error("[admin] could not save the plan:", info.message)
     return { ok: false, error: "Could not save the plan. Try again." }
   }
 
@@ -104,35 +135,31 @@ export async function saveFeature(input: {
   unit: string
   isMetered: boolean
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
-  const supabase = await createClient()
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => saveFeatureFromDb(client, input)
+    )
+  } catch (error) {
+    const info = databaseError(error)
 
-  const { error } = await supabase.rpc("admin_save_feature", {
-    p_key: input.key.trim(),
-    p_name: input.name.trim(),
-    p_description: input.description.trim(),
-    p_value_type: input.valueType,
-    p_unit: input.unit.trim(),
-    p_is_metered: input.isMetered,
-  })
-
-  if (error) {
-    if (error.code === "22023") {
-      return { ok: false, error: error.message }
+    if (info.code === "22023") {
+      return { ok: false, error: info.message }
     }
 
     // 23505 is the unique key. 23514 also covers the key-format and
     // metered-needs-a-unit checks, so it is not "already taken".
-    if (error.code === "23505") {
+    if (info.code === "23505") {
       return { ok: false, error: "That feature key is already taken." }
     }
 
-    if (error.code === "42501") {
+    if (info.code === "42501") {
       return { ok: false, error: "You are not authorized to edit features." }
     }
 
-    console.error("[admin] could not save the feature:", error.message)
+    console.error("[admin] could not save the feature:", info.message)
     return { ok: false, error: "Could not save the feature. Try again." }
   }
 
@@ -156,36 +183,38 @@ export type AdminSyncResult =
  * undo an operator's edits.
  */
 export async function syncMarketplaceCatalog(): Promise<AdminSyncResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
+  let synced = 0
 
-  const supabase = await createClient()
+  try {
+    synced = await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => syncMarketplaceCatalogFromDb(client, registryCatalogPayload())
+    )
+  } catch (error) {
+    const info = databaseError(error)
 
-  const { data, error } = await supabase.rpc("admin_sync_marketplace_catalog", {
-    p_variants: registryCatalogPayload(),
-  })
-
-  if (error) {
-    if (error.code === "42501") {
+    if (info.code === "42501") {
       return {
         ok: false,
         error: "You are not authorized to edit the catalogue.",
       }
     }
 
-    if (error.code === "22023") {
-      return { ok: false, error: error.message }
+    if (info.code === "22023") {
+      return { ok: false, error: info.message }
     }
 
     console.error(
       "[admin] could not sync the marketplace catalogue:",
-      error.message
+      info.message
     )
     return { ok: false, error: "Could not sync the catalogue. Try again." }
   }
 
   revalidatePath("/admin/marketplace")
 
-  return { ok: true, synced: typeof data === "number" ? data : 0 }
+  return { ok: true, synced }
 }
 
 /**
@@ -199,24 +228,21 @@ export async function saveMarketplaceVariant(input: {
   currency: string
   amountMinor: number
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
-  const supabase = await createClient()
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => saveMarketplaceVariantFromDb(client, input)
+    )
+  } catch (error) {
+    const info = databaseError(error)
 
-  const { error } = await supabase.rpc("admin_save_marketplace_variant", {
-    p_variant_id: input.variantId,
-    p_lifecycle: input.lifecycle,
-    p_entitlement_type: input.entitlementType,
-    p_currency: input.currency.trim(),
-    p_amount_minor: input.amountMinor,
-  })
-
-  if (error) {
-    if (error.code === "22023") {
-      return { ok: false, error: error.message }
+    if (info.code === "22023") {
+      return { ok: false, error: info.message }
     }
 
-    if (error.code === "42501") {
+    if (info.code === "42501") {
       return {
         ok: false,
         error: "You are not authorized to edit the catalogue.",
@@ -225,7 +251,7 @@ export async function saveMarketplaceVariant(input: {
 
     console.error(
       "[admin] could not save the marketplace variant:",
-      error.message
+      info.message
     )
     return { ok: false, error: "Could not save the section. Try again." }
   }
@@ -241,26 +267,25 @@ export async function grantMarketplaceVariant(input: {
   variantId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
-  const supabase = await createClient()
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => grantMarketplaceVariantFromDb(client, input)
+    )
+  } catch (error) {
+    const info = databaseError(error)
 
-  const { error } = await supabase.rpc("admin_grant_marketplace_variant", {
-    p_workspace_id: input.workspaceId,
-    p_variant_id: input.variantId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
-    if (error.code === "22023") {
-      return { ok: false, error: error.message }
+    if (info.code === "22023") {
+      return { ok: false, error: info.message }
     }
 
-    if (error.code === "42501") {
+    if (info.code === "42501") {
       return { ok: false, error: "You are not authorized to grant sections." }
     }
 
-    console.error("[admin] could not grant the section:", error.message)
+    console.error("[admin] could not grant the section:", info.message)
     return { ok: false, error: "Could not grant the section. Try again." }
   }
 
@@ -275,26 +300,25 @@ export async function revokeMarketplaceVariant(input: {
   variantId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
-  const supabase = await createClient()
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => revokeMarketplaceVariantFromDb(client, input)
+    )
+  } catch (error) {
+    const info = databaseError(error)
 
-  const { error } = await supabase.rpc("admin_revoke_marketplace_variant", {
-    p_workspace_id: input.workspaceId,
-    p_variant_id: input.variantId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
-    if (error.code === "22023") {
-      return { ok: false, error: error.message }
+    if (info.code === "22023") {
+      return { ok: false, error: info.message }
     }
 
-    if (error.code === "42501") {
+    if (info.code === "42501") {
       return { ok: false, error: "You are not authorized to revoke sections." }
     }
 
-    console.error("[admin] could not revoke the section:", error.message)
+    console.error("[admin] could not revoke the section:", info.message)
     return { ok: false, error: "Could not revoke the section. Try again." }
   }
 
@@ -304,23 +328,16 @@ export async function revokeMarketplaceVariant(input: {
   return { ok: true }
 }
 
-export type AdminWorkspaceOption = {
-  id: string
-  name: string
-  slug: string
-}
-
 /**
  * Workspace lookup for the grant screen.
  *
- * Two lookups rather than one `.or()` filter: a comma or a bracket in the search
- * text would otherwise be parsed as PostgREST filter syntax rather than searched
- * for. The operator guard is what makes the service client appropriate here.
+ * The operator guard is what makes a service-actor read appropriate here; the
+ * search text is a bound LIKE pattern, never PostgREST filter syntax.
  */
 export async function searchWorkspaces(
   query: string
 ): Promise<AdminWorkspaceOption[]> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   const trimmed = query.trim()
 
@@ -328,32 +345,18 @@ export async function searchWorkspaces(
     return []
   }
 
-  // `%` and `_` are ILIKE wildcards. Escaped so a search for a literal character
-  // matches it, and so an operator cannot widen a lookup by accident.
-  const pattern = `%${escapeLike(trimmed)}%`
-
-  const supabase = createServiceClient()
-
-  const [bySlug, byName] = await Promise.all([
-    supabase
-      .from("workspaces")
-      .select("id, name, slug")
-      .ilike("slug", pattern)
-      .limit(10),
-    supabase
-      .from("workspaces")
-      .select("id, name, slug")
-      .ilike("name", pattern)
-      .limit(10),
-  ])
-
-  const merged = new Map<string, AdminWorkspaceOption>()
-
-  for (const row of [...(bySlug.data ?? []), ...(byName.data ?? [])]) {
-    merged.set(row.id, { id: row.id, name: row.name, slug: row.slug })
+  try {
+    return await withControlPlaneTransaction(
+      { userId: user.id, actor: "service" },
+      (client) => searchWorkspacesFromDb(client, trimmed)
+    )
+  } catch (error) {
+    console.error(
+      "[admin] could not search workspaces:",
+      databaseError(error).message
+    )
+    return []
   }
-
-  return [...merged.values()].slice(0, 10)
 }
 
 // ---------------------------------------------------------------------------
@@ -365,19 +368,18 @@ export async function searchWorkspaces(
 // something an operator can act on.
 
 /** The shared error mapping for the operator actions below. */
-function mapAdminError(
-  error: { code?: string; message: string },
-  what: string
-): AdminResult {
-  if (error.code === "22023") {
-    return { ok: false, error: error.message }
+function mapAdminError(error: unknown, what: string): AdminResult {
+  const info = databaseError(error)
+
+  if (info.code === "22023") {
+    return { ok: false, error: info.message }
   }
 
-  if (error.code === "42501") {
+  if (info.code === "42501") {
     return { ok: false, error: "You are not authorized to do that." }
   }
 
-  console.error(`[admin] could not ${what}:`, error.message)
+  console.error(`[admin] could not ${what}:`, info.message)
   return { ok: false, error: `Could not ${what}. Try again.` }
 }
 
@@ -411,20 +413,18 @@ export async function suspendWorkspace(input: {
   workspaceId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A suspension needs a reason." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_suspend_workspace", {
-    p_workspace_id: input.workspaceId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => suspendWorkspaceFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "suspend the workspace")
   }
 
@@ -437,20 +437,18 @@ export async function reactivateWorkspace(input: {
   workspaceId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reactivation needs a reason." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_reactivate_workspace", {
-    p_workspace_id: input.workspaceId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => reactivateWorkspaceFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "reactivate the workspace")
   }
 
@@ -463,20 +461,18 @@ export async function suspendProfile(input: {
   userId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A suspension needs a reason." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_suspend_profile", {
-    p_user_id: input.userId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => suspendProfileFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "suspend the account")
   }
 
@@ -491,20 +487,18 @@ export async function reactivateProfile(input: {
   userId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reactivation needs a reason." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_reactivate_profile", {
-    p_user_id: input.userId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => reactivateProfileFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "reactivate the account")
   }
 
@@ -520,20 +514,22 @@ export async function suspendStore(input: {
   workspaceId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A suspension needs a reason." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_suspend_store", {
-    p_store_id: input.storeId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        suspendStoreFromDb(client, {
+          storeId: input.storeId,
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
     return mapAdminError(error, "suspend the store")
   }
 
@@ -548,20 +544,22 @@ export async function reactivateStore(input: {
   workspaceId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reactivation needs a reason." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_reactivate_store", {
-    p_store_id: input.storeId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        reactivateStoreFromDb(client, {
+          storeId: input.storeId,
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
     return mapAdminError(error, "reactivate the store")
   }
 
@@ -579,7 +577,7 @@ export async function grantFeature(input: {
   reason: string
   endsAt?: string | null
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.featureKey.trim().length === 0) {
     return { ok: false, error: "Pick a feature to grant." }
@@ -596,17 +594,12 @@ export async function grantFeature(input: {
     return { ok: false, error: "That feature takes a number." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_grant_feature", {
-    p_workspace_id: input.workspaceId,
-    p_feature_key: input.featureKey.trim(),
-    p_value: input.value,
-    p_reason: input.reason.trim(),
-    p_ends_at: input.endsAt ?? undefined,
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => grantFeatureFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "grant the feature")
   }
 
@@ -620,21 +613,18 @@ export async function revokeFeature(input: {
   featureKey: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A revocation needs a reason." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_revoke_feature", {
-    p_workspace_id: input.workspaceId,
-    p_feature_key: input.featureKey.trim(),
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => revokeFeatureFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "revoke the feature")
   }
 
@@ -668,7 +658,7 @@ export async function recordManualPayment(input: {
   reference: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (!Number.isInteger(input.amountMinor) || input.amountMinor < 0) {
     return { ok: false, error: "Enter the amount in minor units." }
@@ -682,16 +672,12 @@ export async function recordManualPayment(input: {
     return { ok: false, error: "A reason is required." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_record_manual_payment", {
-    p_invoice_id: input.invoiceId,
-    p_amount_minor: input.amountMinor,
-    p_reference: input.reference.trim(),
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => recordManualPaymentFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "record the payment")
   }
 
@@ -705,7 +691,7 @@ export async function issueInvoice(input: {
   workspaceId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reason is required." }
@@ -715,14 +701,16 @@ export async function issueInvoice(input: {
     return { ok: false, error: "Keep the reason under 500 characters." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_issue_invoice", {
-    p_workspace_id: input.workspaceId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        issueInvoiceFromDb(client, {
+          workspaceId: input.workspaceId,
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
     return mapAdminError(error, "issue the invoice")
   }
 
@@ -736,7 +724,7 @@ export async function cancelSubscription(input: {
   workspaceId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reason is required." }
@@ -746,14 +734,16 @@ export async function cancelSubscription(input: {
     return { ok: false, error: "Keep the reason under 500 characters." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_cancel_subscription", {
-    p_workspace_id: input.workspaceId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        cancelSubscriptionFromDb(client, {
+          workspaceId: input.workspaceId,
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
     return mapAdminError(error, "cancel the subscription")
   }
 
@@ -768,7 +758,7 @@ export async function reactivateSubscription(input: {
   periodEnd: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reason is required." }
@@ -791,15 +781,17 @@ export async function reactivateSubscription(input: {
     return { ok: false, error: "Enter the date access should run to." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_reactivate_subscription", {
-    p_workspace_id: input.workspaceId,
-    p_period_end: periodEnd.toISOString(),
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        reactivateSubscriptionFromDb(client, {
+          workspaceId: input.workspaceId,
+          periodEnd: periodEnd.toISOString(),
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
     return mapAdminError(error, "reactivate the subscription")
   }
 
@@ -822,17 +814,16 @@ function revalidateTenantSurfaces(workspaceId: string) {
 /**
  * Queues a provisioning or schema-migration request.
  *
- * It asks; it does not migrate. Nothing moves a tenant between databases yet —
- * that needs the Supabase Management API and a master key for the connection
- * reference. The row is durable and audited so a worker can pick it up, and the
- * registry's storage mode is untouched until a real cutover completes.
+ * It asks; it does not migrate. Nothing moves a tenant between databases yet.
+ * The row is durable and audited so a worker can pick it up, and the registry's
+ * storage mode is untouched until a real cutover completes.
  */
 export async function requestTenantOperation(input: {
   workspaceId: string
   kind: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reason is required." }
@@ -845,16 +836,47 @@ export async function requestTenantOperation(input: {
     return { ok: false, error: "Unsupported operation." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_request_tenant_operation", {
-    p_workspace_id: input.workspaceId,
-    p_kind: input.kind,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => requestTenantOperationFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "queue the operation")
+  }
+
+  revalidateTenantSurfaces(input.workspaceId)
+
+  return { ok: true }
+}
+
+/** Requeues a failed premium provisioning job; resumes on the next worker run. */
+export async function retryProvisioningJob(input: {
+  jobId: string
+  workspaceId: string
+  reason: string
+}): Promise<AdminResult> {
+  const user = await requirePlatformAdmin()
+
+  if (input.reason.trim().length === 0) {
+    return { ok: false, error: "A reason is required." }
+  }
+
+  if (input.reason.trim().length > 500) {
+    return { ok: false, error: "Keep the reason under 500 characters." }
+  }
+
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        retryProvisioningJobFromDb(client, {
+          jobId: input.jobId,
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
+    return mapAdminError(error, "retry the provisioning job")
   }
 
   revalidateTenantSurfaces(input.workspaceId)
@@ -867,20 +889,22 @@ export async function retryTenantOperation(input: {
   workspaceId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reason is required." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_retry_tenant_operation", {
-    p_operation_id: input.operationId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        retryTenantOperationFromDb(client, {
+          operationId: input.operationId,
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
     return mapAdminError(error, "retry the operation")
   }
 
@@ -905,7 +929,7 @@ export async function recordMarketplacePurchase(input: {
   reference: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (!Number.isInteger(input.amountMinor) || input.amountMinor < 0) {
     return { ok: false, error: "Enter the amount in minor units." }
@@ -923,18 +947,12 @@ export async function recordMarketplacePurchase(input: {
     return { ok: false, error: "Keep the reason under 500 characters." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_record_marketplace_purchase", {
-    p_workspace_id: input.workspaceId,
-    p_variant_id: input.variantId,
-    p_amount_minor: input.amountMinor,
-    p_currency: input.currency.trim().toUpperCase(),
-    p_reference: input.reference.trim(),
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) => recordMarketplacePurchaseFromDb(client, input)
+    )
+  } catch (error) {
     return mapAdminError(error, "record the purchase")
   }
 
@@ -951,7 +969,7 @@ export async function cancelTenantOperation(input: {
   workspaceId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A reason is required." }
@@ -961,14 +979,16 @@ export async function cancelTenantOperation(input: {
     return { ok: false, error: "Keep the reason under 500 characters." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_cancel_tenant_operation", {
-    p_operation_id: input.operationId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        cancelTenantOperationFromDb(client, {
+          operationId: input.operationId,
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
     return mapAdminError(error, "cancel the operation")
   }
 
@@ -981,20 +1001,22 @@ export async function retryOutboxEvent(input: {
   eventId: string
   reason: string
 }): Promise<AdminResult> {
-  await requirePlatformAdmin()
+  const user = await requirePlatformAdmin()
 
   if (input.reason.trim().length === 0) {
     return { ok: false, error: "A retry needs a reason." }
   }
 
-  const supabase = await createClient()
-
-  const { error } = await supabase.rpc("admin_retry_outbox_event", {
-    p_event_id: input.eventId,
-    p_reason: input.reason.trim(),
-  })
-
-  if (error) {
+  try {
+    await withControlPlaneTransaction(
+      { userId: user.id, actor: "user" },
+      (client) =>
+        retryOutboxEventFromDb(client, {
+          eventId: input.eventId,
+          reason: input.reason,
+        })
+    )
+  } catch (error) {
     return mapAdminError(error, "retry the job")
   }
 

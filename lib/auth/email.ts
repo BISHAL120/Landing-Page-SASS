@@ -43,6 +43,10 @@ function readConfig(): EmailConfig | null {
   return { apiKey, sender, senderName }
 }
 
+export function isAuthEmailConfigured(): boolean {
+  return readConfig() !== null
+}
+
 export async function sendAuthEmailViaResend(
   message: AuthEmailMessage
 ): Promise<AuthEmailResult> {

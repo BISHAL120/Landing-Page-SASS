@@ -34,6 +34,7 @@ import {
   authEmailLogLine,
   buildResetEmailLink,
   buildVerifyEmailLink,
+  isAuthEmailConfigured,
   resetPasswordMessage,
   sendAuthEmailViaResend,
   verifyEmailMessage,
@@ -286,6 +287,13 @@ export async function resendVerificationEmailAction(
     return { ok: false, error: "Enter a valid email address." }
   }
 
+  if (!deps.emailSender && !isAuthEmailConfigured()) {
+    return {
+      ok: false,
+      error: "Email delivery is not configured (email_not_configured).",
+    }
+  }
+
   const email = normalizeEmail(parsed.data.email)
   const now = currentTime(deps)
   const user = await deps.store.findUserByEmail(email)
@@ -325,6 +333,13 @@ export async function requestPasswordResetAction(
 
   if (!parsed.success) {
     return { ok: false, error: "Enter a valid email address." }
+  }
+
+  if (!deps.emailSender && !isAuthEmailConfigured()) {
+    return {
+      ok: false,
+      error: "Email delivery is not configured (email_not_configured).",
+    }
   }
 
   const email = normalizeEmail(parsed.data.email)

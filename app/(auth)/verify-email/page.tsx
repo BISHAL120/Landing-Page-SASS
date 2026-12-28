@@ -2,6 +2,7 @@ import { cookies } from "next/headers"
 
 import VerifyEmail from "@/components/auth/verifyEmail/verify-email"
 import { SIGNUP_EMAIL_COOKIE } from "@/lib/auth/cookies"
+import { isAuthEmailConfigured } from "@/lib/auth/email"
 import { getCurrentUser } from "@/lib/auth/session"
 
 const Page = async () => {
@@ -16,7 +17,13 @@ const Page = async () => {
   // a dead end for them.
   const user = await getCurrentUser()
 
-  return <VerifyEmail email={email} isAuthenticated={user !== null} />
+  return (
+    <VerifyEmail
+      email={email}
+      isAuthenticated={user !== null}
+      emailConfigured={isAuthEmailConfigured()}
+    />
+  )
 }
 
 export default Page

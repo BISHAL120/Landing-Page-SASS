@@ -12,9 +12,11 @@ import { resendVerificationEmail } from "@/lib/auth/actions"
 const VerifyEmail = ({
   email,
   isAuthenticated = false,
+  emailConfigured = true,
 }: {
   email: string | null
   isAuthenticated?: boolean
+  emailConfigured?: boolean
 }) => {
   const [serverError, setServerError] = useState<string | null>(null)
   const [isSent, setIsSent] = useState(false)
@@ -57,12 +59,14 @@ const VerifyEmail = ({
             />
           </div>
           <h1 className="font-heading text-2xl font-semibold tracking-tight text-white">
-            Check your email
+            {emailConfigured ? "Check your email" : "Email not configured"}
           </h1>
           <p className="mt-1.5 text-sm text-white/50">
-            {email
-              ? `We sent a confirmation link to ${email}.`
-              : "We sent you a confirmation link."}
+            {!emailConfigured
+              ? "Your account was created, but email delivery is not configured (email_not_configured), so no confirmation email was sent."
+              : email
+                ? `We sent a confirmation link to ${email}.`
+                : "We sent you a confirmation link."}
           </p>
         </div>
 
@@ -81,7 +85,7 @@ const VerifyEmail = ({
           </p>
         )}
 
-        {email && (
+        {email && emailConfigured && (
           <Button
             type="button"
             onClick={handleResend}

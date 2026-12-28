@@ -82,50 +82,52 @@ async function readSessionToken(): Promise<string | null> {
   return isSessionTokenFormatValid(value) ? value : null
 }
 
-async function loadSessionContext(token: string): Promise<SessionContext> {
-  return withServiceTransaction(async (client) => {
-    const store = createPgAuthStore(client)
-    const now = new Date()
-    const validated = await validateSession(store, token, { now })
+const loadSessionContext = cache(
+  async (token: string): Promise<SessionContext> => {
+    return withServiceTransaction(async (client) => {
+      const store = createPgAuthStore(client)
+      const now = new Date()
+      const validated = await validateSession(store, token, { now })
 
-    if (!validated.ok) {
-      return {
-        hasSession: false,
-        session: null,
-        factors: [],
-        fullAssurance: false,
-        user: null,
-        userId: null,
+      if (!validated.ok) {
+        return {
+          hasSession: false,
+          session: null,
+          factors: [],
+          fullAssurance: false,
+          user: null,
+          userId: null,
+        }
       }
-    }
 
-    const session = validated.session
-    const rows = await query<FactorDbRow>(
-      client,
-      `select id, user_id, verified_at, created_at
-       from public.auth_totp_factors
-       where user_id = $1`,
-      [session.userId]
-    )
-    const factors = rows.map(mapFactorRow)
-    const fullAssurance = sessionHasFullAssurance(session, factors)
-    let user: SessionUser | null = null
+      const session = validated.session
+      const rows = await query<FactorDbRow>(
+        client,
+        `select id, user_id, verified_at, created_at
+         from public.auth_totp_factors
+         where user_id = $1`,
+        [session.userId]
+      )
+      const factors = rows.map(mapFactorRow)
+      const fullAssurance = sessionHasFullAssurance(session, factors)
+      let user: SessionUser | null = null
 
-    if (fullAssurance) {
-      const found = await store.findUserById(session.userId)
-      user = found ? { id: found.id, email: found.email } : null
-    }
+      if (fullAssurance) {
+        const found = await store.findUserById(session.userId)
+        user = found ? { id: found.id, email: found.email } : null
+      }
 
-    return {
-      hasSession: true,
-      session,
-      factors,
-      fullAssurance,
-      user,
-      userId: session.userId,
-    }
-  })
-}
+      return {
+        hasSession: true,
+        session,
+        factors,
+        fullAssurance,
+        user,
+        userId: session.userId,
+      }
+    })
+  }
+)
 
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const token = await readSessionToken()
@@ -289,15 +291,16 @@ export async function requireUser(next?: string): Promise<SessionUser> {
     loginRedirect(next)
   }
 
-  let context: SessionContext | null = null
+  let context: SessionContext
 
   try {
     context = await loadSessionContext(token)
   } catch (error) {
     logSessionFailure("session read", error)
+    throw new Error("Could not verify your session. Please try again.")
   }
 
-  if (!context?.session || !context.userId) {
+  if (!context.session || !context.userId) {
     loginRedirect(next)
   }
 
